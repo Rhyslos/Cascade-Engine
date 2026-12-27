@@ -1588,7 +1588,7 @@ fn fine_enough(fit: &render::ShapeFit) -> u32 {
 }
 
 /// Lays `colour` over `picture`, as solid as it is.
-fn lay_over(ui: &egui::Ui, picture: egui::Rect, colour: Option<[f32; 4]>) {
+pub(super) fn lay_over(ui: &egui::Ui, picture: egui::Rect, colour: Option<[f32; 4]>) {
     if let Some([r, g, b, a]) = colour
         && a > 0.0
     {

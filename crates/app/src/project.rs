@@ -590,6 +590,20 @@ pub(crate) struct Game {
     pub(crate) dead_zone: f32,
 }
 
+impl Game {
+    /// A new 3D game's: its screens are laid out as finely as a window shows
+    /// them, there being no pixels to keep big.
+    fn new_in_3d() -> Self {
+        Self {
+            resolution: [1280, 720],
+            scaling: SavedScaling::Smooth,
+            smooth_pictures: true,
+            window_times: 1,
+            ..Self::default()
+        }
+    }
+}
+
 /// The least and most times its resolution a game's window opens at.
 pub(crate) const WINDOW_TIMES: (u32, u32) = (1, 8);
 
@@ -1095,7 +1109,11 @@ pub(crate) fn create_in(inside: &Path, name: &str, in_3d: bool) -> Result<Projec
             version: first_version(),
             main: main(),
             in_3d,
-            game: Game::default(),
+            game: if in_3d {
+                Game::new_in_3d()
+            } else {
+                Game::default()
+            },
             tags: Vec::new(),
             draw_layers: Vec::new(),
             default_draw_layer: None,
