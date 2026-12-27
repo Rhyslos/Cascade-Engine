@@ -22,6 +22,7 @@ use crate::ui::{frame, widgets};
 use eframe::egui::{self, Color32, Rect, Stroke, Ui, vec2};
 use eframe::egui_wgpu;
 use game::model_is::{Faces, MODEL_SIZES, ModelIs, StandsOn};
+use game::moves3::Moves3;
 use render::solid::{MeshId, Solid, Stands};
 use std::sync::Arc;
 
@@ -214,13 +215,14 @@ impl Editor {
                         dropped = Some((own.clone(), dragged));
                     }
                 }
-                if let Some(skeleton) = &about.skeleton {
-                    section(ui, "Bones", skeleton.bones.len());
-                    motion.bone_rows(ui, skeleton);
-                }
-                if !about.animations.is_empty() {
-                    section(ui, "Animations", about.animations.len());
-                    motion.animation_rows(ui, &about.animations);
+                let Some(moves) = &about.moves else {
+                    return;
+                };
+                section(ui, "Bones", moves.skeleton.bones.len());
+                motion.bone_rows(ui, &moves.skeleton);
+                if !moves.animations.is_empty() {
+                    section(ui, "Animations", moves.animations.len());
+                    motion.animation_rows(ui, &moves.animations);
                 }
             });
         self.model_page.picked = picked;
@@ -252,11 +254,21 @@ impl Editor {
         let clay = page.seen_as != SeenAs::Lit;
         let mut set = set_of(about, clay);
         let seconds = ui.input(|i| i.stable_dt).min(0.1);
-        if page.motion.go_on(&about.animations, seconds) {
+        let moves = about.moves.as_deref();
+        let animations = moves.map_or(&[][..], |moves| &moves.animations);
+        let shown = page.motion.shown(animations).map(|a| a.name.clone());
+        let round = shown
+            .as_ref()
+            .map(|name| goes_round(&open.file, moves, name));
+        if page
+            .motion
+            .go_on(animations, seconds, round.unwrap_or(true))
+        {
             ui.ctx().request_repaint();
         }
-        let places = about.skeleton.as_ref().map(|skeleton| {
-            let places = skeleton.places(&page.motion.pose(skeleton, &about.animations));
+        let places = moves.map(|moves| {
+            let skeleton = &moves.skeleton;
+            let places = skeleton.places(&page.motion.pose(skeleton, animations));
             set.hooks = skeleton.hung(&places).collect();
             places
         });
@@ -324,13 +336,15 @@ impl Editor {
                 None => ui.ctx().request_repaint_after(STILL_CUTTING),
             }
         }
-        if let Some((skeleton, places)) = about.skeleton.as_ref().zip(places.as_ref())
+        if let Some((skeleton, places)) = moves.map(|m| &m.skeleton).zip(places.as_ref())
             && page.motion.bones
         {
             page.motion.draw_bones(&over, &sight, skeleton, places);
         }
-        page.pills(ui, area, about.skeleton.is_some());
-        let above = page.motion.bar(ui, area, &about.animations);
+        page.pills(ui, area, moves.is_some());
+        let mut goes = round.unwrap_or(true);
+        let above = page.motion.bar(ui, area, animations, &mut goes);
+        let turned = shown.filter(|_| round.is_some_and(|round| round != goes));
         label(&over, above, &said.join(" · "));
         let dropped = material_over(ui, area).and_then(|dragged| {
             let at = ui.input(|i| i.pointer.latest_pos())?;
@@ -339,6 +353,14 @@ impl Editor {
         });
         if let Some((own, dragged)) = dropped {
             self.model_wears(&own, &dragged);
+        }
+        if let Some(name) = turned
+            && let Some(open) = self.model_page.files.front_mut()
+        {
+            open.steps.note(open.file.clone());
+            open.unsaved = true;
+            open.file.rounds.insert(name, goes);
+            self.see_model();
         }
     }
 
@@ -498,6 +520,12 @@ fn section(ui: &mut Ui, title: &str, count: usize) {
         text::row(),
         ink,
     );
+}
+
+/// Whether the animation `name` goes round: as its page says, or as it's made.
+fn goes_round(is: &ModelIs, moves: Option<&Moves3>, name: &str) -> bool {
+    let made = || moves.and_then(|m| Some(m.animation(name)?.1));
+    is.rounds.get(name).copied().or_else(made).unwrap_or(true)
 }
 
 /// The stage for a model: its middle, how far it reaches, and its floor, where

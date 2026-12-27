@@ -184,6 +184,7 @@ pub const CALLS: &[&str] = &[
     "slow",
     // Rays: the first collider along a line.
     "place3",
+    "play3",
     "set_place3",
     "colour3",
     "set_colour3",
@@ -201,6 +202,7 @@ pub const CALLS: &[&str] = &[
     "touching3",
     "stands_on3",
     "seen3",
+    "set_animation_speed3",
     "within3",
     "water3",
     "stir_water3",
@@ -424,6 +426,7 @@ pub const CALLS: &[&str] = &[
     "play_sound",
     "stop_sound",
     "play_music",
+    "play_over3",
     "set_music_volume",
     "stop_music",
     // Flows: which lines ran, for the editor.
@@ -475,10 +478,15 @@ pub const CALLS: &[&str] = &[
     "bone_clip",
     "set_bone_clip",
     "turn_bone",
+    "turn_bone3",
     "release_bone",
     "bone_turn",
     "aim_bone",
+    "animation3",
+    "animation_at3",
+    "animation_speed3",
     "bone_place",
+    "bone_place3",
     "set_bone_piece",
     "bone_piece",
     // Input actions, and where the mouse points in the world.
@@ -840,7 +848,7 @@ impl Bridge {
         tables: &[(String, crate::tables::Table)],
         others: &[(String, String)],
     ) -> Result<Self, ScriptError> {
-        let names = ClipNames::of(clips.values());
+        let names = ClipNames::of(clips.values()).with(&game_names.animations);
         let (mut files, library_text, table_notes) =
             program_files(actions, &names, tiles, game_names, tables, others);
         let left_out: Vec<&String> = actions.iter().filter(|a| !usable_action(a)).collect();

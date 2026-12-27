@@ -1473,3 +1473,9 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **What code and pages call an animation is what follows the last | in its name,** as some programs put the skeleton's name first. *Alternative:* the whole name.
 - **Clicking an animation on a model's page plays it over and over,** and a second click has it stand as it's made again. *Alternative:* once through.
 - **A model's page sees it from its front,** so one that faces the wrong way shows at once. *Alternative:* from behind, as a game's camera often is.
+- **Animations of 3D models are named as 2D's are,** `Animation.Run`, without the model's name, so the same code moves a soldier and a fox. Bones have it, as 2D's have: `Bone.Hero.Head`. *Alternative:* the model's name before both.
+- **Names from a model's file are tidied for code:** `mixamorig:Left Arm` is `LeftArm`, and two of a name are told apart by a number. *Alternative:* leaving out those code can't use.
+- **One animation eases into the next over a fifth of a second as made,** said on the Model card, or for once in `entity.play(Animation.Swing, 0.05)`. *Alternative:* at once, as 2D's are.
+- **An animation that ends as it starts goes round; any other is played once,** until its Loops box on the model's page says otherwise. *Alternative:* all go round until told not to.
+- **What's played over some bones takes one bone and all that's on it,** and what's played once there eases out as it ends. *Alternative:* a list of bones drawn up on the model's page.
+- **Code turns a bone about the model's own right, up and forward,** whichever way the bone lies in its file, over whatever its animation does. *Alternative:* about the bone's own ways.

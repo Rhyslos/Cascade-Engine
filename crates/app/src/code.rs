@@ -269,15 +269,15 @@ fn read_data(input: &Input) -> Data {
         .iter()
         .map(|(code, _)| code.clone())
         .collect();
-    names.bones = skeletons
-        .values()
-        .map(|(name, skeleton)| {
+    // A 3D game's are its models', and there already.
+    names
+        .bones
+        .extend(skeletons.values().map(|(name, skeleton)| {
             (
                 name.clone(),
                 skeleton.bones.iter().map(|b| b.name.clone()).collect(),
             )
-        })
-        .collect();
+        }));
     names.bone_clips = skeletons
         .values()
         .map(|(name, skeleton)| {

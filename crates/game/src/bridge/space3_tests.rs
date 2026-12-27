@@ -104,7 +104,14 @@ fn a_3d_games_library_has_nothing_flat_and_keeps_what_isnt() {
     ] {
         assert!(made.contains(kept), "{kept} is missing:\n{made}");
     }
-    for gone in ["Tile", "Bone", "dropDown", "OneWay", "mirrored", "Strand"] {
+    for gone in [
+        "Tile",
+        "BoneAnimation",
+        "dropDown",
+        "OneWay",
+        "mirrored",
+        "Strand",
+    ] {
         assert!(!made.contains(gone), "{gone} is there:\n{made}");
     }
     assert_eq!(
@@ -814,4 +821,69 @@ fn code_breaks_and_slices_things_and_goes_on_with_their_bits() {
         20,
     );
     assert!(said.starts_with("2\ntrue"), "{said}");
+}
+
+#[test]
+fn code_plays_a_models_animations_and_hears_one_end() {
+    let (mut world, hero) = crate::moves3::tests::hero("Idle");
+    let names = Names {
+        bones: vec![(
+            "Hero".into(),
+            vec!["Hips".into(), "Chest".into(), "Arm".into()],
+        )],
+        animations: ["Idle", "Run", "Wave"].map(String::from).to_vec(),
+        ..names()
+    };
+    let source = "import Entity, Animation, Bone from \"game\";
+
+module Own {
+    int tick: 0;
+    link entity.AnimationEnded: ended;
+    init {
+        print(entity.animation);
+        entity.animation: Animation.Run;
+        entity.playOver(Animation.Wave, Bone.Hero.Arm);
+        print(entity.bonePosition(Bone.Hero.Arm));
+    }
+    update {
+        tick +: 1;
+        entity.animation: Animation.Run;
+        is tick == 20? then {
+            print(entity.animationAt > 0.3, entity.bonePosition(Bone.Hero.Chest).x);
+            entity.animationSpeed: 0;
+            entity.turnBone(Bone.Hero.Hips, [0, 0, 180]);
+            print(entity.bonePosition(Bone.Hero.Arm).y);
+            entity.turnBone(Bone.Hero.Hips, nothing);
+        }
+        is tick == 25? then {
+            entity.animationSpeed: 1;
+            entity.play(Animation.Run, 0);
+        }
+    }
+    method ended(Animation animation) { print(animation == Animation.Wave, tick); }
+}
+end
+";
+    let bridge = Bridge::cas_with_tables(
+        source,
+        "own.cas",
+        1,
+        &[],
+        Default::default(),
+        &[],
+        &names,
+        &[],
+        &[],
+    );
+    let mut bridge = bridge.unwrap_or_else(|e| panic!("{e}"));
+    bridge.put_on(hero, "Own");
+    let mut devices = Devices::default();
+    let actions = Actions::default();
+    for tick in 1..=60 {
+        let frame = devices.sample(&actions);
+        bridge.tick(&mut world, &frame, tick).unwrap();
+    }
+    let said = bridge.take_printed().concat();
+    // The wave over the arm took half a second, and stood still for five ticks.
+    assert_eq!(said, "Idle[5.0, 3.0, 0.0]true 6.0-1.0true 35", "{said}");
 }

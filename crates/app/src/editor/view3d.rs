@@ -673,6 +673,18 @@ impl Editor {
                 hooks.extend(own);
             }
         }
+        // And of each that's playing something, its own.
+        let mut posed: std::collections::HashMap<EntityId, u32> = std::collections::HashMap::new();
+        for id in world.having(Kind::Model3) {
+            let seen = world.in3d(id).is_some_and(|is| is.broken.is_none()) && !world.hidden(id);
+            let Some((moves, pose)) = world.moves3(id).zip(world.pose3(id, late)) else {
+                continue;
+            };
+            if seen {
+                posed.insert(id, hooks.len() as u32);
+                hooks.extend(moves.skeleton.hung(&moves.skeleton.places(&pose)));
+            }
+        }
         let of_models = world.having(Kind::Model3);
         let of_models = of_models
             .into_iter()
@@ -686,7 +698,8 @@ impl Editor {
                 let is_picked = is_picked(world, picked, id);
                 let known = world.known3(id);
                 let wears = move |own: &str| looks.skin(model.wears(&known?.is, own)?);
-                let hangs = rest.get(model.file.as_str()).copied();
+                let rest = || rest.get(model.file.as_str());
+                let hangs = posed.get(&id).or_else(rest).copied();
                 Some(
                     models
                         .parts(&model.file)

@@ -262,6 +262,11 @@ impl Editor {
         let actions: Vec<String> = self.actions.0.keys().cloned().collect();
         let clips = self.project_clip_names();
         let tiles = self.game_tiles();
+        let of_models = match self.library.as_ref().filter(|_| self.in_3d()) {
+            Some(library) => self.models.names(library),
+            None => Default::default(),
+        };
+        let clips = clips.with(&of_models.1);
         let Some(library) = &self.library else {
             return crate::scene::code_input(&actions, clips, &tiles);
         };
@@ -329,8 +334,9 @@ impl Editor {
                 kept_events: Vec::new(),
                 text_keys: Vec::new(),
                 languages: Vec::new(),
-                bones: Vec::new(),
+                bones: of_models.0,
                 bone_clips: Vec::new(),
+                animations: of_models.1,
                 pieces: picture_pieces(library),
                 looks: library
                     .entries()

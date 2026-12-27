@@ -106,6 +106,7 @@ fn load(code: &str, all: &str) -> Result<(), String> {
         languages: vec!["en".into(), "nb".into()],
         bones: pairs("Bone"),
         bone_clips: pairs("BoneAnimation"),
+        animations: Vec::new(),
         pieces: list("Piece"),
         palettes: list("Palette"),
         materials: list("Material"),

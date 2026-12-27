@@ -1199,6 +1199,7 @@ impl super::Editor {
             if self.in_3d() {
                 let choices = self.made_of_choices();
                 found.extend(super::materials::made_of_problems(&self.world, &choices));
+                found.extend(super::materials::animation_problems(&self.world));
             } else {
                 found.extend(super::materials::material_problems(
                     &self.world,

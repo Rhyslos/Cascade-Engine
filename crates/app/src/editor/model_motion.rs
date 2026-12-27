@@ -46,14 +46,23 @@ impl Default for Motion {
 }
 
 impl Motion {
-    /// Goes on by `seconds`, over and over; whether it's going.
-    pub(super) fn go_on(&mut self, animations: &[Animation], seconds: f32) -> bool {
+    /// The animation it's shown in, if it's in one.
+    pub(super) fn shown<'a>(&self, animations: &'a [Animation]) -> Option<&'a Animation> {
+        self.shown.and_then(|n| animations.get(n))
+    }
+
+    /// Goes on by `seconds`, `round` and round or to its end; whether it's going.
+    pub(super) fn go_on(&mut self, animations: &[Animation], seconds: f32, round: bool) -> bool {
         let Some(animation) = self.shown.and_then(|n| animations.get(n)) else {
             self.shown = None;
             return false;
         };
         if self.going && animation.long > 0.0 {
-            self.time = (self.time + seconds * self.speed).rem_euclid(animation.long);
+            self.time += seconds * self.speed;
+            if round {
+                self.time = self.time.rem_euclid(animation.long);
+            }
+            self.going = self.time < animation.long;
         }
         self.time = self.time.clamp(0.0, animation.long);
         self.going
@@ -140,9 +149,15 @@ impl Motion {
         }
     }
 
-    /// The bar at the foot of `area` that plays the animation shown: what of
-    /// `area` is left over it.
-    pub(super) fn bar(&mut self, ui: &mut Ui, area: Rect, animations: &[Animation]) -> Rect {
+    /// The bar at the foot of `area` that plays the animation shown, and says
+    /// whether it goes `round`: what of `area` is left over it.
+    pub(super) fn bar(
+        &mut self,
+        ui: &mut Ui,
+        area: Rect,
+        animations: &[Animation],
+        round: &mut bool,
+    ) -> Rect {
         let Some(animation) = self.shown.and_then(|n| animations.get(n)) else {
             return area;
         };
@@ -169,6 +184,9 @@ impl Motion {
         };
         if fields::icon_button(&mut at, icon, name).clicked() {
             self.going = !self.going;
+            if self.going && self.time >= animation.long {
+                self.time = 0.0;
+            }
         }
         let name_w = widgets::width_of(ui, &animation.name, text::row()).min(room.width() * 0.25);
         let (name_room, _) =
@@ -185,6 +203,10 @@ impl Motion {
         at.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.allocate_ui(vec2(SPEEDS_W, size::FIELD_H), |ui| {
                 widgets::segmented(ui, "Speed", &mut self.speed, &SPEEDS);
+            });
+            ui.allocate_ui(vec2(LOOPS_W, size::FIELD_H), |ui| {
+                let on = "Goes round and round in the game, not once";
+                fields::checkbox_words(ui, "Loops", "Loops", round).on_hover_text(on);
             });
             let words = format!("{:.2} s", self.time);
             let (spot, _) =
@@ -244,6 +266,7 @@ impl Motion {
 /// How much room the bar's speeds and its time take.
 const SPEEDS_W: f32 = 150.0;
 const TIME_W: f32 = 56.0;
+const LOOPS_W: f32 = 64.0;
 
 #[cfg(test)]
 mod tests {
@@ -261,15 +284,18 @@ mod tests {
             speed: 0.5,
             ..Motion::default()
         };
-        assert!(motion.go_on(&animations, 3.0));
+        assert!(motion.go_on(&animations, 3.0, true));
         assert!((motion.time - 1.5).abs() < 1.0e-6);
-        motion.go_on(&animations, 2.0);
+        motion.go_on(&animations, 2.0, true);
         assert!((motion.time - 0.5).abs() < 1.0e-6, "round again");
-        motion.going = false;
-        assert!(!motion.go_on(&animations, 1.0));
+        motion.going = true;
+        assert!(!motion.go_on(&animations, 9.0, false), "once, to its end");
+        assert_eq!(motion.time, 2.0);
+        (motion.time, motion.going) = (0.5, false);
+        assert!(!motion.go_on(&animations, 1.0, true));
         assert!((motion.time - 0.5).abs() < 1.0e-6);
         // Its file changed, and it's gone.
-        assert!(!motion.go_on(&[], 1.0));
+        assert!(!motion.go_on(&[], 1.0, true));
         assert_eq!(motion.shown, None);
     }
 }

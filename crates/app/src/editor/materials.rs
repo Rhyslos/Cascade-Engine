@@ -240,6 +240,32 @@ pub(super) fn made_of_problems(world: &World, choices: &[(String, String)]) -> V
     found
 }
 
+/// The models in a 3D level that start in an animation theirs hasn't got.
+pub(super) fn animation_problems(world: &World) -> Vec<Problem> {
+    let shown = world.having(game::kinds::Kind::Model3).into_iter();
+    shown
+        .filter_map(|id| {
+            let model = world.in3d(id)?.model.as_ref()?;
+            let known = world.known3(id)?;
+            let there = known.moves.as_ref();
+            let there = there.is_some_and(|moves| moves.animation(&model.animation).is_some());
+            if model.animation.is_empty() || there {
+                return None;
+            }
+            let name = world.get(id)?.name.clone();
+            Some(Problem {
+                weight: Weight::Warning,
+                words: format!(
+                    "{name} starts in the animation {}, which its model doesn't have: choose another on its Model card.",
+                    model.animation
+                ),
+                place: name,
+                cause: Cause::Entity(id),
+            })
+        })
+        .collect()
+}
+
 impl Editor {
     /// The project's materials, by name.
     pub(super) fn project_materials(&self) -> &[Material] {

@@ -44,7 +44,7 @@ These are built properly, once, before what leans on them.
 1. **The surface:** ✅ what models already carry (shine, roughness, bumps) is shown; ✅ materials as files, on a page ([drawn and agreed](design/model-page/description.md)). A material says how a thing looks and how it feels.
 2. **The stage and the model page** ✅ (drawn with it)**:** looking round a model on its own; its parts, materials and size; what it's solid as. Its bones and animations join them with the next two.
 3. **Skeletons drawn by the graphics card,** ✅ many at once: bones and animations are read, and a model's page lists them and plays them.
-4. **The pose, with animations in it:** played, eased from one to another, and mixed by a number, such as walking into running by speed, or by two, for walking sideways. Legs run while arms aim. What plays is chosen **both ways:** by code or a flow, as in 2D, or by a page of states with arrows between them, on the graph editor there is. A page of states says the same few things to the pose as code does, so there's one player under both, and code can always ask and overrule.
+4. **The pose, with animations in it:** ✅ played, eased from one to another, over some bones only, and turned by code, on a model's card and in code; still to come, mixed by a number, such as walking into running by speed, or by two, for walking sideways. Legs run while arms aim. What plays is chosen **both ways:** by code or a flow, as in 2D, or by a page of states with arrows between them, on the graph editor there is. A page of states says the same few things to the pose as code does, so there's one player under both, and code can always ask and overrule.
 5. **The animation page,** on the shared timeline: animations are brought in and adjusted, not made from nothing: trimmed, looped, sped up; where feet land and a swing hits, with sounds and moments there. Animations from another file with the same bones.
 6. **Reaching:** two hands on what's held, feet on slopes, a head that looks. Things fastened to a bone.
 
@@ -94,7 +94,7 @@ One part that says where the game's seen from, given to whichever rig is on: thr
 ## Kept from being built twice
 
 - **One effect file, one moment file, one sound file** for 2D and 3D.
-- **Animations of 3D models are named for code as 2D's are:** `entity.animation: Animation.Hero.Run`.
+- **Animations of 3D models are named for code as 2D's are:** `entity.animation: Animation.Run`, whichever model it's played by.
 - **The ground's earths become surfaces,** and so do the project's materials, which say already how things feel and sound.
 - **Breaking, drawing levels out and making models cut shapes with the same code.**
 - **A ragdoll's shapes are also what shots hit.** They're made once, on the model page.

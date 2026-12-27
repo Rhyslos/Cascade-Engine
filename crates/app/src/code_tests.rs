@@ -45,6 +45,7 @@ fn project(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, Input) {
             languages: Vec::new(),
             bones: Vec::new(),
             bone_clips: Vec::new(),
+            animations: Vec::new(),
             palettes: Vec::new(),
             materials: Vec::new(),
             looks: Vec::new(),

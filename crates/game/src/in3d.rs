@@ -9,6 +9,7 @@ use crate::character3::{Character3, Round3, character3_problem, round3_problem};
 use crate::copies::Part;
 use crate::hills::{Ground3, ground3_problem};
 use crate::model_is::ModelIs;
+use crate::moves3::{EASES, Moves3, Playing3};
 use crate::pointing3::{Trace3, trace3_problem};
 use crate::solid3::{Body3, Collider3, body_problem, collider_problem};
 use crate::world::{EntityId, World};
@@ -686,7 +687,7 @@ impl Shape3 {
 
 /// A model an entity shows, from one of the project's model files, standing as
 /// the file has it.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Model3 {
     /// The model file, by its ID.
@@ -698,6 +699,32 @@ pub struct Model3 {
     /// It throws no shadow.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_shadow: bool,
+    /// The animation it starts in, by its name: empty for none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub animation: String,
+    /// How long one animation eases into the next, in seconds.
+    #[serde(with = "crate::short", skip_serializing_if = "is_usual_ease")]
+    pub eases: f32,
+    /// What it's playing, in a game that runs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub playing: Option<Box<Playing3>>,
+}
+
+fn is_usual_ease(eases: &f32) -> bool {
+    *eases == EASES
+}
+
+impl Default for Model3 {
+    fn default() -> Self {
+        Self {
+            file: String::new(),
+            materials: BTreeMap::new(),
+            no_shadow: false,
+            animation: String::new(),
+            eases: EASES,
+            playing: None,
+        }
+    }
 }
 
 impl Model3 {
@@ -859,6 +886,8 @@ pub struct Known3 {
     pub shell: Arc<Shell3>,
     /// How every one of it is.
     pub is: Arc<ModelIs>,
+    /// Its bones and animations, if it has any.
+    pub moves: Option<Arc<Moves3>>,
 }
 
 /// The sun and the sky: its light goes the way its entity's turned.
