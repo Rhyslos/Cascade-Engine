@@ -8,6 +8,9 @@ use crate::shapes::Shape;
 use crate::space::Space;
 use crate::touching::{MARGIN, Touch, touch};
 
+/// How much of its way something may go into what it passes along.
+pub(crate) const GRAZES: f32 = 0.004;
+
 /// What's asked for.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Among<'a> {
@@ -132,7 +135,9 @@ impl Space {
             let Some((share, out, surface)) = met else {
                 return wanted;
             };
-            if first.is_none_or(|f| share < f.share) && by.dot(out) < 0.0 {
+            // Along it, and no more into it than a hair, it's passed by.
+            let goes_in = by.dot(out) < -GRAZES * by.length();
+            if first.is_none_or(|f| share < f.share) && goes_in {
                 let on = turn.turn(solid.farthest(-turn.back(out))) - out * solid.round();
                 first = Some(Met {
                     key: kept.key,
