@@ -62,6 +62,15 @@ pub struct Character3 {
     /// How fast it swims, in metres a second.
     #[serde(with = "crate::short")]
     pub swims: f32,
+    /// How high it is crouching, in metres.
+    #[serde(with = "crate::short")]
+    pub low: f32,
+    /// How fast it goes crouching, in metres a second.
+    #[serde(with = "crate::short")]
+    pub creeps: f32,
+    /// It flies: nothing pulls it down, and it goes where the camera looks.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub flies: bool,
     /// The steepest slope it walks on, in degrees.
     #[serde(with = "crate::short")]
     pub steepest: f32,
@@ -74,12 +83,17 @@ pub struct Character3 {
     /// Its own weight, in tonnes.
     #[serde(with = "crate::short")]
     pub weight: f32,
+    /// It stands firm: nothing loose shoves it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub firm: bool,
     /// It turns to face the way it goes.
     pub turns: bool,
     /// The input action it moves with, by name.
     pub moves: String,
     /// The input action it jumps with, by name.
     pub jump: String,
+    /// The input action it crouches with while it's held, by name.
+    pub crouch: String,
     /// On: it moves itself. Off: it stays where it is.
     pub on: bool,
     /// How it goes while the game runs: none before.
@@ -102,13 +116,18 @@ impl Default for Character3 {
             early_press: 0.1,
             fastest_fall: 30.0,
             swims: 3.0,
+            low: 1.0,
+            creeps: 2.0,
+            flies: false,
             steepest: 46.0,
             climbs: 0.4,
             pushes: 1.5,
             weight: 0.08,
+            firm: false,
             turns: true,
             moves: "Move".to_string(),
             jump: "Jump".to_string(),
+            crouch: "Crouch".to_string(),
             on: true,
             going: None,
         }
@@ -139,6 +158,9 @@ pub struct Goes3 {
     pub wall: bool,
     /// It swims.
     pub swims: bool,
+    /// It crouches, or there's no room for it to stand up.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub low: bool,
     /// It climbs out of the water.
     pub climbs: bool,
 }
@@ -158,6 +180,7 @@ impl Default for Goes3 {
             ground: false,
             wall: false,
             swims: false,
+            low: false,
             climbs: false,
         }
     }
@@ -196,6 +219,23 @@ impl Character3 {
         Walker::new(high, self.wide * size, self.steepest, climbs)
     }
 
+    /// What moves it crouching.
+    pub(crate) fn crouched(&self, size: f32) -> Result<Walker, Unfit> {
+        let high = self.low.clamp(self.wide, self.high.max(self.wide)) * size;
+        let climbs = (self.climbs * size).min(high);
+        Walker::new(high, self.wide * size, self.steepest, climbs)
+    }
+
+    /// How much lower than standing it is now, in metres at its own size.
+    fn lower_by(&self) -> f32 {
+        let is_low = self.going.is_some_and(|goes| goes.low);
+        if is_low {
+            (self.high - self.low.max(self.wide)).max(0.0)
+        } else {
+            0.0
+        }
+    }
+
     /// Its pull down, that takes a jump to its height in its time.
     fn gravity(&self) -> f32 {
         let up = self.time_up.max(0.01);
@@ -222,7 +262,10 @@ impl Character3 {
 pub fn character3_problem(is: &Character3) -> Option<String> {
     let within = |v: f32, low: f32, high: f32| (low..=high).contains(&v);
     let [low, high] = MEASURES;
-    if !within(is.high, low, high) || !within(is.wide, low, high) {
+    if [is.high, is.wide, is.low]
+        .iter()
+        .any(|v| !within(*v, low, high))
+    {
         return Some(format!(
             "a character is from {low} to {high} metres high and wide"
         ));
@@ -230,7 +273,7 @@ pub fn character3_problem(is: &Character3) -> Option<String> {
     if is.wide > is.high {
         return Some("a character is at least as high as it's wide".into());
     }
-    let speeds = [is.run_speed, is.fastest_fall, is.swims];
+    let speeds = [is.run_speed, is.fastest_fall, is.swims, is.creeps];
     if speeds.iter().any(|v| !within(*v, 0.0, FASTEST)) {
         return Some(format!(
             "a character goes at up to {FASTEST} metres a second"
@@ -285,6 +328,7 @@ struct Asks {
     /// How far forward it's asked: 1 is all the way.
     ahead: f32,
     jump: crate::input::ActionState,
+    crouch: bool,
 }
 
 /// What's true of where a character is, as its tick starts.
@@ -296,6 +340,10 @@ pub(crate) struct Finds {
     pub(crate) carries: Way,
     /// How far under water its feet are.
     pub(crate) deep: f32,
+    /// How fast something loose shoves it.
+    pub(crate) shoved: Way,
+    /// It crouches, with no room to stand up.
+    pub(crate) is_low: bool,
 }
 
 /// What a character does this tick.
@@ -307,6 +355,10 @@ pub(crate) struct Steps {
     pub(crate) wants: Way,
     /// Through water, not on its feet.
     pub(crate) swims: bool,
+    /// Through the air, not on its feet.
+    pub(crate) flies: bool,
+    /// It crouches.
+    pub(crate) low: bool,
     /// It jumped.
     pub(crate) jumped: bool,
     /// It leaves what it stood on, by a jump or thrown.
@@ -330,7 +382,44 @@ impl Character3 {
         let under = finds.deep / self.high;
         now.climbs &= asks.across != Way::ZERO;
         now.swims = now.climbs || under > SWIMS[usize::from(now.swims)];
+        now.swims &= !self.flies;
+        now.low = finds.is_low || asks.crouch && !now.swims && !self.flies;
+        // What shoves it takes it along, as fast as that goes.
+        let (way, hard) = finds.shoved.direction();
+        let lack = hard - Way::of(now.pushed).dot(way);
+        if lack > 0.0 {
+            now.pushed = (Way::of(now.pushed) + way * lack).three();
+        }
+        let pushed = Way::of(now.pushed);
         let moving = Way::of(now.moving);
+        if self.flies {
+            let level = v3(asks.looks.x, 0.0, asks.looks.z);
+            let side = asks.across - level * (asks.ahead / level.length().max(1.0e-6));
+            let mut wants = asks.looks * asks.ahead + side;
+            wants.y += f32::from(u8::from(asks.jump.held)) - f32::from(u8::from(asks.crouch));
+            let (way, far) = wants.direction();
+            let wants = way * (far.min(1.0) * self.run_speed);
+            let time = if far > 0.0 {
+                self.speed_up
+            } else {
+                self.slow_down
+            };
+            let speed = toward(moving, wants, self.change(time, seconds));
+            now.moving = speed.three();
+            now.drift = [0.0; 3];
+            now.pushed = toward(pushed, Way::ZERO, PUSH_FADE * seconds).three();
+            (now.rising, now.since_press) = (false, LONG_AGO);
+            self.going = Some(now);
+            return Steps {
+                speed: speed + pushed,
+                wants,
+                swims: false,
+                flies: true,
+                low: now.low,
+                leaves: true,
+                jumped: false,
+            };
+        }
         if now.swims {
             let surface = under < FLOATS + 0.1;
             // Along the way it looks under water; on top, only diving does.
@@ -344,6 +433,8 @@ impl Character3 {
             }
             if asks.jump.held || now.climbs {
                 wants.y = self.swims;
+            } else if asks.crouch {
+                wants.y = -self.swims;
             } else if !dives || asks.ahead == 0.0 {
                 // Up to where it floats, slowly.
                 wants.y = ((under - FLOATS) * self.high * 4.0).clamp(-1.0, 1.0);
@@ -358,18 +449,26 @@ impl Character3 {
                 now.since_press = LONG_AGO;
             }
             now.drift = [0.0; 3];
+            now.pushed = toward(pushed, Way::ZERO, PUSH_FADE * seconds).three();
             self.going = Some(now);
             return Steps {
-                speed: Way::of(now.moving),
+                speed: Way::of(now.moving) + pushed,
                 wants,
                 swims: !leaps,
+                flies: false,
+                low: now.low,
                 leaves: leaps,
                 jumped: leaps,
             };
         }
         // Across: up to speed, or down to a stop, over the times set.
         let wading = 1.0 - WADES * (under / SWIMS[0]).clamp(0.0, 1.0);
-        let wants = asks.across * (self.run_speed * wading);
+        let fast = if now.low && grounded {
+            self.creeps.min(self.run_speed)
+        } else {
+            self.run_speed
+        };
+        let wants = asks.across * (fast * wading);
         let time = if asks.across == Way::ZERO {
             self.slow_down
         } else {
@@ -384,7 +483,6 @@ impl Character3 {
         }
         let level = toward(v3(moving.x, 0.0, moving.z), wants, change);
         // What it was pushed by fades, whatever it does itself.
-        let pushed = Way::of(now.pushed);
         now.pushed = toward(pushed, Way::ZERO, PUSH_FADE * seconds).three();
         let mut up = if grounded && !now.rising {
             0.0
@@ -415,6 +513,8 @@ impl Character3 {
             speed: Way::of(now.moving) + Way::of(now.drift) + pushed,
             wants,
             swims: false,
+            flies: false,
+            low: now.low,
             leaves: jumped || thrown,
             jumped,
         }
@@ -488,6 +588,7 @@ impl World {
                 looks,
                 ahead: y,
                 jump: frame.get(&c.jump),
+                crouch: frame.get(&c.crouch).held,
             };
             let was = c.going.unwrap_or_default();
             let mut to = place;
@@ -514,7 +615,8 @@ impl World {
             if steps.jumped {
                 did.push((id, Did::Jumped));
             }
-            if came.ground && !was.ground && !was.swims && self.has_run3(&was) {
+            let falls = !was.ground && !was.swims && !steps.flies;
+            if came.ground && falls && self.has_run3(&was) {
                 did.push((id, Did::Landed));
             }
             if came.wall && !was.wall {
@@ -704,7 +806,11 @@ impl World {
         let mut now = round.now?;
         let whose = self.get(id)?.parent()?;
         let (about, place) = self.place3(whose).zip(self.place3(id))?;
-        let high = about.at[1] + round.high * about.size;
+        let lower = self.in3d(whose).and_then(|is| is.character.as_deref());
+        let lower = lower.map_or(0.0, Character3::lower_by);
+        // Crouching, it's lower by as much, and no lower than a hand's breadth.
+        let looks = (round.high - lower).max(round.high.min(0.2));
+        let high = about.at[1] + looks * about.size;
         let behind = high - now.high;
         now.high = if behind.abs() > 5.0 {
             high

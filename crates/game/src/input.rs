@@ -137,6 +137,8 @@ impl Actions {
             sticks: vec!["Pad RightStick".to_string()],
         };
         made.0.insert("Look".to_string(), look);
+        let crouch = ["C", "ControlLeft", "Pad B"].map(str::to_string).to_vec();
+        made.0.insert("Crouch".to_string(), Action::Button(crouch));
         made
     }
 

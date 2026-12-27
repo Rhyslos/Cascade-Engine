@@ -53,6 +53,7 @@ const KEPT_OF_ENTITY: &[&str] = &[
     "Parted",
     "Rested",
     "Woke",
+    "Crushed",
     "Landed",
     "HitWall",
     "Jumped",
@@ -88,6 +89,8 @@ const OF_ENTITY: &str = "    -- Where it is, in metres, across, up and forward; 
     Vector3 position: [0, 0, 0];
     -- How it's turned, in degrees about x, y and z; relative to its parent, if it has one.
     Rotation turn: [0, 0, 0];
+    -- Its ready-made character flies: nothing pulls it down, and it goes where the camera looks.
+    bool characterFlies: false;
     -- Its shape's colour.
     Colour colour: [1, 1, 1];
     -- How fast it goes, in metres a second. Set, its body goes that fast.
@@ -119,6 +122,8 @@ const OF_ENTITY: &str = "    -- Where it is, in metres, across, up and forward; 
     method Vector3 speedAt(Vector3 point) { return [0, 0, 0]; }
     -- Whether its ready-made character is swimming.
     method bool isSwimming() { return false; }
+    -- Whether its ready-made character crouches, or has no room to stand up.
+    method bool isCrouching() { return false; }
     -- How deep under water its place is, in metres: 0 out of it.
     method float depth() { return 0; }
     -- The first thing on the line between two places, itself left out, or nothing.
@@ -396,7 +401,7 @@ for _, name in { "weight", "gravity", "grip", "bounce" } do
 		check(engine.set_number3(id, name, value))
 	end
 end
-for _, name in { "characterOn", "areaOn" } do
+for _, name in { "characterOn", "characterFlies", "areaOn" } do
 	get[name] = function(id)
 		local value, problem = engine.switch3(id, name)
 		check(problem)
@@ -484,6 +489,9 @@ return {
 		end,
 		isSwimming = function(e)
 			return engine.is3(ids[e], "swimming")
+		end,
+		isCrouching = function(e)
+			return engine.is3(ids[e], "crouching")
 		end,
 		depth = function(e)
 			return engine.depth3(ids[e])
@@ -758,7 +766,8 @@ fn set_number(c: &mut Context, id: f64, name: &str, value: Option<f64>) -> Resul
 /// given.
 fn switch(c: &mut Context, id: f64, name: &str, on: Option<bool>) -> Result<bool, String> {
     let tool = format!("entity.{name}");
-    let is_character = name == "characterOn";
+    let is_character = name != "areaOn";
+    let flies = name == "characterFlies";
     let needs = if is_character { "Character" } else { "Area" };
     let id = with(c, id, (&tool, needs), |is| {
         if is_character {
@@ -769,13 +778,17 @@ fn switch(c: &mut Context, id: f64, name: &str, on: Option<bool>) -> Result<bool
     })?;
     let read = |is: &In3d| {
         let character = is.character.as_ref().filter(|_| is_character);
-        character.map_or_else(|| is.area.as_ref().is_some_and(|a| !a.off), |c| c.on)
+        character.map_or_else(
+            || is.area.as_ref().is_some_and(|a| !a.off),
+            |c| if flies { c.flies } else { c.on },
+        )
     };
     let was = c.world.in3d(id).is_some_and(read);
     if let Some(on) = on.filter(|on| *on != was)
         && let Some(is) = c.world.get_mut(id).and_then(|e| e.in3d.as_deref_mut())
     {
         match (&mut is.character, &mut is.area) {
+            (Some(character), _) if flies => character.flies = on,
             (Some(character), _) if is_character => character.on = on,
             (_, Some(area)) => area.off = !on,
             _ => {}
@@ -1173,6 +1186,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             match what.as_str() {
                 "ground" => goes.ground,
                 "wall" => goes.wall,
+                "crouching" => goes.low,
                 _ => goes.swims,
             }
         })

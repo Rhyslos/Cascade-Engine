@@ -566,6 +566,7 @@ impl Someone {
             wants,
             pushes: 1.5,
             pull: PULL,
+            firm: false,
         };
         self.walker.clone().stand(space, HERO, &stands, TICK);
         space.step(TICK);

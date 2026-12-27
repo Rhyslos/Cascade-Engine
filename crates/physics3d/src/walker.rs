@@ -21,6 +21,9 @@ const SOLE: f32 = 0.95;
 const TURNS: usize = 6;
 /// The farthest it's put out of what it's into in one move, in units.
 const FARTHEST_OUT: f32 = 0.3;
+/// How deep it's still in something, once it's been put out of everything it
+/// can be, when it's squeezed.
+const SQUEEZED: f32 = 0.025;
 
 /// How something that walks is made.
 #[derive(Debug, Clone)]
@@ -74,6 +77,8 @@ pub struct Walked {
     pub head: bool,
     /// How far up it was put, or down, to follow stairs and slopes.
     pub stepped: f32,
+    /// It's into something there's no way out of.
+    pub squeezed: bool,
 }
 
 /// A floor under it.
@@ -134,10 +139,10 @@ impl Walker {
         out.y >= self.steepest
     }
 
-    /// Out of whatever it's into at `feet`.
-    fn out(&self, space: &Space, mut feet: Place, among: &Among<'_>) -> Place {
+    /// Out of whatever it's into at `feet`, and whether something still holds it.
+    fn out(&self, space: &Space, mut feet: Place, among: &Among<'_>) -> (Place, bool) {
         let mut left = FARTHEST_OUT;
-        for _ in 0..4 {
+        for n in 0..5 {
             let mut worst: Option<(f32, V3)> = None;
             let mut hear = |beside: &Beside| {
                 let deep = -beside.nearest();
@@ -147,13 +152,42 @@ impl Walker {
             };
             space.beside(&self.pill, &M3::NONE, self.middle(feet), among, &mut hear);
             let Some((deep, out)) = worst else {
-                return feet;
+                return (feet, false);
             };
+            if n == 4 {
+                return (feet, deep > SQUEEZED);
+            }
             let by = least(deep, left);
             left -= by;
             feet = feet.moved(out * by);
         }
-        feet
+        (feet, false)
+    }
+
+    /// What it's into at `feet`, deeper than `deep`: each and how deep.
+    pub fn into(
+        &self,
+        space: &Space,
+        feet: Place,
+        deep: f32,
+        among: &Among<'_>,
+    ) -> Vec<(Key, f32)> {
+        let mut all: Vec<(Key, f32)> = Vec::new();
+        let mut hear = |beside: &Beside| {
+            let is = -beside.nearest();
+            match all.iter_mut().find(|(key, _)| *key == beside.key) {
+                Some((_, most)) if is > *most => *most = is,
+                None if is > deep => all.push((beside.key, is)),
+                _ => {}
+            }
+        };
+        space.beside(&self.pill, &M3::NONE, self.middle(feet), among, &mut hear);
+        all
+    }
+
+    /// Whether there's room for it at `feet`.
+    pub fn fits(&self, space: &Space, feet: Place, among: &Among<'_>) -> bool {
+        self.into(space, feet, 2.0 * SKIN, among).is_empty()
     }
 
     /// What's under it from where it is to `down` under that.
@@ -371,7 +405,8 @@ impl Walker {
         } = *goes;
         let on = on.map(|on| on.out);
         let mut done = Walked::default();
-        let start = self.out(space, feet, among);
+        let (start, squeezed) = self.out(space, feet, among);
+        done.squeezed = squeezed;
         let mut now = start;
         if rises > 0.0 {
             let up = V3::UP * rises;
@@ -453,7 +488,8 @@ impl Walker {
     /// it meets; out of the water onto a step where there's one in its way.
     pub fn float(&self, space: &Space, feet: Place, by: V3, among: &Among<'_>) -> Walked {
         let mut done = Walked::default();
-        let mut now = self.out(space, feet, among);
+        let (mut now, squeezed) = self.out(space, feet, among);
+        done.squeezed = squeezed;
         let mut left = by;
         let mut sides: Vec<V3> = Vec::new();
         for _ in 0..TURNS {
@@ -526,6 +562,8 @@ pub struct Stands<'a> {
     pub pushes: f32,
     /// How hard gravity pulls.
     pub pull: f32,
+    /// Nothing loose moves it while it stands.
+    pub firm: bool,
 }
 
 /// Among bodies: what's loose meets something of its shape and weight, that
@@ -560,6 +598,7 @@ impl Walker {
             wants,
             pushes,
             pull,
+            firm,
         } = *stands;
         let Some(weight) = space.state(key).map(|s| s.weight) else {
             return;
@@ -570,6 +609,10 @@ impl Walker {
         } else {
             v3(went.x, 0.0, went.z)
         };
+        let holds = firm && wants == V3::ZERO;
+        if space.made(key).is_some_and(|b| b.held != holds) {
+            space.hold(key, holds);
+        }
         // Where it stands still it may sleep, and what it leans on.
         let middle = self.middle(walked.feet);
         let stood = space.state(key).map(|s| s.place.seen_from(middle).length());
