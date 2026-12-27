@@ -658,3 +658,36 @@ fn code_gives_a_material_and_hears_what_was_hit() {
     assert_eq!(lines[..3], ["nothing", "Stone", "true"], "{said}");
     assert_eq!(*lines.last().unwrap(), "Wood Stone", "{said}");
 }
+
+#[test]
+fn code_digs_a_pit_heaps_up_a_hill_and_asks_how_high_it_is() {
+    let (mut world, _) = yard([0.0, 0.0, 1.5]);
+    let ground = crate::hills::Ground3::flat([2, 2], 1.0);
+    let land = In3d {
+        ground: Some(Box::new(ground)),
+        collider: Some(Collider3::default()),
+        ..In3d::at([30.0, 2.0, 0.0])
+    };
+    let land = add(&mut world, "Land", land);
+    let said = run(
+        &mut world,
+        land,
+        "    init {
+        print(entity.groundAt([30, 9, 0]), entity.groundAt([0, 0, 0]));
+        entity.dig([30, 2, 0], 3, 1.5);
+        entity.dig([25, 2, 0], 3, -1);
+        print(entity.groundAt([30, 0, 0]), entity.groundAt([25, 0, 0]));
+        entity.setHole([36, 2, 5], 2);
+        print(entity.groundAt([36, 0, 5]), Colliders.lineTrace([25, 9, 0], [25, 0, 0]).distance.round());
+        entity.levelGround([30, 2, 0], 4);
+        print(entity.groundAt([30, 0, 0]));
+    }",
+        3,
+    );
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(
+        lines,
+        ["2.0 nothing", "0.5 3.0", "nothing 6", "2.0"],
+        "{said}"
+    );
+}

@@ -67,6 +67,7 @@ mod flow_page;
 mod flow_watch;
 mod frame_picker;
 mod graphics_page;
+mod ground_card3d;
 mod handles3d;
 mod headless;
 mod held_mouse;
@@ -295,6 +296,8 @@ pub(crate) struct Editor {
     look3: view3d::Look3,
     /// The handle being dragged in a 3D level, and the one under the mouse.
     dragged3: Option<handles3d::Drag3>,
+    /// The brush that shapes ground.
+    brush3: ground_card3d::GroundBrush,
     over_handle3: Option<handles3d::Handle3>,
     /// What a 3D level is drawn with, once one has been.
     drawn3: Option<view3d::Drawn3>,
@@ -703,6 +706,7 @@ impl Editor {
             drawn3: None,
             models: model_files::ModelFiles::default(),
             dragged3: None,
+            brush3: Default::default(),
             over_handle3: None,
             game_camera: Camera::default(),
             game_tab: false,

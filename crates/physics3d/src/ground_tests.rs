@@ -627,3 +627,157 @@ fn scale_things_on_ground() {
         took[150], took[299]
     );
 }
+
+/// Ground of heights in pieces `ACROSS` cells wide, each a part of one body.
+fn in_pieces(high: &dyn Fn(i32, i32) -> Option<f32>, pieces: i32) -> Vec<Part> {
+    let own = |px: i32, pz: i32| piece(high, px, pz);
+    let mut parts = Vec::new();
+    for px in 0..pieces {
+        for pz in 0..pieces {
+            let mut part = Part::new(Shape::from(own(px, pz)));
+            part.surface.rolls = 0.0;
+            parts.push(part);
+        }
+    }
+    parts
+}
+
+const ACROSS: i32 = 8;
+
+fn cell(high: &dyn Fn(i32, i32) -> Option<f32>, x: i32, z: i32) -> Vec<[V3; 3]> {
+    let at = |x: i32, z: i32| Some(v3(x as f32, high(x, z)?, z as f32));
+    let all = (|| Some([at(x, z)?, at(x + 1, z)?, at(x + 1, z + 1)?, at(x, z + 1)?]))();
+    let Some([a, b, c, d]) = all else {
+        return Vec::new();
+    };
+    vec![[a, d, c], [a, c, b]]
+}
+
+fn piece(high: &dyn Fn(i32, i32) -> Option<f32>, px: i32, pz: i32) -> Ground {
+    let (x, z) = (px * ACROSS, pz * ACROSS);
+    let (mut own, mut beside) = (Vec::new(), Vec::new());
+    for cx in x - 1..=x + ACROSS {
+        for cz in z - 1..=z + ACROSS {
+            let inside = (x..x + ACROSS).contains(&cx) && (z..z + ACROSS).contains(&cz);
+            let made = cell(high, cx, cz);
+            if inside { &mut own } else { &mut beside }.extend(made);
+        }
+    }
+    let own = own.into_iter().map(|three| (three, 0));
+    Ground::beside(own, Vec::new(), beside).unwrap_or_else(|_| Ground::none())
+}
+
+#[test]
+fn a_ball_rolls_over_where_pieces_of_ground_meet_and_falls_where_its_dug() {
+    let flat = |_: i32, _: i32| Some(0.0);
+    let mut space = Space::new(Settings::default());
+    let still = Body {
+        kind: Kind::Still,
+        ..Body::default()
+    };
+    space.put(1 << 40, still, in_pieces(&flat, 4)).unwrap();
+    let mut ball = Part::new(Shape::ball(0.4));
+    ball.surface.rolls = 0.0;
+    let sent = |at: V3, moving: V3| Body {
+        place: Place::at(at),
+        moving,
+        ..Body::default()
+    };
+    space
+        .put(1, sent(v3(1.0, 0.4, 7.9), v3(6.0, 0.0, 0.7)), vec![ball])
+        .unwrap();
+    let crate_of = Part::new(Shape::a_box(1.0, 1.0, 1.0));
+    space
+        .put(
+            2,
+            sent(v3(24.0, 0.5, 24.0), V3::ZERO),
+            vec![crate_of.clone()],
+        )
+        .unwrap();
+    space
+        .put(3, sent(v3(4.0, 0.5, 28.0), V3::ZERO), vec![crate_of])
+        .unwrap();
+    let mut highest: f32 = 0.0;
+    for _ in 0..240 {
+        space.step(1.0 / 60.0);
+        let ball = space.state(1).unwrap();
+        highest = highest.max((ball.place.near().y - 0.4).abs());
+    }
+    assert!(highest < 0.004, "it hopped {highest}");
+    let ball = space.state(1).unwrap();
+    assert!(ball.place.near().x > 18.0, "{ball:?}");
+    for _ in 0..60 {
+        space.step(1.0 / 60.0);
+    }
+    assert!(!space.state(2).unwrap().awake && !space.state(3).unwrap().awake);
+    // A pit under the one where four pieces meet, and all of a piece gone.
+    let dug = |x: i32, z: i32| {
+        let near = (x - 24).abs() <= 2 && (z - 24).abs() <= 2;
+        (x < 8 || z < 8 || x > 16 || z > 16).then_some(if near { -2.0 } else { 0.0 })
+    };
+    for px in 0..4 {
+        for pz in 0..4 {
+            let which = (px * 4 + pz) as usize;
+            if px + pz >= 2 {
+                assert!(space.reshape(1 << 40, which, piece(&dug, px, pz).into()));
+            }
+        }
+    }
+    assert!(!space.reshape(1 << 40, 16, Ground::none().into()));
+    assert!(space.state(2).unwrap().awake, "what stood there is awake");
+    for _ in 0..90 {
+        space.step(1.0 / 60.0);
+    }
+    let fell = space.state(2).unwrap().place.near();
+    assert!((fell.y + 1.5).abs() < 0.02, "{fell:?}");
+    let other = space.state(3).unwrap().place.near();
+    assert!((other.y - 0.5).abs() < 0.02, "{other:?}");
+    space
+        .put(
+            4,
+            sent(v3(12.0, 1.0, 12.0), V3::ZERO),
+            vec![Part::new(Shape::ball(0.4))],
+        )
+        .unwrap();
+    for _ in 0..60 {
+        space.step(1.0 / 60.0);
+    }
+    assert!(space.state(4).unwrap().place.near().y < -2.0, "a hole");
+}
+
+#[test]
+fn even_cells_make_the_same_ground_as_their_triangles() {
+    let high = |x: i32, z: i32| 0.8 * mix(x as usize + 9, z as usize + 9, 5);
+    let is_hole = |x: i32, z: i32| (x, z) == (3, 4) || (x, z) == (8, 2);
+    let is_first = |x: i32, z: i32| (x + z) % 3 != 0;
+    let corner = |x: i32, z: i32| v3(x as f32, high(x, z), z as f32);
+    let (mut own, mut beside) = (Vec::new(), Vec::new());
+    for z in -1..=ACROSS {
+        for x in -1..=ACROSS {
+            if is_hole(x, z) {
+                continue;
+            }
+            let (a, b) = (corner(x, z), corner(x + 1, z));
+            let (c, d) = (corner(x + 1, z + 1), corner(x, z + 1));
+            let two = if is_first(x, z) {
+                [[a, d, c], [a, c, b]]
+            } else {
+                [[a, d, b], [d, c, b]]
+            };
+            if (0..ACROSS).contains(&x) && (0..ACROSS).contains(&z) {
+                own.extend(two.map(|three| (three, 0)));
+            } else {
+                beside.extend(two);
+            }
+        }
+    }
+    let slow = Ground::beside(own, Vec::new(), beside).unwrap();
+    let cell = |x: i32, z: i32| (!is_hole(x, z)).then_some((is_first(x, z), 0));
+    let quick = Ground::of_cells(ACROSS, &corner, &cell, Vec::new());
+    assert_eq!(slow.threes.len(), quick.threes.len());
+    for (a, b) in slow.threes.iter().zip(&quick.threes) {
+        assert_eq!((a.middle, a.out, a.is_level), (b.middle, b.out, b.is_level));
+        assert_eq!(a.next, b.next, "{a:?}");
+    }
+    assert_eq!(slow.bounds, quick.bounds);
+}

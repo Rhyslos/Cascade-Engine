@@ -87,6 +87,19 @@ impl World {
         Some(material.as_str()).filter(|m| !m.is_empty())
     }
 
+    /// The material of the earth of the ground `id` at a place, if that has one.
+    pub(crate) fn earth3(&self, id: EntityId, at: V3) -> Option<&str> {
+        let ground = self.in3d(id)?.ground.as_deref()?;
+        let [x, _, z] = self.place3(id)?.into_own(at);
+        let material = &ground.earth_at(x, z)?.material;
+        Some(material.as_str()).filter(|m| !m.is_empty())
+    }
+
+    /// The material `id` is made of at a place in a 3D level.
+    pub fn material_at3(&self, id: EntityId, at: V3) -> Option<&str> {
+        self.earth3(id, at).or_else(|| self.material3(id))
+    }
+
     /// What's under `id` in a 3D level is made of, if that's a material.
     pub fn ground_material3(&mut self, id: EntityId) -> Option<String> {
         let place = self.place3(id)?;
@@ -95,7 +108,9 @@ impl World {
         let to = along(place.at, up, -UNDER);
         let found = self.line_all3(from, to, &[id][..]);
         let mut found = found.into_iter().filter(|hit| hit.id != id);
-        self.material3(found.next()?.id).map(str::to_string)
+        let under = found.next()?;
+        let material = self.material_at3(under.id, under.point);
+        material.map(str::to_string)
     }
 
     /// Notes what's heard sliding in a 3D level.

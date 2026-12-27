@@ -96,6 +96,9 @@ pub(super) fn carried3(own: &In3d, before: &In3d, after: &In3d, dragged: bool) -
         (own, Some(_), None) => *own = None,
         _ => {}
     }
+    if after.ground != before.ground {
+        now.ground.clone_from(&after.ground);
+    }
     if after.trace != before.trace {
         now.trace.clone_from(&after.trace);
     }
@@ -177,6 +180,9 @@ impl Editor {
         let (mut holding, dragged) = self.place_card3(ui, &picked, &mut after);
         holding |= self.shape_card3(ui, &picked, &mut after);
         self.model_card3(ui, &picked, &mut after);
+        if !picked.many() {
+            holding |= self.ground_card3(ui, &picked, &mut after);
+        }
         holding |= self.character_card3(ui, &picked, &mut after);
         holding |= self.area_card3(ui, &picked, &mut after);
         holding |= self.solid_cards3(ui, &picked, &mut after);
@@ -185,6 +191,9 @@ impl Editor {
             holding |= self.camera_card3(ui, id, &picked, &mut after);
         }
         self.keep3(&picked.ids, &before, &after, dragged);
+        if let Some(was) = before.ground.filter(|_| after.ground.is_some()) {
+            self.carry_on_ground3(id, &was);
+        }
         if holding { None } else { self.pending.take() }
     }
 
@@ -232,6 +241,7 @@ impl Editor {
         let can = [
             ("Shape", after.shape.is_none()),
             ("Model", after.model.is_none() && !models.is_empty()),
+            ("Ground", !picked.many() && after.ground.is_none()),
             ("Area", after.area.is_none()),
             ("Collider", after.collider.is_none()),
             ("Trace", after.trace.is_none()),
@@ -277,6 +287,10 @@ impl Editor {
                                     file: file.clone(),
                                     ..Model3::default()
                                 });
+                            }
+                            "Ground" => {
+                                after.ground = Some(Box::default());
+                                after.collider.get_or_insert_default();
                             }
                             "Area" => after.area = Some(Box::default()),
                             "Trace" => after.trace = Some(Box::default()),

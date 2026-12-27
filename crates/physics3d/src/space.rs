@@ -864,6 +864,39 @@ impl Space {
         self.rehang(slot, V3::ZERO);
     }
 
+    /// Has the part `part` of the still body `key` be another shape, in the same
+    /// place, as ground is that's dug: only what's near it wakes. Whether it's
+    /// there.
+    pub fn reshape(&mut self, key: Key, part: usize, shape: Shape) -> bool {
+        let Some(slot) = self.slot(key) else {
+            return false;
+        };
+        let was = match self.kept(slot) {
+            Some(kept) if part < kept.parts.len() && kept.made.kind == Kind::Still => {
+                kept.bounds_of(part)
+            }
+            _ => return false,
+        };
+        self.stir_round(&was.grown(MARGIN));
+        let Some(mut kept) = self.slots.get_mut(slot as usize).and_then(Option::take) else {
+            return false;
+        };
+        kept.reshape(part, shape);
+        let now = kept.bounds_of(part);
+        let bounds = now.grown(MARGIN);
+        self.still.shift(kept.parts[part].leaf, bounds);
+        (kept.parts[part].bounds, kept.parts[part].touches) = (bounds, now.grown(0.5 * MARGIN));
+        self.slots[slot as usize] = Some(kept);
+        self.stir_round(&bounds);
+        for near in &mut self.near {
+            let own = [(near.a, near.id.part_a), (near.b, near.id.part_b)];
+            if own.contains(&(slot, part as u32)) {
+                (near.looked, near.way) = (None, None);
+            }
+        }
+        true
+    }
+
     /// Changes what a body's parts are like to touch.
     pub fn resurface(&mut self, key: Key, change: impl Fn(usize, &mut crate::body::Surface)) {
         let Some(slot) = self.slot(key) else {

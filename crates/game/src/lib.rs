@@ -38,6 +38,7 @@ mod felt3;
 pub mod files;
 pub mod flow;
 pub mod grid;
+pub mod hills;
 pub mod history;
 pub mod hitboxes;
 pub mod in3d;

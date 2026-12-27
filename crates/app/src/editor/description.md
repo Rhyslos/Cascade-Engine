@@ -41,6 +41,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `doc_tabs.rs` | The tabs over the middle, for levels and pages alike, and what's in front. |
 | `unsaved.rs` | Asking before changes are lost, and saving the page in front. |
 | `viewport.rs` | The level drawn in the middle: its camera, clicks and what's drawn over it. |
+| `ground_card3d.rs` | The Ground card in a 3D level, the brushes that shape, paint and cut it in the view, and its pieces on the graphics card. |
 | `area_card3d.rs` | The Area card in a 3D level (water, wind, gravity of its own, a pull, thick air), adding one, and its room drawn in the view. |
 | `solid_cards3d.rs` | The Collider, Body and Trace cards of what's in a 3D level. |
 | `view3d.rs` | A 3D level's view: flying, going round, picking, its compass, pills and markers, and the game seen through its camera. |
