@@ -213,6 +213,7 @@ impl Editor {
                     at: [0.0; 3],
                 },
                 tint: [1.0; 3],
+                hooks: None,
                 shades: true,
                 picked: false,
                 stays_out: false,

@@ -259,7 +259,7 @@ pub(super) struct Drawn3 {
     grounds: super::ground_card3d::GroundsOnCard,
     pub(super) models: OnCard,
     bits: super::bits3d::BitsOnCard,
-    last: Option<(Scene, Vec<Solid>)>,
+    last: Option<(Scene, Vec<Solid>, Vec<render::solid::Rows>)>,
     /// A material changed this frame: what wears it is drawn again.
     pub(super) changed: bool,
 }
@@ -302,6 +302,7 @@ fn mesh_from(known: &game::in3d::Triangles) -> Mesh {
     Mesh {
         corners: corners.collect(),
         triangles: known.each.clone(),
+        holds: Vec::new(),
         skin: None,
     }
 }
@@ -360,9 +361,10 @@ impl Drawn3 {
         target: &render::Target,
         scene: &Scene,
         things: &[Solid],
+        hooks: &[render::solid::Rows],
     ) {
         self.solids
-            .draw(&gpu.device, &gpu.queue, target, scene, things);
+            .draw(&gpu.device, &gpu.queue, target, scene, things, hooks);
     }
 
     /// The models on the card.
@@ -657,6 +659,20 @@ impl Editor {
         let waters = &drawn.waters;
         let looks = &self.material_looks;
         let models = &drawn.models;
+        // Where each model's hooks are, all of them once for as many as stand
+        // with nothing done to them.
+        let mut hooks: Vec<render::solid::Rows> = Vec::new();
+        let mut rest: std::collections::HashMap<&str, u32> = std::collections::HashMap::new();
+        for id in world.having(Kind::Model3) {
+            let Some(model) = world.in3d(id).and_then(|is| is.model.as_ref()) else {
+                continue;
+            };
+            let own = models.rest(&model.file);
+            if !own.is_empty() && !rest.contains_key(model.file.as_str()) {
+                rest.insert(&model.file, hooks.len() as u32);
+                hooks.extend(own);
+            }
+        }
         let of_models = world.having(Kind::Model3);
         let of_models = of_models
             .into_iter()
@@ -670,6 +686,7 @@ impl Editor {
                 let is_picked = is_picked(world, picked, id);
                 let known = world.known3(id);
                 let wears = move |own: &str| looks.skin(model.wears(&known?.is, own)?);
+                let hangs = rest.get(model.file.as_str()).copied();
                 Some(
                     models
                         .parts(&model.file)
@@ -679,6 +696,7 @@ impl Editor {
                             wears: wears(own),
                             stands: Stands { ways, at: place.at },
                             tint: flashed(world, id, if plain { [0.5; 3] } else { [1.0; 3] }),
+                            hooks: hangs,
                             shades: !model.no_shadow,
                             picked: is_picked,
                             stays_out: false,
@@ -701,6 +719,7 @@ impl Editor {
                     wears: None,
                     stands: Stands { ways, at: place.at },
                     tint,
+                    hooks: None,
                     shades: true,
                     picked: is_picked,
                     stays_out: false,
@@ -738,6 +757,7 @@ impl Editor {
                         at: place.point(middle),
                     },
                     tint: flashed(world, id, if plain { [0.5; 3] } else { [1.0; 3] }),
+                    hooks: None,
                     shades: !no_shadow,
                     picked: is_picked,
                     stays_out: false,
@@ -762,6 +782,7 @@ impl Editor {
                         at: place.at,
                     },
                     tint,
+                    hooks: None,
                     shades: false,
                     picked: false,
                     stays_out: area.full.is_none(),
@@ -784,6 +805,7 @@ impl Editor {
                     at: along(place.at, place.turn.0[1], 2.0 * WITHIN),
                 },
                 tint,
+                hooks: None,
                 shades: false,
                 picked: false,
                 stays_out: true,
@@ -817,6 +839,7 @@ impl Editor {
                         at: place.at,
                     },
                     tint: flashed(world, id, if plain { [0.5; 3] } else { shape.colour }),
+                    hooks: None,
                     shades: !shape.no_shadow,
                     picked: is_picked(world, picked, id),
                     stays_out: false,
@@ -854,12 +877,13 @@ impl Editor {
             && drawn
                 .last
                 .as_ref()
-                .is_some_and(|(was, had)| *was == scene && *had == solids);
+                .is_some_and(|(was, had, bent)| *was == scene && *had == solids && *bent == hooks);
         if !same {
+            let into = &target.target;
             drawn
                 .solids
-                .draw(&gpu.device, &gpu.queue, &target.target, &scene, &solids);
-            drawn.last = Some((scene, solids));
+                .draw(&gpu.device, &gpu.queue, into, &scene, &solids, &hooks);
+            drawn.last = Some((scene, solids, hooks));
         }
         match &target.quick {
             Some(quick) => quick.show(ui.painter(), view.picture, false),

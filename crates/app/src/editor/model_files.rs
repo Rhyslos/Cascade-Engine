@@ -10,8 +10,8 @@ use game::in3d::{Known3, Shell3, Shells};
 use game::kinds::Kind;
 use game::model_is::ModelIs;
 use game::world::World;
-use models::{Files, Limits, Model, Shell};
-use render::solid::{Corner, Mesh, MeshId, Picture, Skin, SkinId, Solids};
+use models::{Animation, Files, Limits, Model, Shell, Skeleton};
+use render::solid::{Corner, Hold, Mesh, MeshId, Picture, Rows, Skin, SkinId, Solids};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -63,6 +63,10 @@ pub(super) struct About {
     pub(super) bounds: [[f32; 3]; 2],
     /// How far up its lowest corner is.
     lowest: f32,
+    /// Its bones, if it has any.
+    pub(super) skeleton: Option<Arc<Skeleton>>,
+    /// Its animations.
+    pub(super) animations: Arc<Vec<Animation>>,
     /// The files it needs that aren't there or can't be read, in words.
     pub(super) missing: Vec<String>,
     /// What it has that isn't shown, in words.
@@ -201,6 +205,8 @@ fn read(path: &Path, is: &ModelIs, picture: bool, whole: bool) -> Result<Read, S
             pictures: model.pictures.len(),
             measures: [0, 1, 2].map(|n| high[n] - low[n]),
             lowest: low[1],
+            skeleton: model.skeleton.clone().map(Arc::new),
+            animations: Arc::new(model.animations.clone()),
             missing: model.missing.clone(),
             left_out: model.left_out.clone(),
         },
@@ -474,6 +480,9 @@ struct Worn {
     /// Each with the name of its material in the file.
     parts: Vec<(MeshId, String)>,
     skins: Vec<SkinId>,
+    /// Where its skeleton's hooks have what hangs on them with nothing done to
+    /// it: none for a model without one.
+    rest: Vec<Rows>,
     /// Its triangles, for the bits it breaks into, and its colour inside.
     model: Model,
     inside: [u8; 4],
@@ -485,6 +494,40 @@ impl OnCard {
     pub(super) fn parts(&self, file: &str) -> &[(MeshId, String)] {
         let known = AssetId::parse(file).and_then(|id| self.models.get(&id));
         known.map_or(&[], |worn| &worn.parts)
+    }
+
+    /// Where the hooks of the model `file` have what hangs on them with nothing
+    /// done to it: empty for one that doesn't bend.
+    pub(super) fn rest(&self, file: &str) -> &[Rows] {
+        let known = AssetId::parse(file).and_then(|id| self.models.get(&id));
+        known.map_or(&[], |worn| &worn.rest)
+    }
+
+    /// The triangles of the model `file` where its `hooks` have them.
+    pub(super) fn bent(&self, file: &str, hooks: &[Rows]) -> Vec<[[f32; 3]; 3]> {
+        let Some(worn) = AssetId::parse(file).and_then(|id| self.models.get(&id)) else {
+            return Vec::new();
+        };
+        let parts = worn.model.parts.iter().map(|part| {
+            let corner = |(n, own): (usize, &models::Corner)| {
+                let Some(hung) = part.hung.get(n) else {
+                    return own.at;
+                };
+                let mut at = [0.0; 3];
+                for (hook, share) in hung.hooks.iter().zip(hung.shares) {
+                    let there = hooks.get(usize::from(*hook));
+                    let there = there.map_or(own.at, |rows| models::put(rows, hung.at));
+                    for (at, v) in at.iter_mut().zip(there) {
+                        *at += v * f32::from(share) / 255.0;
+                    }
+                }
+                at
+            };
+            let corners: Vec<[f32; 3]> = part.corners.iter().enumerate().map(corner).collect();
+            let three = |three: &[u32; 3]| three.map(|n| corners[n as usize]);
+            part.triangles.iter().map(three).collect::<Vec<_>>()
+        });
+        parts.flatten().collect()
     }
 
     /// Which reading of the model `file` is there.
@@ -499,11 +542,12 @@ impl OnCard {
         let part = worn.model.parts.get(piece.part)?;
         let [from, to] = piece.triangles.map(|n| (n - piece.before) as usize);
         let mut places: HashMap<u32, u32> = HashMap::new();
-        let mut corners = Vec::new();
+        let (mut corners, mut hung) = (Vec::new(), Vec::new());
         let triangles = part.triangles.get(from..to)?.iter().map(|three| {
             three.map(|n| {
                 *places.entry(n).or_insert_with(|| {
                     corners.push(part.corners[n as usize]);
+                    hung.extend(part.hung.get(n as usize));
                     corners.len() as u32 - 1
                 })
             })
@@ -512,6 +556,7 @@ impl OnCard {
             material: part.material,
             triangles: triangles.collect(),
             corners,
+            hung,
         };
         Some(mesh_of(&alone, worn.skins.get(part.material).copied()))
     }
@@ -611,6 +656,9 @@ fn put(gpu: &egui_wgpu::RenderState, solids: &mut Solids, model: &Model, serial:
         serial,
         parts: parts.collect(),
         skins,
+        rest: (model.skeleton.as_ref()).map_or(Vec::new(), |skeleton| {
+            skeleton.hung(&skeleton.places(&skeleton.rest())).collect()
+        }),
         inside: inside_of(model),
         model: Model {
             parts: model.parts.clone(),
@@ -627,14 +675,23 @@ fn put(gpu: &egui_wgpu::RenderState, solids: &mut Solids, model: &Model, serial:
 }
 
 fn mesh_of(part: &models::Part, skin: Option<SkinId>) -> Mesh {
-    let corners = part.corners.iter().map(|c| Corner {
-        at: c.at,
-        out: c.out,
-        colour: c.colour,
-        on: c.on,
+    let corners = part.corners.iter().enumerate().map(|(n, c)| {
+        // What bends is kept as it hangs on its bones.
+        let hung = part.hung.get(n);
+        Corner {
+            at: hung.map_or(c.at, |h| h.at),
+            out: hung.map_or(c.out, |h| h.out),
+            colour: c.colour,
+            on: c.on,
+        }
+    });
+    let holds = part.hung.iter().map(|h| Hold {
+        hooks: h.hooks,
+        shares: h.shares,
     });
     Mesh {
         corners: corners.collect(),
+        holds: holds.collect(),
         triangles: part.triangles.clone(),
         skin,
     }
@@ -648,18 +705,30 @@ fn inside_of(model: &Model) -> [u8; 4] {
     material.map_or([128, 128, 128, 255], |material| seen_as(model, material))
 }
 
-/// About how `material` of `model` looks from afar.
+/// About how `material` of `model` looks from afar: its picture where its
+/// corners are on it, as much of one may be for others.
 fn seen_as(model: &Model, material: &models::Material) -> [u8; 4] {
     let picture = material.picture.and_then(|n| model.pictures.get(n));
+    let parts = model.parts.iter().filter(|part| {
+        let own = model.materials.get(part.material);
+        own.is_some_and(|own| std::ptr::eq(own, material))
+    });
+    let corners: Vec<&models::Corner> = parts.flat_map(|part| &part.corners).collect();
     let mean = picture.map_or([1.0; 3], |picture| {
-        // Some hundreds of its dots are enough.
-        let step = (picture.pixels.len() / 4 / 512).max(1);
-        let dots = picture.pixels.chunks_exact(4).step_by(step);
-        let count = dots.len().max(1) as f32;
-        let all = dots.fold([0.0; 3], |all: [f32; 3], dot| {
-            [0, 1, 2].map(|n| all[n] + f32::from(dot[n]) / 255.0)
+        let [w, h] = picture.size;
+        let across = |v: f32, all: u32| ((v.rem_euclid(1.0) * all as f32) as u32).min(all - 1);
+        // Some hundreds of them are enough.
+        let some = corners.iter().step_by((corners.len() / 512).max(1));
+        let dots = some.filter_map(|corner| {
+            let [x, y] = [across(corner.on[0], w), across(corner.on[1], h)];
+            let at = 4 * (y as usize * w as usize + x as usize);
+            picture.pixels.get(at..at + 3)
         });
-        all.map(|v| v / count)
+        let (all, count) = dots.fold(([0.0; 3], 0.0f32), |(all, count), dot| {
+            let more = |n: usize| all[n] + f32::from(dot[n]) / 255.0;
+            ([0, 1, 2].map(more), count + 1.0)
+        });
+        all.map(|v| if count > 0.0 { v / count } else { 1.0 })
     });
     let one = |n: usize| (mean[n] * material.colour[n].clamp(0.0, 1.0) * 255.0) as u8;
     [one(0), one(1), one(2), 255]

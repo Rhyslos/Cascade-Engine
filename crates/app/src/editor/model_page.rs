@@ -9,6 +9,7 @@ use super::doc_tabs::Front;
 use super::library_panel::Dragged;
 use super::materials::file_row_or;
 use super::model_files::About;
+use super::model_motion::Motion;
 use super::open_files::OpenFiles;
 use super::solid_cards3d::{STILL_CUTTING, solid_rows};
 use super::stage3d::{Set, Sight, Stage};
@@ -55,6 +56,7 @@ pub(super) struct ModelPage {
     solids: bool,
     /// The piece picked.
     picked: Option<usize>,
+    motion: Motion,
     alone: Option<Alone>,
 }
 
@@ -99,6 +101,8 @@ impl Editor {
     pub(super) fn bring_model_forward(&mut self, at: usize) {
         if self.model_page.files.front_at() != Some(at) {
             self.model_page.picked = None;
+            self.model_page.motion = Motion::default();
+            self.model_page.stage.see_front();
         }
         self.model_page.files.bring(at);
         self.in_front = Front::Model;
@@ -111,6 +115,7 @@ impl Editor {
             return;
         };
         self.model_page.picked = None;
+        self.model_page.motion = Motion::default();
         if self.model_page.files.front().is_none() {
             self.put_behind(Front::Model);
         }
@@ -173,7 +178,8 @@ impl Editor {
     }
 
     /// The left column on a model's page: the pieces its file has it in, each
-    /// with its material. A click picks one, and a material may be dropped on it.
+    /// with its material, then its bones and its animations. A click picks one or
+    /// plays it, and a material may be dropped on a piece.
     pub(super) fn model_parts(&mut self, ui: &mut Ui, area: Rect) {
         let id = self.model_page.seen();
         let about = id.and_then(|id| self.models.about(id.as_str()));
@@ -186,13 +192,13 @@ impl Editor {
         };
         let names = self.material_file_choices();
         let mut picked = self.model_page.picked;
+        let mut motion = std::mem::take(&mut self.model_page.motion);
         let mut dropped = None;
         egui::ScrollArea::vertical()
             .id_salt("model's parts")
             .auto_shrink([false, false])
-            .show_rows(&mut inside, size::TREE_ROW_H, count, |ui, shown| {
-                for n in shown {
-                    let piece = &about.pieces[n];
+            .show(&mut inside, |ui| {
+                for (n, piece) in about.pieces.iter().enumerate() {
                     let own = &about.materials[piece.material].name;
                     let worn = open.file.materials.get(own);
                     let worn = worn.and_then(|key| names.iter().find(|(kept, _)| kept == key));
@@ -208,8 +214,17 @@ impl Editor {
                         dropped = Some((own.clone(), dragged));
                     }
                 }
+                if let Some(skeleton) = &about.skeleton {
+                    section(ui, "Bones", skeleton.bones.len());
+                    motion.bone_rows(ui, skeleton);
+                }
+                if !about.animations.is_empty() {
+                    section(ui, "Animations", about.animations.len());
+                    motion.animation_rows(ui, &about.animations);
+                }
             });
         self.model_page.picked = picked;
+        self.model_page.motion = motion;
         if let Some((own, dragged)) = dropped {
             self.model_wears(&own, &dragged);
         }
@@ -236,6 +251,16 @@ impl Editor {
         };
         let clay = page.seen_as != SeenAs::Lit;
         let mut set = set_of(about, clay);
+        let seconds = ui.input(|i| i.stable_dt).min(0.1);
+        if page.motion.go_on(&about.animations, seconds) {
+            ui.ctx().request_repaint();
+        }
+        let places = about.skeleton.as_ref().map(|skeleton| {
+            let places = skeleton.places(&page.motion.pose(skeleton, &about.animations));
+            set.hooks = skeleton.hung(&places).collect();
+            places
+        });
+        let hangs = places.as_ref().map(|_| 0);
         let solid = |mesh: MeshId, own: &str, picked: bool| Solid {
             mesh,
             wears: (open.file.materials.get(own)).and_then(|key| self.material_looks.skin(key)),
@@ -244,6 +269,7 @@ impl Editor {
                 at: [0.0; 3],
             },
             tint: if clay { [0.5; 3] } else { [1.0; 3] },
+            hooks: hangs,
             shades: !picked,
             picked,
             stays_out: false,
@@ -259,10 +285,13 @@ impl Editor {
         let response = page.stage.show(ui, area, gpu, drawn, &set);
         let sight = page.stage.sight(&set, area);
         let known = self.models.known3(id);
+        let on_card = drawn.models_on_card();
+        // Its triangles as they're seen.
+        let triangles = || on_card.bent(id.as_str(), &set.hooks);
         // The piece under a place on the stage.
         let under = |at: egui::Pos2| {
             let (from, way) = sight.line(at);
-            let which = known?.shell.shell().meets(from, way)?.which;
+            let which = models::Shell::new(triangles()).meets(from, way)?.which;
             let has = |[from, to]: [u32; 2]| (from..to).contains(&which);
             about.pieces.iter().position(|p| has(p.triangles))
         };
@@ -274,12 +303,10 @@ impl Editor {
         let over = ui.painter().with_clip_rect(area);
         let mut said = vec![high(about)];
         if page.seen_as == SeenAs::Wires {
-            let shell = known.map(|known| known.shell.shell());
-            let triangles = shell.map_or(&[][..], |shell| shell.triangles());
-            if triangles.len() > MOST_WIRES {
+            if about.triangles > MOST_WIRES {
                 said.push("Too many triangles to draw the wires of".to_string());
             } else {
-                wires(&over, &sight, triangles);
+                wires(&over, &sight, &triangles());
             }
         }
         if page.solids
@@ -297,8 +324,14 @@ impl Editor {
                 None => ui.ctx().request_repaint_after(STILL_CUTTING),
             }
         }
-        page.pills(ui, area);
-        label(&over, area, &said.join(" · "));
+        if let Some((skeleton, places)) = about.skeleton.as_ref().zip(places.as_ref())
+            && page.motion.bones
+        {
+            page.motion.draw_bones(&over, &sight, skeleton, places);
+        }
+        page.pills(ui, area, about.skeleton.is_some());
+        let above = page.motion.bar(ui, area, &about.animations);
+        label(&over, above, &said.join(" · "));
         let dropped = material_over(ui, area).and_then(|dragged| {
             let at = ui.input(|i| i.pointer.latest_pos())?;
             let own = &about.materials[about.pieces.get(under(at)?)?.material].name;
@@ -380,8 +413,9 @@ impl Editor {
 }
 
 impl ModelPage {
-    /// What it's seen as, and whether its solids are shown, over `area`'s top.
-    fn pills(&mut self, ui: &mut Ui, area: Rect) {
+    /// What it's seen as, and whether its bones, if it `has_bones`, and its
+    /// solids are shown, over `area`'s top.
+    fn pills(&mut self, ui: &mut Ui, area: Rect, has_bones: bool) {
         let row = Rect::from_min_size(
             area.min + vec2(size::GAP, size::GAP),
             vec2(area.width() * 0.6, size::FIELD_H),
@@ -397,13 +431,19 @@ impl ModelPage {
             (SeenAs::Wires, "Wires"),
         ];
         widgets::segmented(&mut at, "Seen as", &mut self.seen_as, &ways);
-        let spot = Rect::from_min_size(
-            egui::pos2(at.min_rect().right() + size::GAP, row.top()),
-            vec2(widgets::pill_width(ui, "Solids", false), size::FIELD_H),
-        );
-        if widgets::pill(ui, spot, "Solids", false, self.solids, "model's solids").clicked() {
-            self.solids = !self.solids;
+        let mut left = at.min_rect().right() + size::GAP;
+        let mut pill = |words: &str, on: &mut bool| {
+            let wide = vec2(widgets::pill_width(ui, words, false), size::FIELD_H);
+            let spot = Rect::from_min_size(egui::pos2(left, row.top()), wide);
+            left = spot.right() + size::GAP;
+            if widgets::pill(ui, spot, words, false, *on, words).clicked() {
+                *on = !*on;
+            }
+        };
+        if has_bones {
+            pill("Bones", &mut self.motion.bones);
         }
+        pill("Solids", &mut self.solids);
         self.stage.light_pills(ui, area);
     }
 }
@@ -437,6 +477,27 @@ impl Drawn3 {
         let alone = alone.as_ref()?;
         Some((alone.mesh?, alone.of.2))
     }
+}
+
+/// The heading of a part of the left column, with how many there are.
+fn section(ui: &mut Ui, title: &str, count: usize) {
+    ui.add_space(size::GAP);
+    let room = vec2(ui.available_width(), size::COLUMN_HEADER_H);
+    let (row, _) = ui.allocate_exact_size(room, egui::Sense::hover());
+    let line = Stroke::new(size::LINE, colour::STRONG_LINE);
+    ui.painter().hline(row.x_range(), row.top(), line);
+    let (font, ink) = (text::column_title(), colour::TEXT_PRIMARY);
+    let words = row.shrink2(vec2(size::GAP, 0.0));
+    widgets::words(ui, words, egui::Align2::LEFT_CENTER, title, font, ink);
+    let (count, ink) = (count.to_string(), colour::TEXT_META);
+    widgets::words(
+        ui,
+        words,
+        egui::Align2::RIGHT_CENTER,
+        &count,
+        text::row(),
+        ink,
+    );
 }
 
 /// The stage for a model: its middle, how far it reaches, and its floor, where
@@ -504,7 +565,8 @@ fn model_rows(ui: &mut Ui, is: &mut ModelIs, about: Option<&About>) {
     fields::row(ui, "Size", |ui| {
         let number = Number {
             range: f64::from(MODEL_SIZES[0])..=f64::from(MODEL_SIZES[1]),
-            speed: 0.01,
+            speed: f64::from(is.size).clamp(0.01, 10.0) * 0.01,
+            decimals: if is.size < 0.1 { 4 } else { 2 },
             ..Number::default()
         };
         fields::number_box(ui, "Size", &mut is.size, &number, f32::INFINITY);

@@ -10,12 +10,15 @@ use eframe::{egui_wgpu, wgpu};
 use game::in3d::{Is3, V3};
 use render::Target;
 use render::eye::{Eye, Width};
-use render::solid::{Behind, Day, Scene, Solid, Stands};
+use render::solid::{Behind, Day, Rows, Scene, Solid, Stands};
 
 /// How far a drag of one point turns it, in degrees.
 const TURNS: f32 = 0.35;
 /// How far down and up it's looked at from, in degrees.
 const LEAN: [f32; 2] = [-85.0, 15.0];
+/// Where it's seen from at first, round and up, in degrees: from the front, a
+/// little to the side.
+const TURNED: [f32; 2] = [205.0, -14.0];
 /// How much of what's seen it sees, in degrees.
 const ANGLE: f32 = 30.0;
 /// How wide the floor is, in what fits the picture.
@@ -44,11 +47,11 @@ impl Light {
         };
         match self {
             Self::Day => Day {
-                to_sun: [-0.55, 0.65, -0.5],
+                to_sun: [0.55, 0.65, 0.5],
                 ..plain
             },
             Self::Evening => Day {
-                to_sun: [0.75, 0.3, -0.55],
+                to_sun: [-0.75, 0.3, 0.55],
                 sun: [1.0, 0.62, 0.36],
                 sun_bright: 1.6,
                 top: [0.3, 0.29, 0.44],
@@ -57,7 +60,7 @@ impl Light {
                 ..plain
             },
             Self::Indoors => Day {
-                to_sun: [0.35, 0.8, -0.5],
+                to_sun: [-0.35, 0.8, 0.5],
                 sun: [1.0, 0.86, 0.7],
                 sun_bright: 0.9,
                 top: [0.3, 0.29, 0.29],
@@ -85,6 +88,8 @@ pub(super) struct Set {
     pub(super) reach: f32,
     /// How high its floor is.
     pub(super) floor: f32,
+    /// Where what bends has its hooks.
+    pub(super) hooks: Vec<Rows>,
     /// Seen as plain clay, whatever it wears.
     pub(super) clay: bool,
 }
@@ -97,13 +102,13 @@ pub(super) struct Stage {
     near: f32,
     light: Light,
     shown: Option<Shown>,
-    last: Option<(Scene, Vec<Solid>)>,
+    last: Option<(Scene, Vec<Solid>, Vec<Rows>)>,
 }
 
 impl Default for Stage {
     fn default() -> Self {
         Self {
-            turned: [25.0, -14.0],
+            turned: TURNED,
             near: 1.0,
             light: Light::Day,
             shown: None,
@@ -113,6 +118,11 @@ impl Default for Stage {
 }
 
 impl Stage {
+    /// Has all of what's on it seen from its front.
+    pub(super) fn see_front(&mut self) {
+        (self.turned, self.near) = (TURNED, 1.0);
+    }
+
     /// Where it's seen from, to see `set`.
     fn eye(&self, set: &Set) -> Eye {
         let half = (ANGLE * 0.5).to_radians();
@@ -167,6 +177,7 @@ impl Stage {
                     at: [set.middle[0], set.floor - thin, set.middle[2]],
                 },
                 tint: [0.3, 0.31, 0.33],
+                hooks: None,
                 shades: false,
                 picked: false,
                 stays_out: false,
@@ -189,10 +200,10 @@ impl Stage {
         let Some(shown) = &self.shown else {
             return response;
         };
-        let now = (scene, things);
+        let now = (scene, things, set.hooks.clone());
         if made || drawn.changed || self.last.as_ref() != Some(&now) {
-            let (scene, things) = &now;
-            drawn.draw_apart(gpu, &shown.target, scene, things);
+            let (scene, things, hooks) = &now;
+            drawn.draw_apart(gpu, &shown.target, scene, things, hooks);
             self.last = Some(now);
         }
         ui.painter().image(
@@ -301,6 +312,7 @@ pub(super) fn draw_ball(
             at: [0.0; 3],
         },
         tint: [1.0; 3],
+        hooks: None,
         shades: false,
         picked: false,
         stays_out: false,
@@ -324,5 +336,5 @@ pub(super) fn draw_ball(
         plain: false,
         dry: [None; render::solid::MOST_DRY],
     };
-    drawn.draw_apart(gpu, target, &scene, &[ball]);
+    drawn.draw_apart(gpu, target, &scene, &[ball], &[]);
 }

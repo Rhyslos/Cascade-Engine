@@ -114,6 +114,15 @@ impl ModelIs {
             corner.out = turn(corner.out);
         }
         model.bounds = [less(low), less(high)];
+        if let Some(skeleton) = &mut model.skeleton {
+            // Where one unit along each of its own ways goes.
+            let ways = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(turn);
+            let whole = [0, 1, 2].map(|row| {
+                let [x, y, z] = ways.map(|way| way[row] * self.size);
+                [x, y, z, -by[row]]
+            });
+            skeleton.root = models::after(&whole, &skeleton.root);
+        }
     }
 }
 
@@ -169,6 +178,40 @@ mod tests {
         let (corner, [low, high]) = put(is(Faces::Right, StandsOn::Middle));
         assert_eq!(corner.out, [-1.0, 0.0, 0.0]);
         assert_eq!((low, high), ([0.0, -2.0, -2.0], [0.0, 2.0, 2.0]));
+    }
+
+    #[test]
+    fn its_skeleton_goes_with_it() {
+        let mut model = one();
+        model.skeleton = Some(models::Skeleton {
+            bones: Vec::new(),
+            hooks: Vec::new(),
+            root: models::STRAIGHT,
+        });
+        let kept: Vec<_> = model.parts[0].corners.iter().map(|c| c.at).collect();
+        for (faces, stands) in [
+            (Faces::Right, StandsOn::Feet),
+            (Faces::Back, StandsOn::Middle),
+            (Faces::Left, StandsOn::AsMade),
+        ] {
+            let mut model = model.clone();
+            let size = 1.5;
+            let is = ModelIs {
+                size,
+                faces,
+                stands,
+                ..ModelIs::default()
+            };
+            is.put(&mut model);
+            let root = model.skeleton.unwrap().root;
+            for (corner, at) in model.parts[0].corners.iter().zip(&kept) {
+                let there = models::put(&root, *at);
+                let far = (0..3)
+                    .map(|n| (there[n] - corner.at[n]).abs())
+                    .fold(0.0, f32::max);
+                assert!(far < 1.0e-5, "{faces:?}: {there:?} for {:?}", corner.at);
+            }
+        }
     }
 
     #[test]

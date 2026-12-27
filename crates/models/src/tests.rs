@@ -234,14 +234,15 @@ fn damaged_files_never_crash_it_or_ask_for_the_earth() {
     let starts = [
         (triangle(r#","scale":[1,2,3]"#, r#","mode":5"#, ""), "gltf"),
         (HOUSE.as_bytes().to_vec(), "obj"),
+        (strip(), "gltf"),
     ];
     let limits = Limits {
         corners: 10_000,
         triangles: 10_000,
         ..Limits::default()
     };
-    for turn in 0..20_000 {
-        let (start, extension) = &starts[turn % 2];
+    for turn in 0..30_000 {
+        let (start, extension) = &starts[turn % starts.len()];
         let mut bytes = start.clone();
         for _ in 0..1 + next(4) {
             let at = next(bytes.len());
@@ -265,6 +266,22 @@ fn damaged_files_never_crash_it_or_ask_for_the_earth() {
                         .all(|v| v.is_finite())
                 };
                 assert!(part.corners.iter().all(whole));
+            }
+            let Some(skeleton) = &model.skeleton else {
+                continue;
+            };
+            let goes_up = |(n, bone): (usize, &Bone)| bone.on.is_none_or(|on| on < n);
+            assert!(skeleton.bones.iter().enumerate().all(goes_up));
+            let all = model.parts.iter().flat_map(|p| &p.hung);
+            let hooks = skeleton.hooks.len();
+            assert!(all.flat_map(|h| h.hooks).all(|n| usize::from(n) < hooks));
+            for animation in &model.animations {
+                let mut pose = skeleton.rest();
+                animation.put(0.4, &mut pose);
+                assert_eq!(
+                    posed(&model, &pose).len(),
+                    model.parts.iter().map(|p| p.corners.len()).sum::<usize>()
+                );
             }
         }
     }
@@ -327,4 +344,238 @@ fn a_models_picture_shows_it_whole_with_nothing_round_it() {
     assert_eq!(dot(0, 0)[3], 0, "nothing in the corner");
     let middle = dot(16, 16);
     assert!(middle[3] == 255 && middle[0] > 60, "{middle:?}");
+}
+
+/// A flat strip two units high of four corners, on two bones one above the
+/// other: the lower pair on the first, the upper on the second, which bends.
+fn strip() -> Vec<u8> {
+    let mut data = Vec::new();
+    let mut lists = Vec::new();
+    let mut add = |bytes: Vec<u8>, count: usize, kind: &str, of: u32| {
+        let more = if lists.is_empty() {
+            r#","min":[-1,0,0],"max":[1,2,0]"#
+        } else {
+            ""
+        };
+        lists.push((data.len(), bytes.len(), count, kind.to_string(), of, more));
+        data.extend(bytes);
+        while data.len() % 4 != 0 {
+            data.push(0);
+        }
+    };
+    let floats = |all: &[f32]| {
+        all.iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect::<Vec<u8>>()
+    };
+    let places = [-1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 2.0, 0.0, -1.0, 2.0, 0.0];
+    add(floats(&places), 4, "VEC3", 5126);
+    let which: [[u8; 4]; 4] = [[0; 4], [0; 4], [1, 0, 0, 0], [1, 0, 0, 0]];
+    add(which.concat(), 4, "VEC4", 5121);
+    add(floats(&[1.0, 0.0, 0.0, 0.0].repeat(4)), 4, "VEC4", 5126);
+    add(
+        [0u16, 1, 2, 0, 2, 3]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect(),
+        6,
+        "SCALAR",
+        5123,
+    );
+    // The second bone's a unit up.
+    let undone = |down: f32| {
+        [
+            1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, down, 0.0, 1.0,
+        ]
+    };
+    add(
+        floats(&[undone(0.0), undone(-1.0)].concat()),
+        2,
+        "MAT4",
+        5126,
+    );
+    add(floats(&[0.0, 1.0]), 2, "SCALAR", 5126);
+    // A quarter turn to the file's left: about its forward.
+    let half = std::f32::consts::FRAC_1_SQRT_2;
+    add(
+        floats(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, half, half]),
+        2,
+        "VEC4",
+        5126,
+    );
+    use base64::Engine as _;
+    let long = data.len();
+    let data = base64::engine::general_purpose::STANDARD.encode(&data);
+    let views: Vec<String> = (lists.iter())
+        .map(|(at, long, ..)| format!(r#"{{"buffer":0,"byteOffset":{at},"byteLength":{long}}}"#))
+        .collect();
+    let lists: Vec<String> = (lists.iter().enumerate())
+        .map(|(n, (_, _, count, kind, of, more))| {
+            format!(
+                r#"{{"bufferView":{n},"componentType":{of},"count":{count},"type":"{kind}"{more}}}"#
+            )
+        })
+        .collect();
+    format!(
+        r#"{{"asset":{{"version":"2.0"}},"scene":0,"scenes":[{{"nodes":[0]}}],
+        "nodes":[{{"name":"Whole","translation":[0,0,3],"children":[1,3]}},
+        {{"name":"Low","children":[2]}},{{"name":"High","translation":[0,1,0]}},
+        {{"name":"Strip","mesh":0,"skin":0}}],
+        "skins":[{{"joints":[1,2],"inverseBindMatrices":4}}],
+        "meshes":[{{"primitives":[{{"attributes":{{"POSITION":0,"JOINTS_0":1,"WEIGHTS_0":2}},"indices":3}}]}}],
+        "animations":[{{"name":"Rig|Bend","channels":[{{"sampler":0,"target":{{"node":2,"path":"rotation"}}}}],
+        "samplers":[{{"input":5,"output":6}}]}}],
+        "buffers":[{{"byteLength":{long},"uri":"data:application/octet-stream;base64,{data}"}}],
+        "bufferViews":[{}],"accessors":[{}]}}"#,
+        views.join(","),
+        lists.join(",")
+    )
+    .into_bytes()
+}
+
+/// Where the corners of `model` are in `pose`, all its parts' together.
+fn posed(model: &Model, pose: &[Stand]) -> Vec<V3> {
+    let skeleton = model.skeleton.as_ref().unwrap();
+    let hooks: Vec<Rows> = skeleton.hung(&skeleton.places(pose)).collect();
+    let all = model.parts.iter().flat_map(|p| &p.hung);
+    all.map(|corner| {
+        let mut at = [0.0; 3];
+        for (hook, share) in corner.hooks.iter().zip(corner.shares) {
+            let there = put(&hooks[usize::from(*hook)], corner.at);
+            for (at, v) in at.iter_mut().zip(there) {
+                *at += v * f32::from(share) / 255.0;
+            }
+        }
+        at
+    })
+    .collect()
+}
+
+fn is_near(a: V3, b: V3) -> bool {
+    a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1.0e-4)
+}
+
+#[test]
+fn a_skeleton_bends_what_hangs_on_it_as_its_animation_says() {
+    let model = gltf(&strip()).unwrap();
+    let skeleton = model.skeleton.as_ref().unwrap();
+    let named: Vec<(&str, Option<usize>)> = skeleton
+        .bones
+        .iter()
+        .map(|b| (b.name.as_str(), b.on))
+        .collect();
+    assert_eq!(
+        named,
+        [("Whole", None), ("Low", Some(0)), ("High", Some(1))]
+    );
+    // At rest it's as the still one is.
+    let still: Vec<V3> = model.parts[0].corners.iter().map(|c| c.at).collect();
+    let rest = posed(&model, &skeleton.rest());
+    assert!(
+        rest.iter().zip(&still).all(|(a, b)| is_near(*a, *b)),
+        "{rest:?}"
+    );
+    let bend = &model.animations[0];
+    assert_eq!((bend.name.as_str(), bend.long), ("Bend", 1.0));
+    let mut pose = skeleton.rest();
+    bend.put(1.0, &mut pose);
+    let bent = posed(&model, &pose);
+    // The lower pair stays. The upper turns a quarter about the middle: the
+    // file's left is the engine's right.
+    assert!(
+        is_near(bent[0], still[0]) && is_near(bent[1], still[1]),
+        "{bent:?}"
+    );
+    assert!(
+        is_near(bent[2], [1.0, 2.0, 3.0]) && is_near(bent[3], [1.0, 0.0, 3.0]),
+        "{bent:?}"
+    );
+    // Halfway, an eighth.
+    bend.put(0.5, &mut pose);
+    let eighth = (std::f32::consts::FRAC_PI_4 / 2.0).sin();
+    assert!((pose[2].turn[2] + eighth).abs() < 1.0e-5, "{pose:?}");
+}
+
+#[test]
+fn keys_step_go_straight_or_curve() {
+    let track = |between, keys: Vec<V3>| Animation {
+        tracks: vec![Track {
+            bone: 0,
+            times: vec![1.0, 3.0],
+            between,
+            moves: Moves::At(keys),
+        }],
+        ..Animation::default()
+    };
+    let at = |animation: &Animation, time: f32| {
+        let mut pose = [Stand::default()];
+        animation.put(time, &mut pose);
+        pose[0].at[0]
+    };
+    let x = |v: f32| [v, 0.0, 0.0];
+    let line = track(Between::Line, vec![x(2.0), x(6.0)]);
+    assert_eq!(
+        [0.0, 1.0, 2.0, 9.0].map(|t| at(&line, t)),
+        [2.0, 2.0, 4.0, 6.0]
+    );
+    let step = track(Between::Step, vec![x(2.0), x(6.0)]);
+    assert_eq!([2.9, 3.0].map(|t| at(&step, t)), [2.0, 6.0]);
+    // Out of the first at two a second, and still at the end.
+    let keys = vec![x(0.0), x(2.0), x(2.0), x(0.0), x(6.0), x(0.0)];
+    let curve = track(Between::Curve, keys);
+    assert_eq!([1.0, 3.0].map(|t| at(&curve, t)), [2.0, 6.0]);
+    assert!((at(&curve, 2.0) - 4.5).abs() < 1.0e-5);
+    assert!((at(&curve, 1.01) - 2.02).abs() < 1.0e-3);
+}
+
+/// Reads the models in the folder `MODELS`, and says what they have.
+#[test]
+#[ignore = "reads files of your own"]
+fn models_of_your_own() {
+    for file in std::fs::read_dir(std::env::var("MODELS").unwrap()).unwrap() {
+        let path = file.unwrap().path();
+        let bytes = std::fs::read(&path).unwrap();
+        let start = std::time::Instant::now();
+        let model = read(&bytes, "glb", &NoFiles, &Limits::default()).unwrap();
+        let took = start.elapsed();
+        let (mut far, mut moved) = (0.0f32, 0.0f32);
+        let still: Vec<V3> = model
+            .parts
+            .iter()
+            .flat_map(|p| &p.corners)
+            .map(|c| c.at)
+            .collect();
+        if let Some(skeleton) = &model.skeleton {
+            let apart = |pose: &[Stand]| {
+                let there = posed(&model, pose);
+                let by = there.iter().zip(&still).map(|(a, b)| {
+                    let by = less(*a, *b);
+                    dot(by, by).sqrt()
+                });
+                by.fold(0.0, f32::max)
+            };
+            far = apart(&skeleton.rest());
+            let mut pose = skeleton.rest();
+            if let Some(first) = model.animations.first() {
+                first.put(first.long * 0.4, &mut pose);
+            }
+            moved = apart(&pose);
+        }
+        let bones = model
+            .skeleton
+            .as_ref()
+            .map_or((0, 0), |s| (s.bones.len(), s.hooks.len()));
+        let named: Vec<_> = model
+            .animations
+            .iter()
+            .map(|a| (&a.name, a.long, a.tracks.len()))
+            .collect();
+        println!(
+            "{}: {} triangles, {bones:?} bones and hooks, {:?} at rest {far} off, moving {moved}, {named:?}, {:?} {took:?}",
+            path.display(),
+            model.triangles(),
+            model.bounds,
+            model.left_out
+        );
+    }
 }

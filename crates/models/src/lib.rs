@@ -9,6 +9,7 @@
 //! is z, a unit a metre, and a triangle's corners go clockwise seen from
 //! outside.
 
+mod animation;
 mod beside;
 mod gltf_file;
 mod model;
@@ -16,11 +17,16 @@ mod obj_file;
 mod pictures;
 mod portrait;
 mod shell;
+mod skeleton;
 
+pub use animation::{Animation, Between, Moves, Track};
 pub use beside::{Files, Folder, NoFiles};
 pub use model::{Corner, Limits, Material, Model, Part, Picture, Piece, Trouble};
 pub use portrait::portrait;
 pub use shell::{Met, Shell};
+pub use skeleton::{
+    Bone, Hook, Hung, Pose, Rows, STRAIGHT, Skeleton, Spin, Stand, after, put, turned,
+};
 
 /// The endings of the files that are models.
 pub const EXTENSIONS: [&str; 3] = ["glb", "gltf", "obj"];

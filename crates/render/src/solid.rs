@@ -36,6 +36,29 @@ impl Corner {
     };
 }
 
+/// What a corner hangs on, for a shape with a skeleton: up to four of its hooks,
+/// and how much of each, of 255 in all.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
+pub struct Hold {
+    /// Which hooks.
+    pub hooks: [u16; 4],
+    /// How much of each.
+    pub shares: [u8; 4],
+}
+
+impl Hold {
+    const LAYOUT: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayout {
+        array_stride: std::mem::size_of::<Hold>() as wgpu::BufferAddress,
+        step_mode: wgpu::VertexStepMode::Vertex,
+        attributes: &wgpu::vertex_attr_array![9 => Uint16x4, 10 => Unorm8x4],
+    };
+}
+
+/// Where a hook puts what hangs on it: three rows, each the shares of its x, y
+/// and z, and what's added.
+pub type Rows = [[f32; 4]; 3];
+
 /// A shape, as triangles.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Mesh {
@@ -43,6 +66,8 @@ pub struct Mesh {
     pub corners: Vec<Corner>,
     /// The three corners each goes between, clockwise seen from outside.
     pub triangles: Vec<[u32; 3]>,
+    /// What each corner hangs on: empty for a shape that doesn't bend.
+    pub holds: Vec<Hold>,
     /// How it looks: none for only its corners' colours.
     pub skin: Option<SkinId>,
 }
@@ -152,6 +177,8 @@ pub struct Solid {
     pub wears: Option<SkinId>,
     /// Where it is.
     pub stands: Stands,
+    /// For a shape that bends: where its first hook is among those drawn with.
+    pub hooks: Option<u32>,
     /// Multiplied with its corners' colours.
     pub tint: [f32; 3],
     /// It throws a shadow.
@@ -288,6 +315,7 @@ struct Instance {
     z: V3,
     at: V3,
     tint: [f32; 4],
+    hooks: u32,
 }
 
 impl Instance {
@@ -295,7 +323,8 @@ impl Instance {
         array_stride: std::mem::size_of::<Instance>() as wgpu::BufferAddress,
         step_mode: wgpu::VertexStepMode::Instance,
         attributes: &wgpu::vertex_attr_array![
-            3 => Float32x3, 4 => Float32x3, 5 => Float32x3, 6 => Float32x3, 7 => Float32x4
+            3 => Float32x3, 4 => Float32x3, 5 => Float32x3, 6 => Float32x3, 7 => Float32x4,
+            11 => Uint32
         ],
     };
 
@@ -308,6 +337,7 @@ impl Instance {
             z,
             at: solid.stands.at,
             tint: [r, g, b, if solid.stays_out { 1.0 } else { 0.0 }],
+            hooks: solid.hooks.unwrap_or(0),
         }
     }
 }
@@ -316,6 +346,10 @@ impl Instance {
 #[derive(Debug)]
 struct Loaded {
     corners: wgpu::Buffer,
+    /// What its corners hang on, if it bends.
+    holds: Option<wgpu::Buffer>,
+    /// For each of its hooks that holds any, a ball round what hangs on it.
+    hung: Vec<(u32, V3, f32)>,
     order: wgpu::Buffer,
     count: u32,
     skin: usize,
@@ -336,8 +370,22 @@ struct Pictures {
 /// Neighbours in the list drawn together: a shape in a skin, and which of the
 /// list.
 type Run = (Look, std::ops::Range<u32>);
-/// A shape, and the skin worn over its own.
-type Look = (MeshId, Option<SkinId>);
+/// A shape, the skin worn over its own, and whether it bends.
+type Look = (MeshId, Option<SkinId>, bool);
+/// A drawing program for what's stiff, and one for what bends.
+type Programs = [wgpu::RenderPipeline; 2];
+
+/// How many hooks are beside each other on the picture they're kept on: the
+/// drawing program counts on it too.
+const HOOKS_WIDE: usize = 256;
+
+/// Where every hook puts what hangs on it, on the card.
+#[derive(Debug)]
+struct Hooks {
+    picture: wgpu::Texture,
+    /// The world, and them.
+    group: wgpu::BindGroup,
+}
 
 /// What the card needs to draw in 3D, made once.
 #[derive(Debug)]
@@ -346,14 +394,15 @@ pub struct Solids {
     sky: wgpu::RenderPipeline,
     /// Whole, cut away in places, and clear; each seen from outside only, or
     /// from behind too.
-    solid: [[wgpu::RenderPipeline; 2]; 3],
+    solid: [[Programs; 2]; 3],
     /// The same for the sun, of what's whole and what's cut.
-    shadow: [wgpu::RenderPipeline; 2],
+    shadow: [Programs; 2],
     grid: wgpu::RenderPipeline,
-    mask: wgpu::RenderPipeline,
+    mask: Programs,
     outline: wgpu::RenderPipeline,
     world: wgpu::Buffer,
-    world_group: wgpu::BindGroup,
+    world_layout: wgpu::BindGroupLayout,
+    hooks: Hooks,
     outline_layout: wgpu::BindGroupLayout,
     outline_colour: wgpu::Buffer,
     shadow_view: wgpu::TextureView,
@@ -554,6 +603,81 @@ fn instance_room(device: &wgpu::Device, count: usize) -> wgpu::Buffer {
     })
 }
 
+/// Room for `rows` rows of hooks on the card, in the group with the `world`.
+fn hooks_room(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    world: &wgpu::Buffer,
+    rows: u32,
+) -> Hooks {
+    let picture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("hooks"),
+        size: wgpu::Extent3d {
+            width: 3 * HOOKS_WIDE as u32,
+            height: rows,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba32Float,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    let view = picture.create_view(&wgpu::TextureViewDescriptor::default());
+    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("3D world"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: world.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(&view),
+            },
+        ],
+    });
+    Hooks { picture, group }
+}
+
+/// The ball round a box, and that of balls, each in the ways of `rows` as they
+/// put it: its middle and how big it is.
+fn round_all(balls: impl Iterator<Item = (V3, f32)>) -> Option<(V3, f32)> {
+    let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+    for (at, round) in balls {
+        for n in 0..3 {
+            low[n] = low[n].min(at[n] - round);
+            high[n] = high[n].max(at[n] + round);
+        }
+    }
+    let half = [0, 1, 2].map(|n| (high[n] - low[n]) / 2.0);
+    let long = dot(half, half).sqrt();
+    let middle = [0, 1, 2].map(|n| (low[n] + high[n]) / 2.0);
+    long.is_finite().then_some((middle, long))
+}
+
+/// For each hook that holds any of `mesh`'s corners, the ball round those.
+fn hung_on(mesh: &Mesh) -> Vec<(u32, V3, f32)> {
+    let mut boxes: std::collections::BTreeMap<u32, [V3; 2]> = std::collections::BTreeMap::new();
+    for (corner, hold) in mesh.corners.iter().zip(&mesh.holds) {
+        for (hook, _) in hold.hooks.iter().zip(hold.shares).filter(|(_, s)| *s > 0) {
+            let [low, high] = boxes.entry(u32::from(*hook)).or_insert([corner.at; 2]);
+            for n in 0..3 {
+                low[n] = low[n].min(corner.at[n]);
+                high[n] = high[n].max(corner.at[n]);
+            }
+        }
+    }
+    let ball = |(hook, [low, high]): (u32, [V3; 2])| {
+        let half = [0, 1, 2].map(|n| (high[n] - low[n]) / 2.0);
+        let middle = [0, 1, 2].map(|n| (low[n] + high[n]) / 2.0);
+        (hook, middle, dot(half, half).sqrt())
+    };
+    boxes.into_iter().map(ball).collect()
+}
+
 impl Solids {
     /// Makes the drawing programs on `device`: lighter ones, with rougher
     /// edges and shadows, for one that draws `without_a_card`.
@@ -568,7 +692,8 @@ impl Solids {
                 entries,
             })
         };
-        let world_layout = layout_of("3D world", &[entry(0, UNIFORM)]);
+        let numbers = read_as(wgpu::TextureSampleType::Float { filterable: false });
+        let world_layout = layout_of("3D world", &[entry(0, UNIFORM), entry(1, numbers)]);
         let shadow_layout = layout_of(
             "shadows",
             &[
@@ -662,7 +787,14 @@ impl Solids {
                     cache: None,
                 })
             };
-        let shapes = [Some(Corner::LAYOUT), Some(Instance::LAYOUT)];
+        let shapes = [
+            Some(Corner::LAYOUT),
+            Some(Instance::LAYOUT),
+            Some(Hold::LAYOUT),
+        ];
+        // One for what's stiff, which has nothing to hang on, and one for what
+        // bends.
+        let ways = |name: &str| [(name.to_string(), 2), (format!("{name}_bent"), 3)];
         let seen = [
             Some(&world_layout),
             Some(&shadow_layout),
@@ -689,15 +821,17 @@ impl Solids {
         });
         let cut_shadow = {
             let groups = [Some(&world_layout), Some(&skin_layout)];
-            program(
-                "cut shadows",
-                &groups,
-                "vs_cut_shadow",
-                Some(("fs_cut_shadow", None, None)),
-                &shapes,
-                Some((true, Greater)),
-                1,
-            )
+            ways("vs_cut_shadow").map(|(vertex, count)| {
+                program(
+                    "cut shadows",
+                    &groups,
+                    &vertex,
+                    Some(("fs_cut_shadow", None, None)),
+                    &shapes[..count],
+                    Some((true, Greater)),
+                    1,
+                )
+            })
         };
         let mut made = Self {
             samples,
@@ -713,28 +847,32 @@ impl Solids {
             solid: [("fs_solid", None), ("fs_cut", None), ("fs_clear", over)].map(
                 |(fragment, blend)| {
                     ["solids, from outside", "solids"].map(|label| {
-                        program(
-                            label,
-                            &seen,
-                            "vs_solid",
-                            Some((fragment, Some(FORMAT), blend)),
-                            &shapes,
-                            Some((blend.is_none(), Greater)),
-                            samples,
-                        )
+                        ways("vs_solid").map(|(vertex, count)| {
+                            program(
+                                label,
+                                &seen,
+                                &vertex,
+                                Some((fragment, Some(FORMAT), blend)),
+                                &shapes[..count],
+                                Some((blend.is_none(), Greater)),
+                                samples,
+                            )
+                        })
                     })
                 },
             ),
             shadow: [
-                program(
-                    "shadows",
-                    &[Some(&world_layout)],
-                    "vs_shadow",
-                    None,
-                    &shapes,
-                    Some((true, Greater)),
-                    1,
-                ),
+                ways("vs_shadow").map(|(vertex, count)| {
+                    program(
+                        "shadows",
+                        &[Some(&world_layout)],
+                        &vertex,
+                        None,
+                        &shapes[..count],
+                        Some((true, Greater)),
+                        1,
+                    )
+                }),
                 cut_shadow,
             ],
             grid: program(
@@ -746,15 +884,17 @@ impl Solids {
                 Some((false, Greater)),
                 samples,
             ),
-            mask: program(
-                "picked",
-                &[Some(&world_layout)],
-                "vs_mask",
-                Some(("fs_mask", Some(MASK), None)),
-                &shapes,
-                None,
-                1,
-            ),
+            mask: ways("vs_mask").map(|(vertex, count)| {
+                program(
+                    "picked",
+                    &[Some(&world_layout)],
+                    &vertex,
+                    Some(("fs_mask", Some(MASK), None)),
+                    &shapes[..count],
+                    None,
+                    1,
+                )
+            }),
             outline: program(
                 "outline",
                 &[Some(&outline_layout)],
@@ -764,14 +904,8 @@ impl Solids {
                 None,
                 1,
             ),
-            world_group: device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("3D world"),
-                layout: &world_layout,
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: world.as_entire_binding(),
-                }],
-            }),
+            hooks: hooks_room(device, &world_layout, &world, 1),
+            world_layout,
             world,
             outline_colour: buffer("outline", 16),
             outline_layout,
@@ -876,7 +1010,7 @@ impl Solids {
     }
 
     /// The skin a shape's seen in, and which it is.
-    fn worn(&self, (mesh, over): Look) -> Option<(&Worn, usize)> {
+    fn worn(&self, (mesh, over, _): Look) -> Option<(&Worn, usize)> {
         let loaded = self.meshes.get(mesh.0)?.as_ref()?;
         let over = over.filter(|skin| self.skins.get(skin.0).is_some_and(Option::is_some));
         let skin = over.map_or(loaded.skin, |skin| skin.0);
@@ -895,7 +1029,8 @@ impl Solids {
         mesh: &Mesh,
     ) -> Option<MeshId> {
         let count = mesh.corners.len() as u32;
-        let is_whole = mesh.triangles.iter().flatten().all(|n| *n < count);
+        let is_whole = mesh.triangles.iter().flatten().all(|n| *n < count)
+            && (mesh.holds.is_empty() || mesh.holds.len() == mesh.corners.len());
         if mesh.triangles.is_empty() || !is_whole {
             return None;
         }
@@ -928,6 +1063,14 @@ impl Solids {
                 bytemuck::cast_slice(&mesh.corners),
                 wgpu::BufferUsages::VERTEX,
             ),
+            holds: (!mesh.holds.is_empty()).then(|| {
+                buffer(
+                    "what a shape hangs on",
+                    bytemuck::cast_slice(&mesh.holds),
+                    wgpu::BufferUsages::VERTEX,
+                )
+            }),
+            hung: hung_on(mesh),
             order: buffer(
                 "a shape's triangles",
                 bytemuck::cast_slice(&mesh.triangles),
@@ -959,16 +1102,64 @@ impl Solids {
         self.ready_ms
     }
 
-    /// The ball round `solid` where it stands.
-    fn ball(&self, solid: &Solid) -> Option<(V3, f32)> {
-        let (middle, round) = self.meshes.get(solid.mesh.0)?.as_ref()?.ball;
+    /// The ball round `solid` where it stands, bent as `hooks` have it.
+    fn ball(&self, solid: &Solid, hooks: &[Rows]) -> Option<(V3, f32)> {
+        let loaded = self.meshes.get(solid.mesh.0)?.as_ref()?;
+        let bent = |first: u32| {
+            round_all(loaded.hung.iter().filter_map(|(hook, middle, round)| {
+                let rows = hooks.get((first + hook) as usize)?;
+                let at = rows.map(|[x, y, z, more]| dot([x, y, z], *middle) + more);
+                let sizes = rows.map(|[x, y, z, _]| dot([x, y, z], [x, y, z]));
+                // No way's stretched more than all of them together.
+                Some((at, round * sizes.iter().sum::<f32>().sqrt().min(1.0e6)))
+            }))
+        };
+        let bent = solid
+            .hooks
+            .filter(|_| loaded.holds.is_some())
+            .and_then(bent);
+        let (middle, round) = bent.unwrap_or(loaded.ball);
         let Stands { ways, at } = solid.stands;
         let place = (0..3).fold(at, |p, n| along(p, ways[n], middle[n]));
         let most = ways.map(|w| dot(w, w)).into_iter().fold(0.0, f32::max);
         Some((place, round * most.sqrt()))
     }
 
-    /// Draws `solids` as `scene` has them seen, into `target`.
+    /// Puts `hooks` on the card.
+    fn put_hooks(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, hooks: &[Rows]) {
+        if hooks.is_empty() {
+            return;
+        }
+        let rows = hooks.len().div_ceil(HOOKS_WIDE) as u32;
+        let most = device.limits().max_texture_dimension_2d;
+        if self.hooks.picture.height() < rows {
+            let room = rows.next_power_of_two().min(most);
+            self.hooks = hooks_room(device, &self.world_layout, &self.world, room);
+        }
+        // Whole rows, the last one's end with nothing in it.
+        let mut wide = std::borrow::Cow::Borrowed(hooks);
+        let full = rows.min(most) as usize * HOOKS_WIDE;
+        if hooks.len() != full {
+            wide.to_mut().resize(full, [[0.0; 4]; 3]);
+        }
+        queue.write_texture(
+            self.hooks.picture.as_image_copy(),
+            bytemuck::cast_slice(&wide),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some((HOOKS_WIDE * std::mem::size_of::<Rows>()) as u32),
+                rows_per_image: None,
+            },
+            wgpu::Extent3d {
+                width: 3 * HOOKS_WIDE as u32,
+                height: rows.min(most),
+                depth_or_array_layers: 1,
+            },
+        );
+    }
+
+    /// Draws `solids` as `scene` has them seen, into `target`, those that bend
+    /// as `hooks` have them.
     pub fn draw(
         &mut self,
         device: &wgpu::Device,
@@ -976,6 +1167,7 @@ impl Solids {
         target: &Target,
         scene: &Scene,
         solids: &[Solid],
+        hooks: &[Rows],
     ) {
         let start = std::time::Instant::now();
         self.plain = scene.plain;
@@ -985,9 +1177,9 @@ impl Solids {
         // Each with the ball round it, those of a shape beside each other.
         let mut all: Vec<(&Solid, V3, f32)> = solids
             .iter()
-            .filter_map(|s| self.ball(s).map(|(at, round)| (s, at, round)))
+            .filter_map(|s| self.ball(s, hooks).map(|(at, round)| (s, at, round)))
             .collect();
-        let look = |s: &Solid| (s.mesh, s.wears);
+        let look = |s: &Solid| (s.mesh, s.wears, s.hooks.is_some());
         if !all.is_sorted_by_key(|(s, ..)| look(s)) {
             all.sort_by_key(|(s, ..)| look(s));
         }
@@ -1033,6 +1225,7 @@ impl Solids {
         if !bytes.is_empty() {
             queue.write_buffer(&self.instances, 0, bytes);
         }
+        self.put_hooks(device, queue, hooks);
         queue.write_buffer(
             &self.world,
             0,
@@ -1080,7 +1273,7 @@ impl Solids {
                     occlusion_query_set: None,
                     multiview_mask: None,
                 });
-                pass.set_bind_group(0, &self.world_group, &[]);
+                pass.set_bind_group(0, &self.hooks.group, &[]);
                 draw(&mut pass);
             };
         let clear = wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT);
@@ -1129,8 +1322,10 @@ impl Solids {
                 &[colour(&pictures.mask, None, clear)],
                 None,
                 &|pass| {
-                    pass.set_pipeline(&self.mask);
-                    self.draw_runs(pass, &picked);
+                    for run in &picked {
+                        pass.set_pipeline(&self.mask[usize::from(self.bends(run))]);
+                        self.draw_runs(pass, std::slice::from_ref(run));
+                    }
                 },
             );
             let load = wgpu::LoadOp::Load;
@@ -1155,14 +1350,14 @@ impl Solids {
         pass: &mut wgpu::RenderPass<'_>,
         runs: &[Run],
         place: u32,
-        with: impl Fn(&Worn) -> &'a wgpu::RenderPipeline,
+        with: impl Fn(&Worn) -> &'a Programs,
     ) {
         let mut last: Option<(usize, *const wgpu::RenderPipeline)> = None;
         for run in runs {
             let Some((worn, n)) = self.worn(run.0) else {
                 continue;
             };
-            let program = with(worn);
+            let program = &with(worn)[usize::from(self.bends(run))];
             let is_same = |(skin, had): (usize, *const _)| (skin == n, std::ptr::eq(had, program));
             let (same_skin, same_program) = last.map_or((false, false), is_same);
             if !same_program {
@@ -1176,13 +1371,22 @@ impl Solids {
         }
     }
 
+    /// Whether what's in `run` bends.
+    fn bends(&self, ((mesh, _, hangs), _): &Run) -> bool {
+        let loaded = self.meshes.get(mesh.0).and_then(Option::as_ref);
+        *hangs && loaded.is_some_and(|loaded| loaded.holds.is_some())
+    }
+
     fn draw_runs(&self, pass: &mut wgpu::RenderPass<'_>, runs: &[Run]) {
         if runs.is_empty() {
             return;
         }
         pass.set_vertex_buffer(1, self.instances.slice(..));
-        for ((mesh, _), range) in runs {
+        for ((mesh, ..), range) in runs {
             if let Some(Some(loaded)) = self.meshes.get(mesh.0) {
+                if let Some(holds) = &loaded.holds {
+                    pass.set_vertex_buffer(2, holds.slice(..));
+                }
                 pass.set_vertex_buffer(0, loaded.corners.slice(..));
                 pass.set_index_buffer(loaded.order.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(0..loaded.count, 0, range.clone());

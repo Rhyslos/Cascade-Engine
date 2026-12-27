@@ -38,6 +38,9 @@ struct World {
 }
 
 @group(0) @binding(0) var<uniform> world: World;
+// Where each hook puts what hangs on it: three rows beside each other, 256 hooks
+// across.
+@group(0) @binding(1) var hooks: texture_2d<f32>;
 @group(1) @binding(0) var shadow: texture_depth_2d;
 @group(1) @binding(1) var shadow_reader: sampler_comparison;
 
@@ -97,12 +100,55 @@ struct Seen {
     @location(6) own_out: vec3<f32>,
 }
 
+// What a corner that bends hangs on.
+struct Hold {
+    @location(9) hooks: vec4<u32>,
+    @location(10) shares: vec4<f32>,
+    // Where its shape's first hook is.
+    @location(11) first: u32,
+}
+
+// `s` where its hooks have it.
+fn bent(s: Solid, h: Hold) -> Solid {
+    var rows = array<vec4<f32>, 3>(vec4(0.0), vec4(0.0), vec4(0.0));
+    for (var n = 0; n < 4; n++) {
+        if h.shares[n] <= 0.0 {
+            continue;
+        }
+        let hook = h.first + h.hooks[n];
+        let at = vec2(3u * (hook % 256u), hook / 256u);
+        rows[0] += textureLoad(hooks, at, 0) * h.shares[n];
+        rows[1] += textureLoad(hooks, at + vec2(1u, 0u), 0) * h.shares[n];
+        rows[2] += textureLoad(hooks, at + vec2(2u, 0u), 0) * h.shares[n];
+    }
+    var o = s;
+    let at = vec4(s.at, 1.0);
+    o.at = vec3(dot(rows[0], at), dot(rows[1], at), dot(rows[2], at));
+    o.out = normalize(vec3(
+        dot(rows[0].xyz, s.out),
+        dot(rows[1].xyz, s.out),
+        dot(rows[2].xyz, s.out),
+    ));
+    return o;
+}
+
 fn placed(s: Solid) -> vec3<f32> {
     return s.x * s.at.x + s.y * s.at.y + s.z * s.at.z + s.place;
 }
 
 @vertex
 fn vs_solid(s: Solid) -> Seen {
+    return seen(s, s.at, s.out);
+}
+
+@vertex
+fn vs_solid_bent(s: Solid, h: Hold) -> Seen {
+    // Its pictures lie on it as they did before it bent.
+    return seen(bent(s, h), s.at, s.out);
+}
+
+// A corner as it's seen, that's at `own` in its shape and faces `own_out` there.
+fn seen(s: Solid, own: vec3<f32>, own_out: vec3<f32>) -> Seen {
     var o: Seen;
     o.at = placed(s);
     // A side of something stretched leans the other way than it's stretched.
@@ -112,8 +158,8 @@ fn vs_solid(s: Solid) -> Seen {
     o.stays_out = s.tint.a;
     o.on = s.on;
     let size = vec3(length(s.x), length(s.y), length(s.z));
-    o.own = s.at * size;
-    o.own_out = s.out / max(size, vec3(1.0e-6));
+    o.own = own * size;
+    o.own_out = own_out / max(size, vec3(1.0e-6));
     o.clip = world.clip * vec4(o.at, 1.0);
     return o;
 }
@@ -121,6 +167,11 @@ fn vs_solid(s: Solid) -> Seen {
 @vertex
 fn vs_shadow(s: Solid) -> @builtin(position) vec4<f32> {
     return world.sun_clip * vec4(placed(s), 1.0);
+}
+
+@vertex
+fn vs_shadow_bent(s: Solid, h: Hold) -> @builtin(position) vec4<f32> {
+    return world.sun_clip * vec4(placed(bent(s, h)), 1.0);
 }
 
 struct InSun {
@@ -131,11 +182,20 @@ struct InSun {
 
 @vertex
 fn vs_cut_shadow(s: Solid) -> InSun {
+    return in_sun(s);
+}
+
+fn in_sun(s: Solid) -> InSun {
     var o: InSun;
     o.clip = world.sun_clip * vec4(placed(s), 1.0);
     o.solid = s.colour.a;
     o.on = s.on;
     return o;
+}
+
+@vertex
+fn vs_cut_shadow_bent(s: Solid, h: Hold) -> InSun {
+    return in_sun(bent(s, h));
 }
 
 @fragment
@@ -149,6 +209,11 @@ fn fs_cut_shadow(s: InSun) {
 @vertex
 fn vs_mask(s: Solid) -> @builtin(position) vec4<f32> {
     return world.clip * vec4(placed(s), 1.0);
+}
+
+@vertex
+fn vs_mask_bent(s: Solid, h: Hold) -> @builtin(position) vec4<f32> {
+    return world.clip * vec4(placed(bent(s, h)), 1.0);
 }
 
 @fragment
