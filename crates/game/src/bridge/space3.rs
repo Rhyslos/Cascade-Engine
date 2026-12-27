@@ -5,6 +5,7 @@
 use super::context::{
     Context, change_entity, context, from_number, on_entity, real, to_number, wide,
 };
+use crate::asking3::{Asked3, Hit3, Thrown3};
 use crate::body::HEAVIEST;
 use crate::body_calls3::Hits;
 use crate::in3d::{In3d, Place3, Turn3, V3};
@@ -120,6 +121,13 @@ const OF_ENTITY: &str = "    -- Where it is, in metres, across, up and forward; 
     method bool isSwimming() { return false; }
     -- How deep under water its place is, in metres: 0 out of it.
     method float depth() { return 0; }
+    -- The first thing on the line between two places, itself left out, or nothing.
+    method Hit lineTrace(Vector3 from, Vector3 to) { return nothing; }
+    -- The first thing it would meet going this far, as a box round it, or nothing.
+    method Hit sweep(Vector3 distance, Array(Entity) but: nothing) { return nothing; }
+    -- How far what's solid of it is from another's, in metres: 0 when they touch.
+    -- From place to place when either isn't solid.
+    method float distanceTo(Entity other) { return 0; }
     -- Where a place of its own is in the world: `[0, 0, 1]` is a metre ahead of it.
     method Vector3 toWorld(Vector3 own) { return [0, 0, 0]; }
     -- Where a place in the world is as it sees it.
@@ -138,6 +146,10 @@ const OF_WORLD: &str =
     method Vector3 gravity() { return [0, -20, 0]; }
     -- Sets how gravity pulls bodies.
     method setGravity(Vector3 pull) { }
+    -- Pushes everything out from a place at once, hardest at its middle; walls shelter what's behind them. What it pushed.
+    method Array(Entity) blast(Vector3 at, float radius, float strength, bool sheltered: true) { return []; }
+    -- The way something thrown from a place at a speed goes, until it meets something: a point a tick.
+    method Array(Vector3) throwPath(Vector3 from, Vector3 speed, float seconds: 1, float gravityShare: 1, float radius: 0, Array(Entity) but: nothing) { return []; }
 ";
 
 /// The modules only a 3D game has.
@@ -147,6 +159,37 @@ export single module Camera {
     method Vector3 position() { return [0, 0, 0]; }
     -- How it's turned.
     method Rotation turn() { return [0, 0, 0]; }
+}
+
+-- What a line met: where, which way it faces there, and how far along; its `entity` is what
+-- it met.
+export module Hit {
+    -- Where, in the world.
+    Vector3 point: [0, 0, 0];
+    -- Which way what it met faces there.
+    Vector3 normal: [0, 0, 0];
+    -- How far along the line it is, in metres.
+    float distance: 0;
+}
+
+-- What's solid, asked from anywhere in the world. What's left out is a list of entities.
+export single module Colliders {
+    -- The first thing on the line between two places, or nothing.
+    method Hit lineTrace(Vector3 from, Vector3 to, Array(Entity) but: nothing) { return nothing; }
+    -- Everything on the line between two places, the nearest first.
+    method Array(Hit) lineTraceAll(Vector3 from, Vector3 to, Array(Entity) but: nothing) { return []; }
+    -- The first thing a ball meets going from one place to another, or nothing.
+    method Hit sweepBall(Vector3 from, Vector3 to, float radius, Array(Entity) but: nothing) { return nothing; }
+    -- The first thing a box meets going from one place to another, or nothing.
+    method Hit sweepBox(Vector3 from, Vector3 to, Vector3 size, Rotation turn: nothing, Array(Entity) but: nothing) { return nothing; }
+    -- Everything that overlaps a ball.
+    method Array(Entity) inBall(Vector3 middle, float radius, Array(Entity) but: nothing) { return []; }
+    -- Everything that overlaps a box.
+    method Array(Entity) inBox(Vector3 middle, Vector3 size, Rotation turn: nothing, Array(Entity) but: nothing) { return []; }
+    -- The nearest place on anything within a distance, or nothing.
+    method Hit nearest(Vector3 point, float distance, Array(Entity) but: nothing) { return nothing; }
+    -- The nearest place to this one, within a distance, where a box this size can stand, or nothing.
+    method Vector3 freePlace(Vector3 near, Vector3 size, float distance, Array(Entity) but: nothing) { return nothing; }
 }
 
 ";
@@ -302,6 +345,44 @@ local function v3(x, y, z)
 	return if x == nil then nil else V.vector3(x, y, z)
 end
 local PLACE = "a place in the world, like `entity.position`"
+local SIZE = "how big it is, like `[1, 2, 1]`"
+
+-- The numbers of the entities a list leaves out.
+local function left_out(but)
+	local left = {}
+	if but ~= nil then
+		for _, e in V.each(but) do
+			if e ~= nil and ids[e] ~= nil then
+				table.insert(left, ids[e])
+			end
+		end
+	end
+	return left
+end
+-- A `Hit` from its numbers, or nothing.
+local function met(found)
+	if found == nil then
+		return nil
+	end
+	return V.attach_with("Hit", { entity = E.entity(found[1]) }, {
+		point = V.vector3(found[2], found[3], found[4]),
+		normal = V.vector3(found[5], found[6], found[7]),
+		distance = found[8],
+	})
+end
+local function entities(numbers)
+	local found = {}
+	for _, n in numbers do
+		table.insert(found, E.entity(n))
+	end
+	return V.list(found, "Entity")
+end
+-- What goes along: a point, a ball by its radius, or a box by its size and turn.
+local function going(tool, from, to, but, shape, size, turn)
+	local fx, fy, fz = needs(from, tool, PLACE)
+	local tx, ty, tz = needs(to, tool, PLACE)
+	return met(engine.sweep_of3({ fx, fy, fz, tx, ty, tz }, shape, size, { three(turn) }, left_out(but)))
+end
 local STRENGTH = "how hard, across, up and forward, like `[0, 5, 0]`"
 
 local get, set = {}, {}
@@ -432,6 +513,19 @@ return {
 			local id = engine.stands_on3(ids[e])
 			return if id == nil then nil else E.entity(id)
 		end,
+		lineTrace = function(e, from, to)
+			return going("entity.lineTrace( … )", from, to, V.list({ e }, "Entity"), "point")
+		end,
+		sweep = function(e, by, but)
+			local x, y, z = needs(by, "entity.sweep( … )", "how far, across, up and forward, like `[0, 0, 2]`")
+			return met(engine.sweep_entity3(ids[e], x, y, z, left_out(but)))
+		end,
+		distanceTo = function(e, other)
+			if other == nil then
+				V.stop("entity.distanceTo( … ) was given nothing: give it the other entity.")
+			end
+			return engine.apart3(ids[e], ids[other]) or 0
+		end,
 		toWorld = function(e, own)
 			local x, y, z = needs(own, "entity.toWorld( … )", "a place of its own, like `[0, 0, 1]`")
 			return v3(engine.seen3(ids[e], true, x, y, z)) or V.vector3(0, 0, 0)
@@ -461,8 +555,63 @@ return {
 			gravity = function(_)
 				return V.vector3(engine.gravity3())
 			end,
+			blast = function(_, at, radius, strength, sheltered)
+				local x, y, z = needs(at, "World.blast( … )", PLACE)
+				return entities(engine.blast3({ x, y, z }, radius or 0, strength or 0, sheltered ~= false))
+			end,
+			throwPath = function(_, from, speed, seconds, share, radius, but)
+				local tool = "World.throwPath( … )"
+				local x, y, z = needs(from, tool, PLACE)
+				local at = { needs(speed, tool, "how fast it's thrown, across, up and forward, like `[0, 5, 8]`") }
+				local numbers = engine.throw_path3({ x, y, z }, at, { seconds or 1, share or 1, radius or 0 }, left_out(but))
+				local found = {}
+				for n = 1, #numbers, 3 do
+					table.insert(found, V.vector3(numbers[n], numbers[n + 1], numbers[n + 2]))
+				end
+				return V.list(found, "Vector3")
+			end,
 			setGravity = function(_, pull)
 				engine.set_gravity3(needs(pull, "World.setGravity( … )", "a pull across, up and forward, like `[0, -20, 0]`"))
+			end,
+		},
+		Colliders = {
+			lineTrace = function(_, from, to, but)
+				return going("Colliders.lineTrace( … )", from, to, but, "point")
+			end,
+			lineTraceAll = function(_, from, to, but)
+				local tool = "Colliders.lineTraceAll( … )"
+				local fx, fy, fz = needs(from, tool, PLACE)
+				local tx, ty, tz = needs(to, tool, PLACE)
+				local found = {}
+				for _, one in engine.line_all3({ fx, fy, fz, tx, ty, tz }, left_out(but)) do
+					table.insert(found, met(one))
+				end
+				return V.list(found, "Hit")
+			end,
+			sweepBall = function(_, from, to, radius, but)
+				return going("Colliders.sweepBall( … )", from, to, but, "ball", { radius or 0 })
+			end,
+			sweepBox = function(_, from, to, size, turn, but)
+				local tool = "Colliders.sweepBox( … )"
+				return going(tool, from, to, but, "box", { needs(size, tool, SIZE) }, turn)
+			end,
+			inBall = function(_, middle, radius, but)
+				local x, y, z = needs(middle, "Colliders.inBall( … )", PLACE)
+				return entities(engine.within_of3({ x, y, z }, "ball", { radius or 0 }, {}, left_out(but)))
+			end,
+			inBox = function(_, middle, size, turn, but)
+				local tool = "Colliders.inBox( … )"
+				local x, y, z = needs(middle, tool, PLACE)
+				return entities(engine.within_of3({ x, y, z }, "box", { needs(size, tool, SIZE) }, { three(turn) }, left_out(but)))
+			end,
+			nearest = function(_, point, distance, but)
+				local x, y, z = needs(point, "Colliders.nearest( … )", PLACE)
+				return met(engine.nearest_of3(x, y, z, distance or 0, left_out(but)))
+			end,
+			freePlace = function(_, near, size, distance, but)
+				local tool = "Colliders.freePlace( … )"
+				local x, y, z = needs(near, tool, PLACE)
+				return v3(engine.free_place3({ x, y, z }, { needs(size, tool, SIZE) }, distance or 0, left_out(but)))
 			end,
 		},
 		Camera = {
@@ -647,6 +796,196 @@ fn within(world: &World, at: V3, distance: f32, tag: &str) -> Vec<EntityId> {
     all.retain(|(_, far)| *far <= distance);
     all.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
     all.into_iter().map(|(id, _)| id).collect()
+}
+
+/// What a line met, as its numbers.
+type HitNumbers = Option<[f64; 8]>;
+
+fn numbers_of(hit: Option<Hit3>) -> HitNumbers {
+    let hit = hit?;
+    let ([x, y, z], [nx, ny, nz]) = (hit.point.map(wide), hit.normal.map(wide));
+    let far = wide(hit.distance);
+    Some([to_number(hit.id), x, y, z, nx, ny, nz, far])
+}
+
+/// `numbers`, `N` of them, as the engine keeps them.
+fn few<const N: usize>(tool: &str, numbers: &[f64]) -> mlua::Result<[f32; N]> {
+    let all = std::array::from_fn(|n| numbers.get(n).copied().unwrap_or(0.0));
+    Ok(real::<N>(tool, all)?.map(|v| v as f32))
+}
+
+/// What's asked about, by its name, its size and how it's turned.
+fn asked(shape: &str, size: &[f64], turn: &[f64]) -> mlua::Result<Asked3> {
+    let [w, h, d] = few("Colliders", size)?;
+    Ok(match shape {
+        "ball" => Asked3::Ball(w),
+        "box" => Asked3::Box([w, h, d], Turn3::from_degrees(few("Colliders", turn)?)),
+        _ => Asked3::Point,
+    })
+}
+
+/// The entities a list of numbers names.
+fn named(world: &World, numbers: &[f64]) -> Vec<EntityId> {
+    let all = numbers.iter();
+    all.filter_map(|n| from_number(world, *n)).collect()
+}
+
+/// A list of numbers from Luau.
+type Numbers = Vec<f64>;
+
+/// The calls that ask the world what's where.
+fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
+    call!(lua, engine, "sweep_of3", |lua,
+                                     (
+        ends,
+        shape,
+        size,
+        turn,
+        but,
+    ): (
+        Numbers,
+        String,
+        Option<Numbers>,
+        Numbers,
+        Numbers
+    )| {
+        let [a, b, c, d, e, f] = few("Colliders", &ends)?;
+        let asked = asked(&shape, &size.unwrap_or_default(), &turn)?;
+        context(lua, |ctx| {
+            let but = named(&ctx.world, &but);
+            numbers_of(ctx.world.sweep3(&asked, [a, b, c], [d, e, f], &but))
+        })
+    });
+    call!(lua, engine, "sweep_entity3", |lua,
+                                         (id, x, y, z, but): (
+        f64,
+        f64,
+        f64,
+        f64,
+        Numbers
+    )| {
+        let by = kept("entity.sweep", x, y, z)?;
+        context(lua, |c| {
+            let id = found(c, id).ok()?;
+            let mut but = named(&c.world, &but);
+            but.push(id);
+            let [low, high] = c.world.box3(id)?;
+            let size = [0, 1, 2].map(|n| high[n] - low[n]);
+            let from = [0, 1, 2].map(|n| (high[n] + low[n]) / 2.0);
+            let to = [0, 1, 2].map(|n| from[n] + by[n]);
+            let asked = Asked3::Box(size, Turn3::NONE);
+            numbers_of(c.world.sweep3(&asked, from, to, &but))
+        })
+    });
+    call!(lua, engine, "line_all3", |lua,
+                                     (ends, but): (
+        Numbers,
+        Numbers
+    )| {
+        let [a, b, c, d, e, f] = few("Colliders.lineTraceAll", &ends)?;
+        context(lua, |ctx| {
+            let but = named(&ctx.world, &but);
+            let all = ctx.world.line_all3([a, b, c], [d, e, f], &but);
+            let all = all.into_iter().filter_map(|hit| numbers_of(Some(hit)));
+            all.collect::<Vec<[f64; 8]>>()
+        })
+    });
+    call!(
+        lua,
+        engine,
+        "within_of3",
+        |lua, (at, shape, size, turn, but): (Numbers, String, Numbers, Numbers, Numbers)| {
+            let at = few("Colliders", &at)?;
+            let asked = asked(&shape, &size, &turn)?;
+            context(lua, |c| {
+                let but = named(&c.world, &but);
+                let all = c.world.within_shape3(&asked, at, &but).into_iter();
+                all.map(to_number).collect::<Vec<f64>>()
+            })
+        }
+    );
+    call!(lua, engine, "nearest_of3", |lua,
+                                       (x, y, z, far, but): (
+        f64,
+        f64,
+        f64,
+        f64,
+        Numbers
+    )| {
+        let at = kept("Colliders.nearest", x, y, z)?;
+        let [far] = few("Colliders.nearest", &[far])?;
+        context(lua, |c| {
+            let but = named(&c.world, &but);
+            numbers_of(c.world.nearest3(at, far, &but))
+        })
+    });
+    call!(lua, engine, "apart3", |lua, (one, other): (f64, f64)| {
+        context(lua, |c| {
+            let (one, other) = (found(c, one).ok()?, found(c, other).ok()?);
+            let solid = c.world.apart3(one, other);
+            let places = || {
+                let (one, other) = (c.world.place3(one)?.at, c.world.place3(other)?.at);
+                let by = [0, 1, 2].map(|n| one[n] - other[n]);
+                Some((by[0] * by[0] + by[1] * by[1] + by[2] * by[2]).sqrt())
+            };
+            solid.or_else(places).map(wide)
+        })
+    });
+    call!(lua, engine, "free_place3", |lua,
+                                       (at, size, far, but): (
+        Numbers,
+        Numbers,
+        f64,
+        Numbers
+    )| {
+        let tool = "Colliders.freePlace";
+        let (at, size, [far]) = (few(tool, &at)?, few(tool, &size)?, few(tool, &[far])?);
+        context(lua, |c| {
+            let but = named(&c.world, &but);
+            let free = c.world.free_place3(at, size, far, &but);
+            let [x, y, z] = free.map_or([None; 3], |v| v.map(|v| Some(wide(v))));
+            (x, y, z)
+        })
+    });
+    call!(lua, engine, "blast3", |lua,
+                                  (
+        at,
+        radius,
+        strength,
+        sheltered,
+    ): (Numbers, f64, f64, bool)| {
+        let at = few("World.blast", &at)?;
+        let [radius, strength] = few("World.blast", &[radius, strength])?;
+        context(lua, |c| {
+            let pushed = c.world.blast3(at, radius.max(0.0), strength, sheltered);
+            c.changed.extend(pushed.iter().copied());
+            pushed.into_iter().map(to_number).collect::<Vec<f64>>()
+        })
+    });
+    call!(lua, engine, "throw_path3", |lua,
+                                       (from, speed, how, but): (
+        Numbers,
+        Numbers,
+        Numbers,
+        Numbers
+    )| {
+        let tool = "World.throwPath";
+        let (from, speed) = (few(tool, &from)?, few(tool, &speed)?);
+        let [lasts, gravity, round] = few(tool, &how)?;
+        context(lua, |c| {
+            let but = named(&c.world, &but);
+            let thrown = Thrown3 {
+                lasts,
+                seconds: c.delta() as f32,
+                gravity,
+                round,
+                but: &but,
+            };
+            let path = c.world.throw_path3(from, speed, &thrown);
+            path.into_iter().flatten().map(wide).collect::<Vec<f64>>()
+        })
+    });
+    Ok(())
 }
 
 /// Adds this area's calls to the `engine` table.
@@ -927,6 +1266,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             (x, y, z)
         })
     });
+    asks(lua, engine)?;
     // Where what's just been made stands.
     call!(lua, engine, "put3", |lua,
                                 (id, x, y, z): (

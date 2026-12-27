@@ -1,9 +1,9 @@
 //! Asking a space what's where, with nothing moved: what a line or a shape
 //! meets on its way, and what a shape touches where it's put.
 
-use crate::body::{Kept, Key, Kind, Surface};
+use crate::body::{Kept, KeptPart, Key, Kind, Surface};
 use crate::general;
-use crate::maths::{M3, Place, V3, least};
+use crate::maths::{Bounds, M3, Place, V3, least, most};
 use crate::shapes::Shape;
 use crate::space::Space;
 use crate::touching::{MARGIN, Touch, touch};
@@ -47,6 +47,22 @@ pub struct Met {
     pub out: V3,
     /// What it's like to touch.
     pub surface: Surface,
+}
+
+/// The size a point is taken as.
+const DOT: f32 = 1.0e-4;
+
+/// The nearest place on something.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Nearest {
+    /// Whose it is.
+    pub key: Key,
+    /// Its part.
+    pub part: u32,
+    /// Where.
+    pub at: Place,
+    /// How far off that is: 0 from inside it.
+    pub far: f32,
 }
 
 /// Something touched, or nearly: out of it, from the middle of what was put
@@ -159,6 +175,94 @@ impl Space {
         // As fine as a hair: next to nothing beside what it's asked of.
         let hair = Shape::ball(1.0e-4);
         self.sweep(&hair, &M3::NONE, from, by, among)
+    }
+
+    /// The nearest place to `at` on anything within `far` of it: the least named
+    /// of those as near.
+    pub fn nearest(&self, at: Place, far: f32, among: &Among<'_>) -> Option<Nearest> {
+        let room = Bounds::new(at.near(), at.near()).grown(far);
+        let mut all: Vec<(Key, u32, u64)> = Vec::new();
+        self.near_box(&room, &mut |holds| {
+            let (kept, n) = self.held(holds);
+            if let Some(kept) = kept.filter(|k| Self::is_among(k, n, among)) {
+                all.push((kept.key, n as u32, holds));
+            }
+        });
+        all.sort_unstable();
+        let mut best: Option<Nearest> = None;
+        for (key, n, holds) in all {
+            let within = best.map_or(far, |b| b.far);
+            let Some(kept) = self.held(holds).0 else {
+                continue;
+            };
+            let near = Self::nearest_of(kept, n, at, within);
+            if let Some(near) = near.filter(|n| n.far < within || best.is_none()) {
+                best = Some(Nearest { key, ..near });
+            }
+        }
+        best
+    }
+
+    /// The nearest place to `at` on the body `key`, wherever it is.
+    pub fn nearest_on(&self, key: Key, at: Place) -> Option<Nearest> {
+        let kept = self.kept(self.slot(key)?)?;
+        let mut best: Option<Nearest> = None;
+        for n in 0..kept.parts.len() as u32 {
+            let within = best.map_or(f32::MAX, |b| b.far);
+            let near = Self::nearest_of(kept, n, at, within);
+            if let Some(near) = near.filter(|n| best.is_none() || n.far < within) {
+                best = Some(near);
+            }
+        }
+        best
+    }
+
+    /// The nearest place to `at` on a body's part, if it's within `far`.
+    fn nearest_of(kept: &Kept, n: u32, at: Place, far: f32) -> Option<Nearest> {
+        let part = &kept.parts[n as usize];
+        let apart = kept.at.seen_from(at) + part.from;
+        let to = if let Shape::Ground(ground) = &part.made.shape {
+            let own = part.table.back(-apart);
+            part.table.turn(ground.nearest(own, far)? - own)
+        } else {
+            let point = Shape::ball(DOT);
+            let theirs = part.made.shape.solid();
+            let (gap, way) =
+                general::far_apart(point.solid(), &M3::NONE, theirs, &part.table, apart);
+            let gap = most(gap, 0.0);
+            way * if gap > 0.0 { gap + DOT } else { 0.0 }
+        };
+        let long = to.length();
+        (long <= far).then(|| Nearest {
+            key: kept.key,
+            part: n,
+            at: at.moved(to),
+            far: long,
+        })
+    }
+
+    /// How far two bodies are apart, 0 if they touch: but for ground, which is
+    /// told by the nearest place on it to the other's middle.
+    pub fn far_apart(&self, a: Key, b: Key) -> Option<f32> {
+        let (ka, kb) = (self.kept(self.slot(a)?)?, self.kept(self.slot(b)?)?);
+        let mut nearest = f32::INFINITY;
+        for pa in &ka.parts {
+            for pb in &kb.parts {
+                let is_ground = |p: &KeptPart| matches!(p.made.shape, Shape::Ground(_));
+                if is_ground(pa) || is_ground(pb) {
+                    continue;
+                }
+                let apart = kb.at.seen_from(ka.at) + pb.from - pa.from;
+                let (sa, sb) = (pa.made.shape.solid(), pb.made.shape.solid());
+                let gap = general::far_apart(sa, &pa.table, sb, &pb.table, apart).0;
+                nearest = least(nearest, most(gap, 0.0));
+            }
+        }
+        if nearest.is_finite() {
+            return Some(nearest);
+        }
+        let of = |key: Key, at: Place| self.nearest_on(key, at).map(|n| n.far);
+        Some(least(of(a, kb.at)?, of(b, ka.at)?))
     }
 
     /// Everything `shape`, turned by `turn` with its middle at `at`, touches or

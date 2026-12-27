@@ -41,6 +41,12 @@ impl Clone for Lent3 {
 }
 
 impl Lent3 {
+    /// Whether it's there.
+    #[cfg(test)]
+    pub(crate) fn is_there(&self) -> bool {
+        self.0.is_some()
+    }
+
     /// The entity in `slot` changed in some way.
     pub(crate) fn mark(&mut self, slot: u32) {
         if let Some(bodies) = &mut self.0 {
@@ -124,7 +130,13 @@ pub(crate) struct Bodies3 {
     fresh: bool,
     next_loose: Key,
     next_firm: Key,
+    /// For how many more ticks it's kept only because it was asked something.
+    asked: u8,
 }
+
+/// How many ticks it's kept after it's asked something, with nothing in it that
+/// moves.
+const KEPT_ASKED: u8 = 120;
 
 fn v(of: [f32; 3]) -> V3 {
     V3::of(of)
@@ -271,6 +283,7 @@ impl Bodies3 {
             fresh: true,
             next_loose: 1,
             next_firm: FIRM,
+            asked: 0,
         }
     }
 
@@ -790,6 +803,15 @@ impl World {
         bodies
     }
 
+    /// What `with` gives of the 3D physics, told of all that's changed.
+    pub(crate) fn ask_bodies3<T>(&mut self, with: impl FnOnce(&Bodies3) -> T) -> T {
+        let mut bodies = self.lend_bodies3();
+        bodies.asked = KEPT_ASKED;
+        let gave = with(&bodies);
+        self.take_bodies3(bodies);
+        gave
+    }
+
     /// Takes the 3D physics back.
     pub(crate) fn take_bodies3(&mut self, bodies: Box<Bodies3>) {
         self.bodies3 = Lent3(Some(bodies));
@@ -799,11 +821,13 @@ impl World {
     /// happened.
     pub(crate) fn step_bodies3(&mut self, seconds: f32) -> (Vec<EntityId>, Vec<Happened>) {
         let needs = [Kind::Body3, Kind::Character3].map(|kind| self.has_any(kind));
-        if needs == [false; 2] && !self.camera_goes_round3() {
+        let asked = self.bodies3.0.as_ref().is_some_and(|b| b.asked > 0);
+        if needs == [false; 2] && !asked && !self.camera_goes_round3() {
             self.bodies3 = Lent3(None);
             return (Vec::new(), Vec::new());
         }
         let mut bodies = self.lend_bodies3();
+        bodies.asked = bodies.asked.saturating_sub(1);
         let report = bodies.space.step(seconds).clone();
         let moved = bodies.write(self, &report.slept);
         let name = |key: &Key| bodies.names.get(key).copied();

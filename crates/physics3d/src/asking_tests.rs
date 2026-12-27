@@ -182,3 +182,39 @@ fn whats_beside_is_told_from_outside_with_how_far_it_is() {
     assert!((found[1].nearest() - 0.01).abs() < 1.0e-3);
     assert!((found[1].points()[0].0.x - 0.805).abs() < 0.01);
 }
+
+#[test]
+fn the_nearest_place_is_no_farther_than_any_seen_by_looking_all_round() {
+    let space = clutter();
+    let mut met = 0;
+    for n in 0..60 {
+        let at = Place::at(v3(
+            thrown(n + 2_000) * 9.0,
+            1.0 + thrown(n + 2_100) * 3.0,
+            thrown(n + 2_200) * 9.0,
+        ));
+        let Some(near) = space.nearest(at, 4.0, &Among::default()) else {
+            continue;
+        };
+        met += 1;
+        assert!((near.at.seen_from(at).length() - near.far).abs() < 1.0e-3);
+        assert!(space.nearest_on(near.key, at).unwrap().far <= near.far + 1.0e-3);
+        // No line that long, any way, meets anything sooner.
+        for m in 0..200 {
+            let way = v3(
+                thrown(n * 7 + m),
+                thrown(n * 7 + m + 5_000),
+                thrown(n * 7 + m + 9_000),
+            );
+            let (way, _) = way.direction();
+            let line = space.line(at, way * 6.0, &Among::default());
+            if let Some(line) = line.filter(|_| near.far > 0.0) {
+                assert!(
+                    line.share * 6.0 >= near.far - 0.003,
+                    "{n}: {near:?} {line:?}"
+                );
+            }
+        }
+    }
+    assert!(met > 30, "{met}");
+}
