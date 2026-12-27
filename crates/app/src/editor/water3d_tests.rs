@@ -35,7 +35,7 @@ fn its_as_high_as_the_level_has_it_and_faces_out_all_round() {
     let (world, id) = sea([30.0, 4.0, 20.0], [0.0, 30.0, 0.0]);
     let place = world.place3(id).unwrap();
     let sea = world.sea3(id, 0.0).unwrap();
-    assert!(sea.has_waves());
+    assert!(sea.is_stirred());
     let mesh = laid_out(&sea, &place, [30.0, 4.0, 20.0], ([5.0, 3.0, 3.0], 0.6));
     let (mut highest, mut lowest) = (f32::MIN, f32::MAX);
     for corner in &mesh.corners {

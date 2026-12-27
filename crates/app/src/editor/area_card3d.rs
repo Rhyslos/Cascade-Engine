@@ -69,6 +69,9 @@ pub(super) fn carry(own: &mut Area3, before: &Area3, after: &Area3, dragged: boo
         )+ };
     }
     carry!(strength round reach adds heavy waves long heading colour layers ball off);
+    if after.splash != before.splash {
+        own.splash.clone_from(&after.splash);
+    }
 }
 
 /// Draws the room of `area`, standing at `place`, and which way it goes.
@@ -191,7 +194,7 @@ impl Editor {
         picked: &Picked,
         now: &mut In3d,
     ) -> bool {
-        let layers = self.layer_names();
+        let (layers, moments) = (self.layer_names(), self.moment_choices());
         let Some(area) = now.area.as_deref_mut() else {
             return false;
         };
@@ -210,7 +213,7 @@ impl Editor {
                     ui.close();
                 }
             },
-            |ui| area_rows(ui, &mut rows, area, &layers),
+            |ui| area_rows(ui, &mut rows, area, (&layers, &moments)),
         );
         let holding = rows.holding;
         if remove.get() {
@@ -235,7 +238,12 @@ impl Editor {
     }
 }
 
-fn area_rows(ui: &mut egui::Ui, rows: &mut Rows<'_>, area: &mut Area3, layers: &[String]) {
+fn area_rows(
+    ui: &mut egui::Ui,
+    rows: &mut Rows<'_>,
+    area: &mut Area3,
+    (layers, moments): (&[String], &[(String, String)]),
+) {
     fields::row(ui, "Does", |ui| {
         let mut at = ALL.iter().position(|d| *d == area.does).unwrap_or(0);
         let names = ALL.map(What::name);
@@ -282,6 +290,11 @@ fn area_rows(ui: &mut egui::Ui, rows: &mut Rows<'_>, area: &mut Area3, layers: &
                     );
                     widgets::sentence(ui, &words);
                 }
+            }
+            let was = area.splash.clone();
+            super::materials::file_row(ui, "Splash", &mut area.splash, moments);
+            if area.splash != was {
+                rows.pending.step = Some(rows.picked.change("area"));
             }
             fields::row(ui, "Colour", |ui| {
                 let changed = || {

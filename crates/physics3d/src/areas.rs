@@ -3,8 +3,9 @@
 //! [`Force`](crate::forces::Force) and knows nothing of the others.
 
 use crate::flow::{Flow, Level};
-use crate::forces::{Felt, Force, Who};
+use crate::forces::{Felt, Force, Sees, Who};
 use crate::maths::{Bounds, M3, Place, S3, Turn, V3, least, most, v3, within};
+use crate::ripples::Ripples;
 use std::sync::Arc;
 
 /// What a cubic unit of air weighs: ten times what it does, so a wind that
@@ -304,18 +305,45 @@ pub struct Water {
     pub current: V3,
     /// How thick it is: 1 is water, more is mud.
     pub thick: f32,
+    /// What's stirred up on it.
+    pub ripples: Ripples,
 }
 
 impl Water {
     /// Plain, still water in `room`, its surface `high`.
     pub fn new(room: Room, high: f64) -> Self {
+        let ripples = match &room {
+            Room::Box { at, turn, half } => Ripples::new(*at, &turn.table(), *half),
+            Room::Ball { at, round } => Ripples::new(*at, &M3::NONE, v3(*round, *round, *round)),
+            Room::Everywhere => {
+                let far = v3(1.0e5, 1.0e5, 1.0e5);
+                Ripples::new(Place::default(), &M3::NONE, far)
+            }
+        };
         Self {
+            ripples,
             room,
             surface: Arc::new(Flat(high)),
             heavy: 1.0,
             current: V3::ZERO,
             thick: 1.0,
         }
+    }
+}
+
+impl Water {
+    /// How high it is over the place `at` with everything on it, as something
+    /// `across` big feels it, the way out of it there, and how fast it goes
+    /// besides its current.
+    fn high(&self, at: Place, now: f64, across: f32) -> (f64, V3, V3) {
+        let (high, up) = self.surface.high(at, now, across);
+        let goes = self.surface.goes(at, now, across);
+        if self.ripples.is_calm() {
+            return (high, up, goes);
+        }
+        let (more, slope, rises) = self.ripples.at(at, across);
+        let up = (up * (1.0 / most(up.y, 0.1)) - slope).unit_or(V3::UP);
+        (high + f64::from(more), up, goes + V3::UP * rises)
     }
 }
 
@@ -328,7 +356,7 @@ impl Force for Water {
     }
 
     fn felt(&self, who: &Who<'_>) -> Felt {
-        let (high, up) = self.surface.high(who.at, who.now, who.reach);
+        let (high, up, goes) = self.high(who.at, who.now, who.reach);
         // How far out of the slanting surface its middle is.
         let level = Level {
             up,
@@ -341,7 +369,7 @@ impl Force for Water {
         }
         let heavy = most(self.heavy, 0.0) * share;
         let flow = Flow {
-            goes: self.current + self.surface.goes(who.at, who.now, who.reach),
+            goes: self.current + goes,
             heavy,
             thick: most(self.thick, 0.0),
         };
@@ -366,12 +394,36 @@ impl Force for Water {
     }
 
     fn deep(&self, at: Place, now: f64) -> Option<f32> {
-        let (high, up) = self.surface.high(at, now, 0.0);
+        let (high, up, _) = self.high(at, now, 0.0);
         let deep = (high - at.y) as f32 * up.y;
         // On the top of a wave it's over its room.
-        let in_room = at.moved(V3::UP * -self.surface.over());
+        let over = most(
+            self.surface.over(),
+            if self.ripples.is_calm() { 0.0 } else { 1.0 },
+        );
+        let in_room = at.moved(V3::UP * -over);
         let is_in = self.room.deep(at, true) > 0.0 || self.room.deep(in_room, true) > 0.0;
         (deep > 0.0 && is_in).then_some(deep)
+    }
+
+    fn surface(&self, at: Place, now: f64, sees: Sees) -> Option<(f64, V3)> {
+        if let Sees::Across(across) = sees {
+            return Some(self.surface.high(at, now, across));
+        }
+        let (high, up, _) = self.high(at, now, 0.0);
+        Some((high, up))
+    }
+
+    fn ripples(&self) -> Option<&Ripples> {
+        Some(&self.ripples)
+    }
+
+    fn ripples_mut(&mut self) -> Option<&mut Ripples> {
+        Some(&mut self.ripples)
+    }
+
+    fn current(&self) -> V3 {
+        self.current
     }
 
     fn copy(&self) -> Box<dyn Force> {

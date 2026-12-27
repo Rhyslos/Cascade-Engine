@@ -1433,3 +1433,8 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **What floats in waves never falls asleep,** which costs a little for each thing afloat. *Alternative:* letting small things rest, and freeze in the air as a wave passes.
 - **Things bob twice as calmly as before in all water,** so they ride a wave rather than leap from it. *Alternative:* livelier.
 - **Code asks `World.waterAt(place)`,** and changes `entity.waves` for a storm. *Alternative:* a weather that sets them all, which comes with the sky.
+- **What goes through water leaves ripples,** in all water, with nothing to switch on. They bounce off the sides of a pool and die down in a few seconds, and the more they're spread, the less there is of them. Small ones are drawn as shading for now. *Alternative:* a switch on the Area card, off as made.
+- **An Area card names the moment played as things splash in,** at a metre and a half a second or more, louder the faster. *Alternative:* each material's own, as hits have.
+- **Ripples aren't kept in saved games,** as they're gone within seconds. *Alternative:* keeping them, which makes saves bigger.
+- **Code stirs water** with `World.stirWater(at, radius, high)`, for a fall of water or a spell. *Alternative:* only things stir it.
+- **A hero swimming on top stays there in waves and ripples,** and goes under only by looking down, crouching, or falling in deep. *Alternative:* under as soon as a wave goes over its head.

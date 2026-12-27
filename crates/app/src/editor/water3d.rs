@@ -14,6 +14,8 @@ use std::collections::BTreeMap;
 const MOST_LINES: usize = 72;
 /// How many cells the main waves are drawn in, from top to top, by the eye.
 const FINE: f32 = 14.0;
+/// How wide the cells of calm water that's stirred are, in metres.
+const RIPPLED: f32 = 0.25;
 /// How much wider each cell is than the one nearer the eye.
 const WIDER: f32 = 1.07;
 
@@ -49,8 +51,9 @@ impl Waters {
         let from: Vec<From3> = having
             .filter_map(|id| {
                 let area = world.in3d(id)?.area.as_deref()?;
-                let area = (area.waves > 0.0).then(|| area.clone())?;
-                let now = world.sea3(id, late)?.now();
+                let sea = world.sea3(id, late)?;
+                let area = sea.is_stirred().then(|| area.clone())?;
+                let now = sea.now();
                 Some((id, area, place_of(id)?, eye, now))
             })
             .collect();
@@ -64,7 +67,11 @@ impl Waters {
             let Some(sea) = world.sea3(*id, late) else {
                 continue;
             };
-            let cell = area.long * place.size / FINE;
+            let cell = if area.waves > 0.0 {
+                (area.long * place.size / FINE).min(4.0 * RIPPLED)
+            } else {
+                RIPPLED
+            };
             let mesh = Mesh {
                 skin,
                 ..laid_out(&sea, place, area.size, (eye, cell))
@@ -113,6 +120,15 @@ fn lines(half: f32, eye: f32, cell: f32) -> Vec<f32> {
     all
 }
 
+/// How light water is that faces `out`: one side of a wave is darker than the
+/// other, or it could hardly be told from calm water, which is as light as can be.
+fn shaded(out: V3) -> [u8; 4] {
+    let leans = 0.8 * out[0] + 0.5 * out[2];
+    let light = (1.0 + 2.0 * leans * out[1].max(0.0)).clamp(0.45, 1.0);
+    let light = (light * 255.0) as u8;
+    [light, light, light, 255]
+}
+
 /// The water of `sea`, a room `size` big standing at `place`: its surface,
 /// sides and foot, from that place.
 fn laid_out(sea: &Sea3, place: &Place3, size: V3, (eye, cell): (V3, f32)) -> Mesh {
@@ -131,7 +147,7 @@ fn laid_out(sea: &Sea3, place: &Place3, size: V3, (eye, cell): (V3, f32)) -> Mes
         mesh.corners.push(Corner {
             at,
             out,
-            colour: [255; 4],
+            colour: shaded(out),
             on: [0.0; 2],
         });
         mesh.corners.len() as u32 - 1
