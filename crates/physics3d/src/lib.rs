@@ -25,6 +25,7 @@ mod joins;
 pub mod joints;
 mod lanes;
 pub mod maths;
+pub mod outlines;
 pub mod ripples;
 pub mod shapes;
 pub mod solids;

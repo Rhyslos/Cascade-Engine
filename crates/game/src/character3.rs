@@ -231,6 +231,11 @@ const LONG_AGO: f32 = 1.0e6;
 /// How deep it's in water, of its height, before it swims, and how deep before
 /// it stands again.
 const SWIMS: [f32; 2] = [0.66, 0.6];
+/// How deep it's in water, of its height, before it swims.
+pub(crate) fn swims_from() -> f32 {
+    SWIMS[0]
+}
+
 /// How deep it floats, of its height.
 const FLOATS: f32 = 0.74;
 /// How deep it's in, of its height, before it's under water without diving.

@@ -257,7 +257,7 @@ impl Editor {
             Command::AddShape(_) | Command::AddCharacter | Command::AddSun | Command::PutDown => {
                 self.in_3d()
             }
-            Command::Settle => !self.running() && !self.in_3d(),
+            Command::Settle => !self.running(),
             _ => true,
         }
     }

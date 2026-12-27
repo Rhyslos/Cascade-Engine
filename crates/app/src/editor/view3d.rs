@@ -16,6 +16,7 @@ use eframe::{egui_wgpu, wgpu};
 use game::areas::What;
 use game::in3d::{In3d, Is3, Place3, Turn3, V3, along, dot, length};
 use game::kinds::Kind;
+use game::shown3::Goes;
 use game::world::{EntityId, World};
 use render::eye::{Eye, Width};
 use render::solid::{
@@ -260,6 +261,9 @@ pub(super) struct Drawn3 {
     last: Option<(Scene, Vec<Solid>)>,
 }
 
+/// How far off what's solid is outlined, in units, and how much of it.
+const SOLIDS_SEEN: f32 = 60.0;
+const MOST_SOLIDS: usize = 400;
 /// How far within its room water is drawn, in units.
 pub(super) const WITHIN: f32 = 0.01;
 /// How much water hides of what's in it.
@@ -488,6 +492,7 @@ impl Editor {
         // Seen from where steering put it, not a frame late.
         let view = View3::over(area, self.look3.eye(), per_point);
         self.draw3(ui, gpu, &view, true);
+        self.solid_marks3(ui, &view);
         self.marks3(ui, &view);
         self.over_view3(ui, area, &view);
     }
@@ -542,7 +547,10 @@ impl Editor {
             self.show_pointer(ui, area, fit.scale[0] / per_point);
         }
         if !self.is_alone() {
+            self.solid_marks3(ui, &view);
             self.game_pill(ui, area);
+            self.frame_rate(ui, area);
+            self.looking_back_bar(ui, area, area.bottom() - size::TOOL_BAR_GAP);
         }
     }
 
@@ -1180,6 +1188,38 @@ impl Editor {
         }
     }
 
+    /// Everything solid near the eye, seen through what's before it, with Show ›
+    /// Every collider: brighter what's awake with Show › Bodies, which shows
+    /// where things touch too.
+    fn solid_marks3(&mut self, ui: &egui::Ui, view: &View3) {
+        let asked = self.running() && self.debugging().colliders;
+        if !(self.show_colliders || self.show_bodies || asked) {
+            return;
+        }
+        let painter = ui.painter_at(view.picture);
+        for solid in self.world.solids3(view.eye.at, SOLIDS_SEEN, MOST_SOLIDS) {
+            let ink = match solid.goes {
+                Goes::Moved => colour::ACCENT,
+                Goes::Walks => colour::SUCCESS,
+                Goes::Still => colour::COLLIDER.gamma_multiply(0.5),
+                Goes::Asleep if self.show_bodies => colour::COLLIDER.gamma_multiply(0.45),
+                Goes::Asleep | Goes::Awake => colour::COLLIDER,
+            };
+            for ends in solid.lines {
+                line3(&painter, view, ends, ink);
+            }
+        }
+        if self.show_bodies && self.running() {
+            for [at, out] in self.world.touches3(view.eye.at, SOLIDS_SEEN) {
+                let ends = [at, along(at, out, 0.15)];
+                line3(&painter, view, ends, colour::WARNING);
+                if let Some((spot, _)) = view.screen_of(at) {
+                    painter.circle_filled(spot, 2.0, colour::WARNING);
+                }
+            }
+        }
+    }
+
     /// The markers of what has no shape, what a picked camera sees, the way a
     /// picked sun shines, and the box being drawn.
     fn marks3(&self, ui: &egui::Ui, view: &View3) {
@@ -1330,6 +1370,7 @@ impl Editor {
             tool_bar::key_hints(ui, area, bar.top() - size::GAP, &hints);
         }
         self.speed_pill3(ui, area);
+        self.looking_back_bar(ui, area, bar.top());
     }
 
     /// How it's drawn, and what's shown over it.
@@ -1366,9 +1407,15 @@ impl Editor {
             .show(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.set_width(size::FILE_MENU_W);
-                let mark = if self.snapping.show_grid { "✓" } else { "" };
-                if widgets::menu_row(ui, "Grid", mark).clicked() {
-                    self.snapping.show_grid = !self.snapping.show_grid;
+                for (name, on) in [
+                    ("Grid", &mut self.snapping.show_grid),
+                    ("Every collider", &mut self.show_colliders),
+                    ("Bodies", &mut self.show_bodies),
+                ] {
+                    let mark = if *on { "✓" } else { "" };
+                    if widgets::menu_row(ui, name, mark).clicked() {
+                        *on = !*on;
+                    }
                 }
             });
     }

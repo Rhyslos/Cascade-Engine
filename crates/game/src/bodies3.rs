@@ -1288,7 +1288,12 @@ impl Bodies3 {
         self.known.get(owner).map(|known| known.key)
     }
 
-    /// Whose body is called `key`.
+    /// Whether `id` is moved by a ready-made character.
+    pub(crate) fn walks(&self, id: EntityId) -> bool {
+        self.known.get(&id).is_some_and(|k| k.walks.is_some())
+    }
+
+    /// Whose body `key` is.
     pub(crate) fn name_of(&self, key: Key) -> Option<EntityId> {
         self.names.get(&key).copied()
     }
@@ -1475,6 +1480,17 @@ impl World {
         self.bodies3 = Lent3(Some(bodies));
     }
 
+    /// How much the 3D physics is doing: nothing without any.
+    pub(crate) fn body_counts3(&self) -> physics::space::Counts {
+        let counts = self.bodies3.0.as_ref().map(|b| b.space.counts());
+        counts.map_or_else(Default::default, |counts| physics::space::Counts {
+            bodies: counts.bodies,
+            awake: counts.awake,
+            near: counts.near,
+            ..Default::default()
+        })
+    }
+
     /// Whether what code moves, a Body with a strength, is held up by what's in
     /// its way.
     pub fn is_held_up3(&self, id: EntityId) -> bool {
@@ -1502,7 +1518,11 @@ impl World {
         // As it was before this tick, that the step then goes on from.
         bodies.space.set_now(self.area_time - f64::from(seconds));
         let report = bodies.space.step(seconds).clone();
+        // Where it all went is written down by itself, not all of each.
+        let recording = std::mem::take(&mut self.recording);
         let moved = bodies.write(self, &report.slept);
+        self.recording = recording;
+        self.note_went(&moved);
         let broke = bodies.write_joints(self, &report.broke);
         let dropped = bodies.write_holds(self);
         let held_up = bodies.write_strong(self);

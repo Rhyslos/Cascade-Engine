@@ -1759,14 +1759,24 @@ impl World {
     /// measured at `per_unit` pixels a unit: which entities it moved, and
     /// what happened.
     pub fn step_bodies(&mut self, seconds: f32, per_unit: f32) -> (Vec<EntityId>, Vec<Happened>) {
-        let recording = self.note_step(seconds, per_unit);
-        let (mut moved, mut happened) = self.step_now(seconds, per_unit);
+        let (mut moved, mut happened) = self.step_flat(seconds, per_unit);
         self.run_water3(seconds);
         let (moved3, happened3) = self.step_bodies3(seconds);
         moved.extend(moved3);
         happened.extend(happened3);
-        self.noted_step(recording);
         (moved, happened)
+    }
+
+    /// The same of the bodies of a 2D level alone.
+    pub(crate) fn step_flat(
+        &mut self,
+        seconds: f32,
+        per_unit: f32,
+    ) -> (Vec<EntityId>, Vec<Happened>) {
+        let recording = self.note_step(seconds, per_unit);
+        let done = self.step_now(seconds, per_unit);
+        self.noted_step(recording);
+        done
     }
 
     fn step_now(&mut self, seconds: f32, per_unit: f32) -> (Vec<EntityId>, Vec<Happened>) {
@@ -1977,7 +1987,7 @@ impl World {
         self.bodies
             .0
             .as_ref()
-            .map_or_else(Counts::default, |b| b.space.counts())
+            .map_or_else(|| self.body_counts3(), |b| b.space.counts())
     }
 
     /// Everything bodies touch, for showing: where, the way out of what's

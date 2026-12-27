@@ -94,36 +94,35 @@ fn keys(
     });
 }
 
+/// What it does now, and how fast it goes.
+fn now_words(c: &Character3) -> String {
+    let goes = c.going.unwrap_or_default();
+    let does = if goes.climbs {
+        "Climbing out"
+    } else if goes.swims {
+        "Swimming"
+    } else if c.flies {
+        "Flying"
+    } else if goes.low {
+        "Crouching"
+    } else if goes.ground {
+        "On the ground"
+    } else {
+        "In the air"
+    };
+    format!("{does}, {:.1} m/s", pace(&goes))
+}
+
 fn character_rows(
     ui: &mut egui::Ui,
     rows: &mut Rows<'_>,
     (actions, layers): (&Actions, &[String]),
     c: &mut Character3,
-    running: bool,
 ) {
     let mut number = |ui: &mut egui::Ui, row, value: &mut f32, range| {
         rows.number(ui, row, value, range, false);
     };
     let time = [0.0, LONGEST];
-    if running && let Some(goes) = &c.going {
-        let does = if goes.climbs {
-            "Climbing out"
-        } else if goes.swims {
-            "Swimming"
-        } else if c.flies {
-            "Flying"
-        } else if goes.low {
-            "Crouching"
-        } else if goes.ground {
-            "On the ground"
-        } else {
-            "In the air"
-        };
-        fields::row(ui, "Now", |ui| {
-            let words = format!("{does}, {:.1} m/s", pace(goes));
-            widgets::label(ui, &words, text::row(), colour::TEXT_BODY);
-        });
-    }
     number(ui, ("High", " m", "height"), &mut c.high, MEASURES);
     number(ui, ("Wide", " m", "width"), &mut c.wide, MEASURES);
     c.wide = c.wide.min(c.high);
@@ -325,6 +324,12 @@ impl Editor {
     ) -> bool {
         let running = self.game.is_some();
         let layers = self.layer_names();
+        // In words, why it goes as it does: for a game that runs, or one looked
+        // back at.
+        let why = match picked.ids.as_slice() {
+            [id] if running && now.character.is_some() => self.world.why3(*id),
+            _ => Vec::new(),
+        };
         let Some(character) = now.character.as_deref_mut() else {
             return false;
         };
@@ -341,7 +346,16 @@ impl Editor {
                     ui.close();
                 }
             },
-            |ui| character_rows(ui, &mut rows, (actions, layers), character, running),
+            |ui| {
+                if !why.is_empty() {
+                    fields::row(ui, "Now", |ui| {
+                        let words = now_words(character);
+                        widgets::label(ui, &words, text::row(), colour::TEXT_BODY);
+                    });
+                    widgets::sentence(ui, &why.join(" "));
+                }
+                character_rows(ui, &mut rows, (actions, layers), character);
+            },
         );
         if remove.get() {
             now.character = None;

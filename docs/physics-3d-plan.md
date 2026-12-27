@@ -152,7 +152,7 @@ These two wait for the pose, and come after 27 to 29 ([3d-tools-plan.md](3d-tool
 
 ### Milestone 9: finished (11 to 16 h)
 
-27. **Shown and looked back at:** shapes through walls, the hero explained, the last seconds.
+27. ✅ **Shown and looked back at:** shapes through walls, the hero explained, the last seconds.
 28. **More than one core,** if a game needs over 1,000 awake: tried for two hours before it's promised.
 29. **Feel, a yard to play in, the words.** Then two rounds of reviews, for speed and for mistakes.
 

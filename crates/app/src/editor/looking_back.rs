@@ -222,7 +222,7 @@ impl Editor {
             widgets::label(
                 ui,
                 &format!(
-                    "{} bodies · {} awake · {} pairs near",
+                    "{} bodies · {} awake · {} near each other",
                     counts.bodies, counts.awake, counts.near
                 ),
                 text::small(),
@@ -257,6 +257,53 @@ impl Editor {
 /// How long bodies are let fall as they settle, in seconds.
 const SETTLES_IN: u32 = 20;
 
+/// Whether `id` falls, in 2D or 3D.
+fn falls(world: &World, id: game::world::EntityId) -> bool {
+    use game::body::Moves;
+    let entity = world.get(id);
+    let flat = entity.and_then(|e| e.body.as_deref());
+    let solid = entity.and_then(|e| e.in3d.as_deref()?.body.as_ref());
+    flat.is_some_and(|b| b.on && b.moves == Moves::Falls)
+        || solid.is_some_and(|b| !b.off && b.moves == Moves::Falls)
+}
+
+/// Whether `id` has come to rest.
+fn rests(world: &World, id: game::world::EntityId) -> bool {
+    let entity = world.get(id);
+    let flat = entity.and_then(|e| e.body.as_deref());
+    let solid = entity.and_then(|e| e.in3d.as_deref()?.body.as_ref());
+    flat.is_none_or(|b| b.asleep) && solid.is_none_or(|b| b.going.is_some_and(|g| g.asleep))
+}
+
+/// Holds `id` where it is, or lets it fall.
+fn hold(world: &mut World, id: game::world::EntityId, held: bool) {
+    let Some(entity) = world.get_mut(id) else {
+        return;
+    };
+    if let Some(body) = &mut entity.body {
+        body.frozen = held;
+    }
+    let solid = entity.in3d.as_deref_mut().and_then(|is| is.body.as_mut());
+    if let Some(body) = solid {
+        body.going.get_or_insert_default().frozen = held;
+    }
+}
+
+/// Puts `id` in the 3D level `world` where it is in `tried`: whether that's
+/// further than something at rest settles.
+fn put_as_in(world: &mut World, tried: &World, id: game::world::EntityId) -> bool {
+    let Some((was, now)) = world.place3(id).zip(tried.place3(id)) else {
+        return false;
+    };
+    let off = game::in3d::along(now.at, was.at, -1.0);
+    let turned = (0..3).any(|n| game::in3d::dot(now.turn.0[n], was.turn.0[n]) < 0.999_99);
+    let moved = game::in3d::length(off) > 0.005 || turned;
+    if moved {
+        world.put3(id, &now);
+    }
+    moved
+}
+
 /// Whether `now` is further from `was` than something at rest settles.
 fn moved_far(was: &game::world::Transform, now: &game::world::Transform) -> bool {
     let by = [0, 1].map(|n| now.position[n] - was.position[n]);
@@ -272,10 +319,6 @@ pub(super) fn settle(
     per_unit: f32,
 ) -> (usize, bool) {
     let mut tried = world.clone();
-    let falls = |world: &World, id| {
-        let body = world.get(id).and_then(|e| e.body.as_deref());
-        body.is_some_and(|b| b.on && b.moves == game::body::Moves::Falls)
-    };
     let all: Vec<_> = world
         .iter()
         .map(|(id, _)| id)
@@ -294,25 +337,23 @@ pub(super) fn settle(
         picked.clone_from(&all);
     }
     for id in &all {
-        if let Some(body) = tried.get_mut(*id).and_then(|e| e.body.as_mut()) {
-            body.frozen = !picked.contains(id);
-        }
+        hold(&mut tried, *id, !picked.contains(id));
     }
     let tick = 1.0 / 60.0;
     let mut rested = false;
     for _ in 0..SETTLES_IN * 60 {
         tried.step_bodies(tick, per_unit);
-        let asleep = |id: &game::world::EntityId| {
-            let body = tried.get(*id).and_then(|e| e.body.as_deref());
-            body.is_none_or(|b| b.asleep)
-        };
-        rested = picked.iter().all(asleep);
+        rested = picked.iter().all(|id| rests(&tried, *id));
         if rested {
             break;
         }
     }
     let mut moved = 0;
     for id in &picked {
+        if world.in3d(*id).is_some() {
+            moved += usize::from(put_as_in(world, &tried, *id));
+            continue;
+        }
         if let (Some(now), Some(was)) = (tried.local(*id), world.local(*id))
             && moved_far(&was, &now)
             && let Some(place) = world.place_mut(*id)

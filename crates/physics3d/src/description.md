@@ -27,6 +27,7 @@
 | `shapes.rs` | Balls, pills, boxes, and any other solid that answers `Convex`: how big and heavy each is, where its middle is and how hard it is to turn. |
 | `solids.rs` | A barrel, an egg and one with flat sides all round, each only answering `Convex`. |
 | `waves.rs` | Waves on water: how high it is anywhere at any time, for the physics and for whoever draws it. |
+| `outlines.rs` | The lines that show what shape a solid is: its edges, or rings round what has none. |
 | `ripples.rs` | What water does where something went through it: laid out in cells only where it's stirred, spreading and dying down. |
 | `wrapping.rs` | A solid wrapped tightly round points, for rocks, furniture and whatever else falls. |
 | `breaking.rs` | Solids broken up: shattered round places inside them, or sliced by a flat cut, each bit told with the cuts that made it. |
