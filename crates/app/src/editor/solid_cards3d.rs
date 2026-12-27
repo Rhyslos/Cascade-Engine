@@ -193,7 +193,10 @@ fn collider_card3(
             rows.number(ui, row, &mut shown.heavy, HEAVY, mixed(|c| c.heavy));
             widgets::sentence(ui, "Water is 1, wood 0.6, stone 2.5, iron 7.8.");
             if is == SolidAs::BoxRoundModel {
-                widgets::sentence(ui, "A model is solid as the box round it.");
+                widgets::sentence(
+                    ui,
+                    "Standing still, a model is solid as it looks. One that falls is the box round it.",
+                );
             }
         },
     );

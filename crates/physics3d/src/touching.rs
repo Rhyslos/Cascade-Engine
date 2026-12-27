@@ -92,12 +92,42 @@ impl Touch {
             .fold(f32::INFINITY, |n, p| least(n, p.gap))
     }
 
+    /// The same as the world's ways lie, for a first turned by `table`.
+    pub(crate) fn stood(mut self, table: &M3) -> Self {
+        self.way = table.turn(self.way);
+        for p in &mut self.points[..self.count as usize] {
+            p.at = table.turn(p.at);
+        }
+        self
+    }
+
     /// The same told from the second's side, `apart` from the first.
-    pub(crate) fn turned_round(mut self, apart: V3) -> Self {
+    pub(crate) fn turned_round(self, apart: V3) -> Self {
+        self.flipped().seen_from(apart)
+    }
+
+    /// The same with the second told first, its points from where they were.
+    pub(crate) fn flipped(mut self) -> Self {
         self.way = -self.way;
         self.bends.reverse();
+        self
+    }
+
+    /// The same, its points told from the place `at`.
+    pub(crate) fn seen_from(mut self, at: V3) -> Self {
         for p in &mut self.points[..self.count as usize] {
-            p.at -= apart;
+            p.at -= at;
+        }
+        self
+    }
+
+    /// The same once the second has moved `by`, where [`Touch::before`] told it
+    /// as it was.
+    pub(crate) fn after(mut self, by: V3) -> Self {
+        let on = by.dot(self.way);
+        for p in &mut self.points[..self.count as usize] {
+            p.gap += on;
+            p.at += by * 0.5;
         }
         self
     }
@@ -215,10 +245,10 @@ const MOST_CUT: usize = 40;
 /// A corner of a side being cut: across the flat one it's cut by, how high over
 /// it, and what made it.
 #[derive(Clone, Copy, Default)]
-struct Cut {
-    at: V3,
-    high: f32,
-    name: u32,
+pub(crate) struct Cut {
+    pub(crate) at: V3,
+    pub(crate) high: f32,
+    pub(crate) name: u32,
 }
 
 /// Where the side `other` lies on the flat side `flat`, both from the same
@@ -226,6 +256,12 @@ struct Cut {
 /// far the two surfaces are outside the sides together, and `under` how far the
 /// flat one's is. The points' places are on the way out of the flat one.
 pub(crate) fn lie(flat: &Side, other: &Side, round: f32, under: f32) -> Touch {
+    lie_within(flat, other, round, under, 0.0)
+}
+
+/// The same, where what's no more than a `hair` past the flat side's edges is on
+/// it too.
+pub(crate) fn lie_within(flat: &Side, other: &Side, round: f32, under: f32, hair: f32) -> Touch {
     let out = flat.out;
     let corners = flat.corners();
     let level = corners[0].dot(out);
@@ -244,7 +280,7 @@ pub(crate) fn lie(flat: &Side, other: &Side, round: f32, under: f32) -> Touch {
         let to = corners[(side + 1) % corners.len()];
         // Out over this edge of the flat side.
         let over = (to - *from).cross(out).direction().0;
-        let past = |c: &Cut| (c.at - *from).dot(over);
+        let past = |c: &Cut| (c.at - *from).dot(over) - hair;
         let mut kept = 0;
         // An edge is cut as it is; a flat side goes round to its first corner.
         let closes = count > 2;
@@ -314,7 +350,7 @@ pub(crate) fn lie(flat: &Side, other: &Side, round: f32, under: f32) -> Touch {
 
 /// The four of many that hold best: the deepest, the farthest from that, and
 /// those that take in most ground on either side.
-fn four_of(cut: &[Cut], out: V3) -> [usize; 4] {
+pub(crate) fn four_of(cut: &[Cut], out: V3) -> [usize; 4] {
     let first_way = out.beside();
     let other_way = out.cross(first_way);
     let across = |c: &Cut| (c.at.dot(first_way), c.at.dot(other_way));

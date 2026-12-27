@@ -5,7 +5,7 @@
 use super::Editor;
 use crate::library::{AssetId, Entry, Library};
 use eframe::{egui, egui_wgpu};
-use game::in3d::Shells;
+use game::in3d::{Shell3, Shells};
 use game::kinds::Kind;
 use game::world::World;
 use models::{Files, Limits, Model, Shell};
@@ -50,7 +50,7 @@ pub(super) enum ModelTrouble<'a> {
 
 /// A model as it was read.
 struct Read {
-    shell: Arc<Shell>,
+    shell: Arc<Shell3>,
     about: About,
     picture: Option<egui::ColorImage>,
     /// All of it, until it's on the graphics card.
@@ -161,7 +161,7 @@ fn read(path: &Path, picture: bool, whole: bool) -> Result<Read, String> {
             missing: model.missing.clone(),
             left_out: model.left_out.clone(),
         },
-        shell: Arc::new(shell),
+        shell: Arc::new(Shell3::new(shell)),
         picture,
         whole: whole.then_some(model),
         beside: beside.asked.into_inner(),

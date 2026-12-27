@@ -2,11 +2,13 @@
 //! told about. A step goes through [`Space::step_part`]'s list, each part
 //! handing the next what it made.
 
-use crate::body::{Body, Kept, Key, Kind, Part};
+use crate::body::{Body, Kept, KeptPart, Key, Kind, Part};
 use crate::forces::{Felt, Force, Who};
 use crate::general;
-use crate::maths::{Bounds, Place, S3, Turn, V3, least, most, v3, within};
-use crate::shapes::Unfit;
+use crate::ground::{Ground, MOST_TOUCHES, OnGround};
+use crate::joins::{Still, mended};
+use crate::maths::{Bounds, M3, Place, S3, Turn, V3, least, most, v3, within};
+use crate::shapes::{Shape, Unfit};
 use crate::solver::{self, Contact, Heft, Pushes, Quick, Ready, Soft, four, three};
 use crate::touching::{MARGIN, MOST_POINTS, SLOP, Touch, touch};
 use crate::tree::Tree;
@@ -84,6 +86,8 @@ struct Id {
     b: Key,
     part_a: u32,
     part_b: u32,
+    /// Which of their touches: things on ground of triangles have several.
+    which: u32,
 }
 
 /// Where a pair touched when it was last looked at closely, as each one's own
@@ -94,6 +98,89 @@ struct Look {
     turned: Turn,
     way: V3,
     points: [(V3, V3); MOST_POINTS],
+}
+
+impl Look {
+    fn of(touch: &Touch, a: &M3, b: &M3, apart: V3, turned: Turn) -> Self {
+        let mut points = [(V3::ZERO, V3::ZERO); MOST_POINTS];
+        for (own, p) in points.iter_mut().zip(touch.points()) {
+            let half = touch.way * (0.5 * p.gap);
+            *own = (a.back(p.at - half), b.back(p.at + half - apart));
+        }
+        Self {
+            apart: a.back(apart),
+            turned,
+            way: a.back(touch.way),
+            points,
+        }
+    }
+
+    /// Whether the two have hardly moved since.
+    fn is_as_it_was(&self, own_apart: V3, turned: Turn) -> bool {
+        let alike = self.turned.v.dot(turned.v) + self.turned.w * turned.w;
+        (own_apart - self.apart).length_squared() < AS_IT_WAS * AS_IT_WAS
+            && alike.abs() > 1.0 - AS_IT_WAS_TURNED
+    }
+
+    /// The same points, carried along.
+    fn carried(&self, was: &Touch, a: &M3, b: &M3, apart: V3) -> Touch {
+        let way = a.turn(self.way);
+        let mut touch = Touch::along(way).bent(was.bends);
+        for (p, (own_a, own_b)) in was.points().iter().zip(self.points) {
+            let (ra, rb) = (a.turn(own_a), b.turn(own_b) + apart);
+            let mut p = *p;
+            p.gap = way.dot(rb - ra);
+            p.at = (ra + rb) * 0.5;
+            touch.put(p);
+        }
+        touch
+    }
+}
+
+/// Last tick's `pushes` where something touched as `was`, for the points of
+/// `now` that are the same ones.
+fn pushes_kept(was: &Touch, pushes: &Pushes, now: &Touch) -> Pushes {
+    let mut kept = Pushes::default();
+    if now.is_none() || was.is_none() || now.way.dot(was.way) <= 0.8 {
+        return kept;
+    }
+    let old = was.points();
+    let mut taken = [false; MOST_POINTS];
+    for (p, push) in now.points().iter().zip(&mut kept.out) {
+        let near = |i: usize| (old[i].at - p.at).length_squared();
+        let named = (0..old.len()).find(|i| !taken[*i] && old[*i].name == p.name);
+        let found = named.or_else(|| {
+            (0..old.len())
+                .filter(|i| !taken[*i] && near(*i) < SAME_POINT * SAME_POINT)
+                .min_by(|i, j| near(*i).total_cmp(&near(*j)))
+        });
+        if let Some(i) = found {
+            taken[i] = true;
+            *push = pushes.out[i];
+        }
+    }
+    // Along the touch as it is now.
+    kept.along = pushes.along - now.way * now.way.dot(pushes.along);
+    kept.twist = pushes.twist;
+    kept.roll = pushes.roll;
+    kept
+}
+
+/// Last tick's pushes for one of the touches of a thing on ground: those of the
+/// one it `had` that pushed most nearly the same way, each `taken` once.
+fn had_before(had: &[(Touch, Pushes)], taken: &mut [bool], now: &Touch) -> Pushes {
+    if now.is_none() {
+        return Pushes::default();
+    }
+    let like = |n: usize| had[n].0.way.dot(now.way);
+    let best = (0..had.len())
+        .filter(|n| !taken[*n] && !had[*n].0.is_none())
+        .max_by(|a, b| like(*a).total_cmp(&like(*b)));
+    let Some(best) = best.filter(|n| like(*n) > 0.95) else {
+        return Pushes::default();
+    };
+    taken[best] = true;
+    pushes_kept(&had[best].0, &had[best].1, now)
 }
 
 /// Two parts near each other.
@@ -107,6 +194,20 @@ struct Near {
     pushes: Pushes,
     /// Whether they count as touching.
     holds: bool,
+    /// One of them is ground of triangles, and which of its surfaces is
+    /// touched.
+    ground: Option<u16>,
+}
+
+/// What a pair's touch was before it was looked at anew.
+#[derive(Debug, Clone)]
+struct Was {
+    id: Id,
+    touch: Touch,
+    pushes: Pushes,
+    /// How far the second goes on, as the first sees it, till they touch as
+    /// they're told to.
+    to_go: V3,
 }
 
 /// Bodies asleep together, and what was near them.
@@ -268,6 +369,8 @@ pub struct Space {
     still: Tree,
     near: Vec<Near>,
     in_order: bool,
+    /// What was looked at anew in this step, in the order of their names.
+    was: Vec<Was>,
     groups: Vec<Option<Group>>,
     free_groups: Vec<u32>,
     pairs: BTreeMap<(Key, Key), Pair>,
@@ -1048,6 +1151,7 @@ impl Space {
                                 b: other.key,
                                 part_a: n as u32,
                                 part_b: m as u32,
+                                which: 0,
                             };
                             (id, *slot, other_slot)
                         } else {
@@ -1056,6 +1160,7 @@ impl Space {
                                 b: kept.key,
                                 part_a: m as u32,
                                 part_b: n as u32,
+                                which: 0,
                             };
                             (id, other_slot, *slot)
                         };
@@ -1083,6 +1188,11 @@ impl Space {
         let had = self.near.len();
         for (id, a, b) in &work.found {
             if self.near[..had].binary_search_by_key(id, |n| n.id).is_err() {
+                let ground = |slot: u32, part: u32| {
+                    let part = self.kept(slot).map(|k| &k.parts[part as usize]);
+                    part.is_some_and(|p| matches!(p.made.shape, Shape::Ground(_)))
+                };
+                let ground = ground(*a, id.part_a) || ground(*b, id.part_b);
                 self.near.push(Near {
                     id: *id,
                     a: *a,
@@ -1091,6 +1201,7 @@ impl Space {
                     looked: None,
                     pushes: Pushes::default(),
                     holds: false,
+                    ground: ground.then_some(0),
                 });
                 self.in_order = false;
             }
@@ -1123,17 +1234,27 @@ impl Space {
 
     /// Where each near pair touches now, and what that wakes.
     fn look_closer(&mut self, seconds: f32) {
+        self.was.clear();
         loop {
             let mut near = std::mem::take(&mut self.near);
             let mut wakes: Vec<u32> = Vec::new();
+            self.look_at_ground(&mut near, seconds, &mut wakes);
             near.retain_mut(|n| {
-                let keep = self.look_at(n, seconds, &mut wakes);
+                // Those on ground are looked at by then: what's left of them is
+                // the first of each, near or not, and those that touch.
+                let keep = match n.ground {
+                    Some(_) if n.id.which > 0 => !n.touch.is_none(),
+                    Some(_) => self.is_near(n),
+                    None => self.look_at(n, seconds, &mut wakes),
+                };
                 if !keep && n.holds {
                     self.count(n.id, false);
                 }
                 keep
             });
             self.near = near;
+            self.put_in_order();
+            self.mend_joins(&mut wakes);
             if wakes.is_empty() {
                 return;
             }
@@ -1148,6 +1269,270 @@ impl Space {
             }
             self.put_in_order();
         }
+    }
+
+    /// Whether a pair is still near, or asleep.
+    fn is_near(&self, n: &Near) -> bool {
+        let (Some(a), Some(b)) = (self.kept(n.a), self.kept(n.b)) else {
+            return false;
+        };
+        let (i, j) = (n.id.part_a as usize, n.id.part_b as usize);
+        !(a.is_active() || b.is_active())
+            || a.parts[i].bounds.meets(&b.parts[j].bounds) && Self::may_meet(a, i, b, j)
+    }
+
+    /// Where every pair with ground of triangles touches: more of them are put
+    /// in where something's pushed more ways than before.
+    fn look_at_ground(&mut self, near: &mut Vec<Near>, seconds: f32, wakes: &mut Vec<u32>) {
+        let mut more: Vec<Near> = Vec::new();
+        let mut found: Vec<OnGround> = Vec::new();
+        let mut from = 0;
+        while from < near.len() {
+            let first = near[from].id;
+            let is_one = |n: &&Near| Id { which: 0, ..n.id } == Id { which: 0, ..first };
+            let to = from + near[from..].iter().take_while(is_one).count();
+            let all = &mut near[from..to];
+            from = to;
+            if all[0].ground.is_none() || !self.ground_touches(all, seconds, &mut found) {
+                continue;
+            }
+            let had: Vec<(Touch, Pushes)> = all.iter().map(|n| (n.touch, n.pushes)).collect();
+            let mut taken = [false; MOST_TOUCHES + 1];
+            for (which, n) in all.iter_mut().enumerate() {
+                let none = (Touch::NONE, 0, V3::ZERO);
+                let (touch, surface, _) = found.get(which).copied().unwrap_or(none);
+                n.ground = Some(surface);
+                n.pushes = had_before(&had, &mut taken, &touch);
+                n.touch = touch;
+            }
+            for (which, (touch, surface, _)) in found.iter().enumerate().skip(all.len()) {
+                let id = Id {
+                    which: which as u32,
+                    ..first
+                };
+                more.push(Near {
+                    id,
+                    touch: *touch,
+                    pushes: had_before(&had, &mut taken, touch),
+                    ground: Some(*surface),
+                    looked: None,
+                    holds: false,
+                    ..all[0].clone()
+                });
+            }
+            let is_ahead = found.iter().any(|(.., to_go)| *to_go != V3::ZERO);
+            let turned = self.how_turned(&all[0]).filter(|_| !is_ahead);
+            for n in all.iter_mut() {
+                n.looked = turned.and_then(|t| self.look_of(n, t));
+                self.tell_touch(n, wakes);
+            }
+            // Those that aren't there yet, for the joins with what's beside it.
+            for (which, (touch, _, to_go)) in found.iter().enumerate() {
+                if *to_go != V3::ZERO {
+                    self.was.push(Was {
+                        id: Id {
+                            which: which as u32,
+                            ..first
+                        },
+                        touch: *touch,
+                        pushes: Pushes::default(),
+                        to_go: *to_go,
+                    });
+                }
+            }
+        }
+        for mut n in more {
+            let turned = self.how_turned(&n);
+            n.looked = turned.and_then(|t| self.look_of(&n, t));
+            self.tell_touch(&mut n, wakes);
+            near.push(n);
+            self.in_order = false;
+        }
+    }
+
+    /// Where a pair with ground touches, in `found`: `all` of its touches are
+    /// told as they were. False if they're as they should be already.
+    fn ground_touches(
+        &mut self,
+        all: &mut [Near],
+        seconds: f32,
+        found: &mut Vec<OnGround>,
+    ) -> bool {
+        let n = &all[0];
+        let (Some(a), Some(b)) = (self.kept(n.a), self.kept(n.b)) else {
+            return false;
+        };
+        if !a.is_active() && !b.is_active() || !self.is_near(n) {
+            return false;
+        }
+        let (pa, pb) = (
+            &a.parts[n.id.part_a as usize],
+            &b.parts[n.id.part_b as usize],
+        );
+        found.clear();
+        if !pa.touches.meets(&pb.touches) {
+            return true;
+        }
+        let apart = b.at.seen_from(a.at) + pb.from - pa.from;
+        if let Some(turned) = self.how_turned(n)
+            && all.iter().all(|n| {
+                let look = n.looked.as_ref();
+                look.is_some_and(|l| l.is_as_it_was(pa.table.back(apart), turned))
+            })
+        {
+            for n in all.iter() {
+                let look = n.looked.as_ref();
+                let touch = look.map(|l| l.carried(&n.touch, &pa.table, &pb.table, apart));
+                found.push((touch.unwrap_or(n.touch), n.ground.unwrap_or(0), V3::ZERO));
+            }
+            return true;
+        }
+        let gravity = self.settings.gravity;
+        let by = b.may_go(gravity, seconds) - a.may_go(gravity, seconds);
+        // Told as the ground sees it, whichever of the two that is.
+        let (ground, other, apart, by, is_a) = match (&pa.made.shape, &pb.made.shape) {
+            (Shape::Ground(ground), _) => (ground, pb, apart, by, true),
+            (_, Shape::Ground(ground)) => (ground, pa, -apart, -by, false),
+            _ => return false,
+        };
+        let table = if is_a { &pa.table } else { &pb.table };
+        ground.touches(
+            &other.made.shape,
+            &table.flipped().then(&other.table),
+            table.back(apart),
+            table.back(by),
+            found,
+        );
+        for (touch, _, to_go) in found.iter_mut() {
+            (*touch, *to_go) = (touch.stood(table), table.turn(*to_go));
+            if !is_a {
+                (*touch, *to_go) = (touch.turned_round(apart), -*to_go);
+            }
+        }
+        true
+    }
+
+    /// Every touch of something loose with one of several still parts looked at
+    /// again as if those were one ([`crate::joins`]).
+    fn mend_joins(&mut self, wakes: &mut Vec<u32>) {
+        // The loose part's slot and number, the still one's, and the pair's.
+        let mut all: Vec<([u32; 4], usize)> = Vec::new();
+        for (n, near) in self.near.iter().enumerate() {
+            let (Some(a), Some(b)) = (self.kept(near.a), self.kept(near.b)) else {
+                continue;
+            };
+            let (own, other) = ([near.a, near.id.part_a], [near.b, near.id.part_b]);
+            let of = |own: [u32; 2], other: [u32; 2]| ([own[0], own[1], other[0], other[1]], n);
+            if a.is_loose() && a.is_active() && !b.is_loose() {
+                all.push(of(own, other));
+            } else if b.is_loose() && b.is_active() && !a.is_loose() {
+                all.push(of(other, own));
+            }
+        }
+        all.sort_unstable();
+        self.was.sort_by_key(|w| w.id);
+        let mut made: Vec<(usize, Touch, V3)> = Vec::new();
+        for these in all.chunk_by(|(p, _), (q, _)| p[..2] == q[..2]) {
+            let is_one = these.iter().all(|(p, _)| p[2..] == these[0].0[2..]);
+            if is_one || these.iter().all(|(_, n)| self.near[*n].touch.is_none()) {
+                continue;
+            }
+            let [slot, part, ..] = these[0].0;
+            let Some(own) = self.kept(slot) else {
+                continue;
+            };
+            let own_part = &own.parts[part as usize];
+            let mut stills: Vec<Still<'_>> = Vec::with_capacity(these.len());
+            let mut last = None;
+            let mut mes = Vec::with_capacity(these.len());
+            for (p, _) in these {
+                if last != Some(&p[2..])
+                    && let Some(other) = self.kept(p[2])
+                {
+                    let part = &other.parts[p[3] as usize];
+                    stills.push(Still {
+                        shape: &part.made.shape,
+                        table: &part.table,
+                        at: other.at.seen_from(own.at) + part.from - own_part.from,
+                    });
+                }
+                last = Some(&p[2..]);
+                mes.push(stills.len().saturating_sub(1));
+            }
+            for ((_, n), me) in these.iter().zip(mes) {
+                let near = &self.near[*n];
+                if near.touch.is_none() {
+                    continue;
+                }
+                let is_a = near.a == slot;
+                let was = self.was.binary_search_by_key(&near.id, |w| w.id).ok();
+                let to_go = was.map_or(V3::ZERO, |w| self.was[w].to_go);
+                // Where they'll meet, if that's not yet: out of the still one and
+                // from the loose one's middle.
+                let there = near.touch.after(to_go);
+                let mut there_stills = std::borrow::Cow::Borrowed(&stills);
+                if to_go != V3::ZERO {
+                    let by = if is_a { to_go } else { -to_go };
+                    there_stills.to_mut().iter_mut().for_each(|s| s.at += by);
+                }
+                let still_at = there_stills[me].at;
+                let seen = if is_a {
+                    there.flipped()
+                } else {
+                    there.seen_from(-still_at)
+                };
+                let solid = own_part.made.shape.solid();
+                let Some(now) = mended(solid, &own_part.table, &seen, &there_stills, me) else {
+                    continue;
+                };
+                let now = if is_a {
+                    now.flipped()
+                } else {
+                    now.seen_from(still_at)
+                };
+                made.push((*n, now.before(to_go), to_go));
+            }
+        }
+        for (n, now, to_go) in made {
+            let mut near = self.near[n].clone();
+            let was = self.was.binary_search_by_key(&near.id, |w| w.id).ok();
+            let (touch, pushes) = match was {
+                Some(w) => (self.was[w].touch, self.was[w].pushes),
+                None => (near.touch, near.pushes),
+            };
+            near.pushes = pushes_kept(&touch, &pushes, &now);
+            near.touch = now;
+            let turned = self.how_turned(&near).filter(|_| to_go == V3::ZERO);
+            near.looked = turned.and_then(|t| self.look_of(&near, t));
+            self.tell_touch(&mut near, wakes);
+            self.near[n] = near;
+        }
+    }
+
+    /// How the second of a pair is turned as the first sees it: none if either
+    /// is moved by hand.
+    fn how_turned(&self, n: &Near) -> Option<Turn> {
+        let (a, b) = (self.kept(n.a)?, self.kept(n.b)?);
+        if a.made.kind == Kind::Moved || b.made.kind == Kind::Moved {
+            return None;
+        }
+        let of = |k: &Kept, part: u32| k.turn.then(k.parts[part as usize].made.turn);
+        Some(of(b, n.id.part_b).seen_from(of(a, n.id.part_a)))
+    }
+
+    /// Where a pair that touches does, as each one's own ways lie, for as long
+    /// as it stays so.
+    fn look_of(&self, n: &Near, turned: Turn) -> Option<Look> {
+        if n.touch.is_none() || n.touch.nearest() >= SLOP {
+            return None;
+        }
+        let (a, b) = (self.kept(n.a)?, self.kept(n.b)?);
+        let (pa, pb) = (
+            &a.parts[n.id.part_a as usize],
+            &b.parts[n.id.part_b as usize],
+        );
+        let apart = b.at.seen_from(a.at) + pb.from - pa.from;
+        Some(Look::of(&n.touch, &pa.table, &pb.table, apart, turned))
     }
 
     /// Where one near pair touches: whether it's still near.
@@ -1172,35 +1557,16 @@ impl Space {
             return true;
         }
         let apart = b.at.seen_from(a.at) + pb.from - pa.from;
-        let own_apart = pa.table.back(apart);
-        let is_moved = |k: &Kept| k.made.kind == Kind::Moved;
-        let turned = if is_moved(a) || is_moved(b) {
-            None
-        } else {
-            let of = |k: &Kept, turn: Turn| k.turn.then(turn);
-            Some(of(b, pb.made.turn).seen_from(of(a, pa.made.turn)))
-        };
-        if let (Some(look), Some(turned)) = (&n.looked, turned) {
-            let alike = look.turned.v.dot(turned.v) + look.turned.w * turned.w;
-            let as_was = (own_apart - look.apart).length_squared() < AS_IT_WAS * AS_IT_WAS
-                && alike.abs() > 1.0 - AS_IT_WAS_TURNED;
-            if as_was {
-                // The same points, carried along.
-                let way = pa.table.turn(look.way);
-                let mut touch = Touch::along(way).bent(n.touch.bends);
-                for (p, (own_a, own_b)) in n.touch.points().iter().zip(look.points) {
-                    let (ra, rb) = (pa.table.turn(own_a), pb.table.turn(own_b) + apart);
-                    let mut p = *p;
-                    p.gap = way.dot(rb - ra);
-                    p.at = (ra + rb) * 0.5;
-                    touch.put(p);
-                }
-                n.touch = touch;
-                self.tell_touch(n, wakes);
-                return true;
-            }
+        let turned = self.how_turned(n);
+        if let (Some(look), Some(turned)) = (&n.looked, turned)
+            && look.is_as_it_was(pa.table.back(apart), turned)
+        {
+            n.touch = look.carried(&n.touch, &pa.table, &pb.table, apart);
+            self.tell_touch(n, wakes);
+            return true;
         }
         let mut now = touch(&pa.made.shape, &pa.table, &pb.made.shape, &pb.table, apart);
+        let mut ahead = V3::ZERO;
         if now.is_none() {
             // What'll meet within the step touches where it'll meet, so
             // nothing's well in before it's noticed.
@@ -1210,6 +1576,7 @@ impl Space {
                 let (sa, sb) = (pa.made.shape.solid(), pb.made.shape.solid());
                 if let Some(part) = general::cast(sa, &pa.table, sb, &pb.table, apart, by) {
                     let to_go = by * part;
+                    ahead = to_go;
                     let there = apart + to_go;
                     now = touch(&pa.made.shape, &pa.table, &pb.made.shape, &pb.table, there)
                         .before(to_go);
@@ -1217,48 +1584,21 @@ impl Space {
             }
         }
         // Last step's pushes, for the points that are the same ones.
-        let had = n.pushes;
-        n.pushes = Pushes::default();
-        if !now.is_none() && !n.touch.is_none() && now.way.dot(n.touch.way) > 0.8 {
-            let old = n.touch.points();
-            let mut taken = [false; MOST_POINTS];
-            for (p, push) in now.points().iter().zip(&mut n.pushes.out) {
-                let near = |i: usize| (old[i].at - p.at).length_squared();
-                let named = (0..old.len()).find(|i| !taken[*i] && old[*i].name == p.name);
-                let found = named.or_else(|| {
-                    (0..old.len())
-                        .filter(|i| !taken[*i] && near(*i) < SAME_POINT * SAME_POINT)
-                        .min_by(|i, j| near(*i).total_cmp(&near(*j)))
-                });
-                if let Some(i) = found {
-                    taken[i] = true;
-                    *push = had.out[i];
-                }
-            }
-            // Along the touch as it is now.
-            n.pushes.along = had.along - now.way * now.way.dot(had.along);
-            n.pushes.twist = had.twist;
-            n.pushes.roll = had.roll;
-        }
+        let was = Was {
+            id: n.id,
+            touch: n.touch,
+            pushes: n.pushes,
+            to_go: ahead,
+        };
+        let is_by_still = a.is_loose() != b.is_loose() && !now.is_none();
+        n.pushes = pushes_kept(&n.touch, &n.pushes, &now);
         n.looked = turned
             .filter(|_| !now.is_none() && now.nearest() < SLOP)
-            .map(|turned| {
-                let mut points = [(V3::ZERO, V3::ZERO); MOST_POINTS];
-                for (own, p) in points.iter_mut().zip(now.points()) {
-                    let half = now.way * (0.5 * p.gap);
-                    *own = (
-                        pa.table.back(p.at - half),
-                        pb.table.back(p.at + half - apart),
-                    );
-                }
-                Look {
-                    apart: own_apart,
-                    turned,
-                    way: pa.table.back(now.way),
-                    points,
-                }
-            });
+            .map(|turned| Look::of(&now, &pa.table, &pb.table, apart, turned));
         n.touch = now;
+        if is_by_still {
+            self.was.push(was);
+        }
         self.tell_touch(n, wakes);
         true
     }
@@ -1375,7 +1715,12 @@ impl Space {
                 &a.parts[n.id.part_a as usize],
                 &b.parts[n.id.part_b as usize],
             );
-            let (sa, sb) = (&pa.made.surface, &pb.made.surface);
+            let of = |p: &'_ KeptPart| match (&p.made.shape, n.ground) {
+                (Shape::Ground(ground), Some(which)) => ground.surface(which).copied(),
+                _ => None,
+            };
+            let sa = &of(pa).unwrap_or(pa.made.surface);
+            let sb = &of(pb).unwrap_or(pb.made.surface);
             let (grip, bounce, rolls) = sa.meets(sb);
             let between = b.at.seen_from(a.at);
             let mut points = [(V3::ZERO, V3::ZERO, 0.0); MOST_POINTS];
@@ -1612,12 +1957,19 @@ impl Space {
                 }) - kept.went;
                 let shape = theirs.made.shape.solid();
                 let (ours, their_table) = (&part.table, &theirs.table);
-                // What it touches already it's pushed off by touching.
-                let near = general::far_apart(solid, ours, shape, their_table, apart).0;
-                if near <= SLOP {
-                    return wanted;
-                }
-                if let Some(met) = general::cast(solid, ours, shape, their_table, apart, by) {
+                let met = if let Shape::Ground(ground) = &theirs.made.shape {
+                    let turn = their_table.flipped().then(ours);
+                    let own = |v: V3| their_table.back(-v);
+                    ground.meets(solid, &turn, own(apart), own(by))
+                } else {
+                    // What it touches already it's pushed off by touching.
+                    let near = general::far_apart(solid, ours, shape, their_table, apart).0;
+                    if near <= SLOP {
+                        return wanted;
+                    }
+                    general::cast(solid, ours, shape, their_table, apart, by)
+                };
+                if let Some(met) = met {
                     // A hair past it, so it's touched next step.
                     let into = met + 0.5 * SLOP / most(by.length(), 1.0e-6);
                     if into < 1.0 && first.is_none_or(|f| into < f) {
@@ -1650,7 +2002,17 @@ impl Space {
             let apart = b.at.seen_from(a.at) + pb.from - pa.from;
             let by = went(b) - went(a);
             let (sa, sb) = (pa.made.shape.solid(), pb.made.shape.solid());
-            if let Some(met) = general::cast(sa, &pa.table, sb, &pb.table, apart, by) {
+            let on_ground = |ground: &Ground, table: &M3, other: &KeptPart, apart: V3, by: V3| {
+                let turn = table.flipped().then(&other.table);
+                let solid = other.made.shape.solid();
+                ground.meets(solid, &turn, table.back(apart), table.back(by))
+            };
+            let met = match (&pa.made.shape, &pb.made.shape) {
+                (Shape::Ground(ground), _) => on_ground(ground, &pa.table, pb, apart, by),
+                (_, Shape::Ground(ground)) => on_ground(ground, &pb.table, pa, -apart, -by),
+                _ => general::cast(sa, &pa.table, sb, &pb.table, apart, by),
+            };
+            if let Some(met) = met {
                 for (slot, kept) in [(n.a, a), (n.b, b)] {
                     if kept.is_loose() && kept.is_active() {
                         short.push((slot, met));

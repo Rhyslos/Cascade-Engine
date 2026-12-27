@@ -91,6 +91,11 @@ impl Convex for Barrel {
         Bulk::even(size, v3(across, 0.5 * size * r2, across))
     }
 
+    fn flats(&self, hear: &mut dyn FnMut(V3, f32)) {
+        hear(V3::UP, self.half);
+        hear(-V3::UP, self.half);
+    }
+
     fn skin(&self, hear: &mut dyn FnMut([V3; 3])) {
         // Out a little, so it takes up as much room as the round one.
         let round = self.round * 1.013;
@@ -298,6 +303,12 @@ impl Convex for Sided {
             for two in side.windows(2).skip(1) {
                 hear([at(side[0]), at(two[0]), at(two[1])]);
             }
+        }
+    }
+
+    fn flats(&self, hear: &mut dyn FnMut(V3, f32)) {
+        for (out, side) in &self.sides {
+            hear(*out, out.dot(self.corners[usize::from(side[0])]));
         }
     }
 

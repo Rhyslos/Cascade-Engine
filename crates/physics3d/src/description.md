@@ -5,6 +5,7 @@
 - **Places, ways, turns, tables and boxes in 3D:** `maths.rs`; its plain sums (sines, angles, square roots) are `physics::maths`'s
 - **A new shape:** answer `Convex` (`shapes.rs`), and it lands on everything else at once
 - **Something new that pushes things:** answer `Force` (`forces.rs`), and give it to `Space::put_force`
+- **Ground, caves and models to stand on:** `Ground` (`ground.rs`)
 - **How far apart two shapes are, and what one meets as it moves:** `far_apart` and `cast` (`general.rs`)
 - **Finding what's near a place among many boxes:** `Tree` (`tree.rs`)
 - **Putting bodies in, stepping them and hearing what happened:** `Space` (`space.rs`)
@@ -21,6 +22,8 @@
 | `touching.rs` | Where two shapes touch: which way, and at up to four named points. The quick ways for balls and pills. |
 | `boxes.rs` | Where two boxes touch. |
 | `general.rs` | Where any two solids touch, how far apart they are, and what one meets as it moves. |
+| `ground.rs` | Ground of triangles, solid from outside: each triangle knows its neighbours, so nothing trips where they meet. |
+| `joins.rs` | Still things side by side pushed against as if they were one, so nothing trips on a floor of separate boxes. |
 | `body.rs` | What a body and its parts are told to be, and what's kept of them. |
 | `forces.rs` | What pushes things without touching them, asked once a tick what it does to each. |
 | `areas.rs` | Water, wind, gravity of a place, a pull and thick air: each a `Force`, felt in a `Room`. Water's height is asked of a `Surface`. |

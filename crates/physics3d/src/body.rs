@@ -252,6 +252,11 @@ impl Kept {
         let mut kept_parts = Vec::with_capacity(parts.len());
         for part in parts {
             part.shape.check()?;
+            if made.kind == Kind::Falls && matches!(part.shape, Shape::Ground(_)) {
+                return Err(Unfit::new(
+                    "Ground of triangles stands still: it can't fall.",
+                ));
+            }
             if !part.at.is_finite() {
                 return Err(Unfit::new("A part's place is three ordinary numbers."));
             }

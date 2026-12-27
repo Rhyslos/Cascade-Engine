@@ -9,7 +9,7 @@
 use crate::areas3::Area3;
 use crate::bodies::Happened;
 use crate::body::Moves;
-use crate::in3d::{In3d, Is3, Place3, Turn3};
+use crate::in3d::{In3d, Is3, Place3, Shell3, Turn3};
 use crate::kinds::Kind;
 use crate::solid3::{Body3, Collider3, Going3};
 use crate::world::{EntityId, World};
@@ -45,12 +45,30 @@ impl Lent3 {
     }
 }
 
+/// What something's solid as.
+#[derive(Debug, Clone)]
+enum As3 {
+    Shape(Is3),
+    /// A model's own triangles.
+    Model(Arc<Shell3>),
+}
+
+impl PartialEq for As3 {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Shape(a), Self::Shape(b)) => a == b,
+            (Self::Model(a), Self::Model(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
 /// What one part of a body is made from: whose shape, how big, and where it is
 /// from the body's place.
 #[derive(Debug, Clone, PartialEq)]
 struct From3 {
     whose: EntityId,
-    is: Is3,
+    is: As3,
     size: [f32; 3],
     by: f32,
     at: [f32; 3],
@@ -261,7 +279,9 @@ impl Bodies3 {
 
     /// What `owner`'s body, standing at `place`, is made from.
     fn made_from(world: &World, owner: EntityId, place: &Place3) -> Vec<From3> {
-        let has_body = world.in3d(owner).is_some_and(|is| is.body.is_some());
+        let body = world.in3d(owner).and_then(|is| is.body.as_ref());
+        let has_body = body.is_some();
+        let falls = body.is_some_and(|b| b.moves == Moves::Falls);
         let of = if has_body {
             Self::branch(world, owner)
         } else {
@@ -277,15 +297,17 @@ impl Bodies3 {
                 let (is, stands) = world.in3d(id).zip(world.place3(id))?;
                 let collider = is.collider.as_ref()?;
                 let mut own = straight.inside(&stands);
-                // A model is solid as the box round it.
+                // A model is solid as it looks, but falls as the box round it.
                 let (is, size) = match &is.shape {
-                    Some(shape) => (shape.is, shape.size),
-                    None => {
-                        let [low, high] = world.shell(id)?.bounds();
+                    Some(shape) => (As3::Shape(shape.is), shape.size),
+                    None if falls => {
+                        let [low, high] = world.shell(id)?.shell().bounds();
                         let foot = [(low[0] + high[0]) / 2.0, low[1], (low[2] + high[2]) / 2.0];
                         own.at = own.point(foot);
-                        (Is3::Box, [0, 1, 2].map(|n| high[n] - low[n]))
+                        let size = [0, 1, 2].map(|n| high[n] - low[n]);
+                        (As3::Shape(Is3::Box), size)
                     }
+                    None => (As3::Model(world.shell(id)?.clone()), [1.0; 3]),
                 };
                 Some(From3 {
                     whose: id,
@@ -305,7 +327,20 @@ impl Bodies3 {
         let mut parts = Vec::with_capacity(from.len());
         for from in from {
             let turn = turn_of(&from.turn);
-            for (solid, at) in solids_of(from.is, from.size, from.by).unwrap_or_default() {
+            let solids = match &from.is {
+                As3::Shape(is) => solids_of(*is, from.size, from.by).unwrap_or_default(),
+                As3::Model(model) => {
+                    let ground = model.ground().map(|ground| match from.by {
+                        1.0 => Arc::clone(ground),
+                        by => Arc::new(ground.sized(by)),
+                    });
+                    ground
+                        .map(|g| (Shape::Ground(g), V3::ZERO))
+                        .into_iter()
+                        .collect()
+                }
+            };
+            for (solid, at) in solids {
                 let mut part = Part::new(solid);
                 part.at = v(from.at) + turn.turn(at);
                 part.turn = turn;
