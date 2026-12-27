@@ -100,11 +100,16 @@ fn came(world: &mut World, ticks: usize) -> Vec<Came3> {
 
 /// Has the hero's animation `name` be so.
 pub(crate) fn have(world: &mut World, name: &str, is: AnimationIs) {
-    let mut shells = (**world.shells()).clone();
     let is = ModelIs {
         animations: [(name.to_string(), is)].into(),
         ..ModelIs::default()
     };
+    have_all(world, is);
+}
+
+/// Has the hero's model be so.
+pub(crate) fn have_all(world: &mut World, is: ModelIs) {
+    let mut shells = (**world.shells()).clone();
     shells.get_mut("hero").unwrap().is = Arc::new(is);
     world.set_shells(&Arc::new(shells));
 }
@@ -245,8 +250,12 @@ fn it_keeps_step_with_how_fast_the_model_goes() {
     };
     have(&mut world, "Run", is);
     let walk = |world: &mut World, speed: f32| {
-        let was = world.animation_at3(id).unwrap();
-        for _ in 0..6 {
+        // A moment for how fast it goes to even out.
+        let mut was = 0.0;
+        for tick in 0..66 {
+            if tick == 60 {
+                was = world.animation_at3(id).unwrap();
+            }
             let place = &mut world.get_mut(id).unwrap().in3d.as_mut().unwrap().position;
             place[2] += speed * TICK;
             go(world, 1);

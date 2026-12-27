@@ -824,6 +824,63 @@ fn code_breaks_and_slices_things_and_goes_on_with_their_bits() {
 }
 
 #[test]
+fn a_mix_goes_by_a_field_of_the_games_own() {
+    use crate::mixes::{InMix, Mix, Number};
+    let (mut world, hero) = crate::moves3::tests::hero("");
+    let one = |name: &str, at: f32| InMix {
+        animation: name.into(),
+        at: [at, 0.0],
+    };
+    let mix = Mix {
+        by: Number::Own("Own.lean".into()),
+        all: vec![one("Idle", 0.0), one("Run", 2.0)],
+        ..Mix::default()
+    };
+    let is = crate::model_is::ModelIs {
+        mixes: [("Leaning".to_string(), mix)].into(),
+        ..Default::default()
+    };
+    crate::moves3::tests::have_all(&mut world, is);
+    let names = Names {
+        models: ClipNames {
+            clips: vec!["Leaning".into()],
+            ..ClipNames::default()
+        },
+        ..names()
+    };
+    let source = "import Entity, Animation from \"game\";
+
+module Own {
+    float lean: 0;
+    init { entity.animation: Animation.Leaning; }
+    update { lean: 1; }
+}
+end
+";
+    let (no, empty): (&[_], &[_]) = (&[], &[]);
+    let bridge = Bridge::cas_with_tables(
+        source,
+        "own.cas",
+        1,
+        no,
+        Default::default(),
+        &[],
+        &names,
+        empty,
+        &[],
+    );
+    let mut bridge = bridge.unwrap_or_else(|e| panic!("{e}"));
+    bridge.put_on(hero, "Own");
+    let mut devices = Devices::default();
+    for tick in 1..=30 {
+        let frame = devices.sample(&Actions::default());
+        bridge.tick(&mut world, &frame, tick).unwrap();
+    }
+    let hips = world.pose3(hero, 0.0).unwrap()[0].at[0];
+    assert!((hips - 0.5).abs() < 1e-4, "{hips}");
+}
+
+#[test]
 fn code_plays_a_models_animations_and_hears_one_end() {
     let (mut world, hero) = crate::moves3::tests::hero("Idle");
     let is = crate::animation_is::AnimationIs {

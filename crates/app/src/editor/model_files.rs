@@ -373,6 +373,7 @@ impl ModelFiles {
                 .iter()
                 .filter(|name| !is.animations.contains_key(*name));
             animations.extend(unsaid.cloned());
+            animations.extend(is.mixes.keys().cloned());
             for (key, is) in &is.animations {
                 let in_file = if is.cut_from.is_empty() {
                     key

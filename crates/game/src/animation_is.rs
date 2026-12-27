@@ -3,7 +3,7 @@
 //! And what the animation says by itself: where each foot is down, and how fast
 //! it goes over the ground.
 
-use crate::in3d::{Known3, V3, length};
+use crate::in3d::{Known3, V3};
 use crate::moves3::Moves3;
 use models::{Animation, Moves, Pose, Rows, Skeleton, Stand};
 use serde::{Deserialize, Serialize};
@@ -500,6 +500,17 @@ impl Known3 {
         (!is_said).then(|| Own::of(moves, &own.name, &AS_MADE))?
     }
 
+    /// The animation kept by `key`.
+    pub fn kept_by(&self, key: &str) -> Option<Own<'_>> {
+        let (key, is) = (self.is.animations.get_key_value(key)).unwrap_or_else(|| {
+            let moves = self.moves.as_deref();
+            let own = moves.and_then(|m| m.animations.iter().find(|a| a.name == key));
+            static NONE: String = String::new();
+            (own.map_or(&NONE, |own| &own.name), &AS_MADE)
+        });
+        Own::of(self.moves.as_deref()?, key, is)
+    }
+
     /// All its animations: its file's, each with the others cut from it.
     pub fn owns(&self) -> impl Iterator<Item = Own<'_>> {
         let moves = self.moves.as_deref();
@@ -604,11 +615,26 @@ impl<'a> Own<'a> {
     /// `speed` metres a second: as it's made for someone who stands.
     pub fn pace(&self, speed: f32) -> f32 {
         let goes = self.goes();
-        if goes < SLOWEST || speed < STANDS * goes {
+        if is_still(goes, speed) {
             return self.is.speed;
         }
-        (speed / goes).clamp(KEEPS[0], KEEPS[1])
+        in_pace(goes, speed)
     }
+}
+
+/// Whether what goes over the ground at `goes` has nothing to keep step with in
+/// someone who goes at `speed`.
+fn is_still(goes: f32, speed: f32) -> bool {
+    goes < SLOWEST || speed < STANDS * goes
+}
+
+/// How fast to play what goes over the ground at `goes`, for someone who goes at
+/// `speed`.
+pub(crate) fn in_pace(goes: f32, speed: f32) -> f32 {
+    if is_still(goes, speed) {
+        return 1.0;
+    }
+    (speed / goes).clamp(KEEPS[0], KEEPS[1])
 }
 
 /// What goes over the ground no faster than this, in metres a second, goes
@@ -618,12 +644,6 @@ const SLOWEST: f32 = 0.05;
 const STANDS: f32 = 0.1;
 /// How much slower and faster one's played to keep step.
 const KEEPS: [f32; 2] = [0.4, 2.0];
-
-/// How fast `moving` goes over ground whose up is `up`.
-pub(crate) fn over_ground(moving: V3, up: V3) -> f32 {
-    let rises: f32 = (0..3).map(|n| moving[n] * up[n]).sum();
-    length([0, 1, 2].map(|n| moving[n] - up[n] * rises))
-}
 
 #[cfg(test)]
 #[path = "animation_is_tests.rs"]

@@ -38,6 +38,7 @@ mod input_page;
 mod material_looks;
 mod material_page;
 mod model_animation;
+mod model_mix;
 mod model_motion;
 mod model_page;
 mod moment_page;

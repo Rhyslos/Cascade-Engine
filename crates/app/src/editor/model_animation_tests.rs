@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 /// A model with one foot under its hips, and an animation Walk of a second, that
 /// `is` so.
-fn known(is: &ModelIs) -> Known3 {
+pub(in crate::editor) fn known(is: &ModelIs) -> Known3 {
     let bone = |name: &str, on: Option<usize>, up: f32| Bone {
         name: name.into(),
         on,

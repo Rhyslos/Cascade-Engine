@@ -77,6 +77,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `looking_back.rs` | Looking back at the last ten seconds of play while paused, letting bodies settle in the editor, and who meets whom on the Layers page. |
 | `material_looks.rs` | The material files on the graphics card: read, their pictures made ready beside the frame, kept while something wears them, and drawn as balls for the Library. |
 | `model_animation.rs` | The animation picked on a model's page: its timeline with its feet, moments and what code hears, and its cards in Properties. |
+| `model_mix.rs` | The mixes of a model's animations on its page: listed, tried on a line or a square under the stage, and their cards. |
 | `model_motion.rs` | What moves on a model's page: its bones listed and drawn over it, its animations listed, renamed and cut, and the bar that plays them. |
 | `model_page.rs` | A model's own page: on the stage, its pieces on the left, and its size, front, materials and how it's solid in Properties, for every one of it. |
 | `open_files.rs` | What a page of files each open on a tab needs of opening, closing, undo and following a moved file (`OpenFiles`): materials' and models'. |

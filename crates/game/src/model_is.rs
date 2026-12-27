@@ -3,6 +3,7 @@
 //! file's, and how it's solid. Kept beside its file.
 
 use crate::animation_is::AnimationIs;
+use crate::mixes::Mix;
 use models::Model;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -61,6 +62,9 @@ pub struct ModelIs {
     /// here is as its file has it.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub animations: BTreeMap<String, AnimationIs>,
+    /// The mixes of them, by name.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub mixes: BTreeMap<String, Mix>,
 }
 
 impl Default for ModelIs {
@@ -72,6 +76,7 @@ impl Default for ModelIs {
             pieces: None,
             materials: BTreeMap::new(),
             animations: BTreeMap::new(),
+            mixes: BTreeMap::new(),
         }
     }
 }
@@ -89,6 +94,7 @@ impl ModelIs {
         self.materials.retain(|_, key| !key.is_empty());
         self.animations.values_mut().for_each(AnimationIs::tidy);
         self.animations.retain(|_, is| !is.is_as_made());
+        self.mixes.values_mut().for_each(Mix::tidy);
     }
 
     /// Whether `other`'s triangles stand where its own do.

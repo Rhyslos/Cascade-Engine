@@ -3,9 +3,10 @@
 //! code turns. One place says how a skeleton stands at any moment, in layers,
 //! each free to change what the one before it said.
 
-use crate::animation_is::{Facts, MomentAt, over_ground};
+use crate::animation_is::{Facts, MomentAt};
 use crate::in3d::{Known3, V3};
 use crate::kinds::Kind;
+use crate::mixes::{Mix, Number, Plays};
 use crate::world::{EntityId, World};
 use models::{Animation, Model, Pose, Rows, Skeleton};
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,8 @@ use std::sync::Arc;
 
 /// How long one animation eases into the next as made, in seconds.
 pub const EASES: f32 = 0.2;
+/// How long how fast a model goes is evened out over, in seconds.
+const EVENS: f32 = 0.08;
 /// The longest it may take.
 pub const MOST_EASE: f32 = 10.0;
 /// How fast an animation may be played: a share of how fast it is.
@@ -223,6 +226,16 @@ pub struct Playing3 {
     /// Where it was when it last went on.
     #[serde(skip_serializing_if = "Option::is_none")]
     was: Option<V3>,
+    /// How fast it goes, to its right, up and ahead, evened out a little.
+    #[serde(skip_serializing_if = "is_still")]
+    moving: V3,
+    /// The game's own numbers its mixes go by, by their names.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    own: BTreeMap<String, f32>,
+}
+
+fn is_still(moving: &V3) -> bool {
+    *moving == [0.0; 3]
 }
 
 impl Default for Playing3 {
@@ -233,6 +246,8 @@ impl Default for Playing3 {
             turned: Vec::new(),
             speed: 1.0,
             was: None,
+            moving: [0.0; 3],
+            own: BTreeMap::new(),
         }
     }
 }
@@ -245,6 +260,36 @@ struct Went {
     ended: bool,
     /// All of the model plays it, not some bones.
     whole: bool,
+}
+
+impl Went {
+    /// What `went` by of what `plays`, of the animation most is seen of in a mix.
+    fn of(plays: &Plays<'_>, went: ([[f32; 2]; 2], bool), whole: bool) -> Option<Self> {
+        let own = plays.most()?;
+        let (spells, ended) = went;
+        let spells = match plays {
+            Plays::One(_) => spells,
+            Plays::Mix(_) => {
+                let to = if spells[1][1] > 0.0 {
+                    spells[1][1]
+                } else {
+                    spells[0][1]
+                };
+                let [from, to] = [spells[0][0], to].map(|at| plays.time(at));
+                if to >= from {
+                    [[from, to], [0.0; 2]]
+                } else {
+                    [[from, own.long()], [0.0, to]]
+                }
+            }
+        };
+        Some(Self {
+            animation: own.name.to_string(),
+            spells,
+            ended,
+            whole,
+        })
+    }
 }
 
 impl Playing3 {
@@ -262,8 +307,28 @@ impl Playing3 {
     }
 
     /// How far into that it is, in seconds.
-    pub fn at(&self) -> f32 {
-        self.plays.last().map_or(0.0, |play| play.at)
+    fn at(&self, known: &Known3) -> f32 {
+        let play = self.plays.last();
+        play.map_or(0.0, |play| {
+            let plays = known.plays_for(&play.animation, |mix| self.numbers(mix));
+            plays.map_or(play.at, |plays| plays.time(play.at))
+        })
+    }
+
+    /// The numbers `mix` goes by now.
+    fn numbers(&self, mix: &Mix) -> [f32; 2] {
+        crate::mixes::numbers(mix, self.moving, &self.own)
+    }
+
+    /// Notes how fast its model goes, of itself: all the way after a moment.
+    fn goes(&mut self, moving: V3, seconds: f32) {
+        let share = (seconds / EVENS).min(1.0);
+        for (was, now) in self.moving.iter_mut().zip(moving) {
+            *was += (now - *was) * share;
+            if (now - *was).abs() < 1.0e-3 {
+                *was = now;
+            }
+        }
     }
 
     /// Eases into `animation` over `eases` seconds.
@@ -273,26 +338,24 @@ impl Playing3 {
         self.plays.drain(..past);
     }
 
-    /// Goes on by `seconds`, its model going over the ground at `going` metres a
-    /// second: what went by of each that's not on its way out.
-    fn go_on(&mut self, known: &Known3, seconds: f32, going: f32) -> Vec<Went> {
+    /// Goes on by `seconds`: what went by of each that's not on its way out.
+    fn go_on(&mut self, known: &Known3, seconds: f32) -> Vec<Went> {
         let speed = self.speed;
+        let going = self.moving[0].hypot(self.moving[2]);
+        let (moving, own) = (self.moving, std::mem::take(&mut self.own));
+        let plays_now =
+            |name: &str| known.plays_for(name, |mix| crate::mixes::numbers(mix, moving, &own));
         let mut went = Vec::new();
         let last = self.plays.len().saturating_sub(1);
         for (n, play) in self.plays.iter_mut().enumerate() {
             play.ease_on(seconds);
-            let Some(own) = known.own(&play.animation) else {
+            let Some(plays) = plays_now(&play.animation) else {
                 continue;
             };
-            let pace = own.pace(going) * speed;
-            let (spells, ended) = play.go_on(seconds, pace, own.long(), own.round());
+            let pace = plays.pace(going) * speed;
+            let by = play.go_on(seconds, pace, plays.long(), plays.round());
             if n == last {
-                went.push(Went {
-                    animation: play.animation.clone(),
-                    spells,
-                    ended,
-                    whole: true,
-                });
+                went.extend(Went::of(&plays, by, true));
             }
         }
         // Nothing's seen of those under one that's all the way in.
@@ -300,30 +363,30 @@ impl Playing3 {
             self.plays.drain(..whole);
         }
         self.over.retain_mut(|over| {
-            let Some(own) = known.own(&over.play.animation) else {
+            let Some(plays) = plays_now(&over.play.animation) else {
                 return false;
             };
             let eases = over.play.eases.max(1.0e-3);
-            let pace = own.is.speed * speed;
-            let (spells, ended) = over.play.go_on(seconds, pace, own.long(), own.round());
+            // What's over some bones keeps step with nothing.
+            let pace = match &plays {
+                Plays::One(own) => own.is.speed * speed,
+                Plays::Mix(_) => plays.pace(going) * speed,
+            };
+            let (spells, ended) = over.play.go_on(seconds, pace, plays.long(), plays.round());
             if over.leaves {
                 over.play.share -= seconds / eases;
                 return over.play.share > 0.0;
             }
             over.play.ease_on(seconds);
-            went.push(Went {
-                animation: over.play.animation.clone(),
-                spells,
-                ended,
-                whole: false,
-            });
-            if !ended && !own.round() {
+            went.extend(Went::of(&plays, (spells, ended), false));
+            if !ended && !plays.round() {
                 // Played once, it has eased out as it ends.
-                let left = (own.long() - over.play.at) / pace.max(1.0e-3);
+                let left = (plays.long() - over.play.at) / pace.max(1.0e-3);
                 over.play.share = over.play.share.min(left / eases);
             }
             !ended
         });
+        self.own = own;
         went
     }
 
@@ -334,15 +397,15 @@ impl Playing3 {
         };
         let skeleton = &moves.skeleton;
         let one = |play: &Play| {
-            let mut pose = skeleton.rest();
-            if let Some(own) = known.own(&play.animation) {
-                let mut at = play.at - late * play.pace;
-                if at < 0.0 && own.round() {
-                    at += own.long();
-                }
-                own.put(at.max(0.0), &mut pose);
+            let plays = known.plays_for(&play.animation, |mix| self.numbers(mix));
+            let Some(plays) = plays else {
+                return skeleton.rest();
+            };
+            let mut at = play.at - late * play.pace;
+            if at < 0.0 && plays.round() {
+                at += plays.long();
             }
-            pose
+            plays.pose(skeleton, at.max(0.0))
         };
         let mut plays = self.plays.iter();
         let mut pose = plays.next().map_or_else(|| skeleton.rest(), one);
@@ -534,10 +597,10 @@ impl World {
                 false => Err(cant(self, id, &format!("it can't play {name}"))),
             };
         };
-        if name.is_empty() || known.own(name).is_some() {
+        if name.is_empty() || known.own(name).is_some() || known.is.mixes.contains_key(name) {
             return Ok(());
         }
-        let own: Vec<&str> = known.owns().map(|own| own.name).collect();
+        let own: Vec<&str> = known.all_names().collect();
         let who = self.get(id).map_or("It", |e| e.name.as_str());
         Err(match own.as_slice() {
             [] => format!("{who}'s model has no animations, so it can't play {name}."),
@@ -616,7 +679,9 @@ impl World {
     /// How far into what it plays `id` is, in seconds.
     pub fn animation_at3(&self, id: EntityId) -> Option<f32> {
         let model = self.in3d(id)?.model.as_ref()?;
-        Some(model.playing.as_deref().map_or(0.0, Playing3::at))
+        let known = self.known3(id);
+        let playing = model.playing.as_deref().zip(known);
+        Some(playing.map_or(0.0, |(playing, known)| playing.at(known)))
     }
 
     /// How fast what `id` plays goes.
@@ -636,22 +701,61 @@ impl World {
         Ok(())
     }
 
-    /// How fast the model `id` goes over the ground, in metres a second: as its
-    /// character does, or as far as it came since it `was` somewhere.
-    fn going3(&self, id: EntityId, was: Option<V3>, seconds: f32) -> f32 {
+    /// How fast the model `id` goes, to its right, up and ahead, in metres a
+    /// second: as its character does, or as far as it came since it `was`
+    /// somewhere.
+    fn going3(&self, id: EntityId, was: Option<V3>, seconds: f32) -> V3 {
+        let Some(place) = self.place3(id) else {
+            return [0.0; 3];
+        };
+        let own = |moving: V3| {
+            let along = |way: V3| (0..3).map(|n| moving[n] * way[n]).sum::<f32>();
+            place.turn.0.map(along)
+        };
         let mut on = Some(id);
         while let Some(at) = on {
             let character = self.in3d(at).and_then(|is| is.character.as_ref());
             if let Some(goes) = character.and_then(|c| c.going) {
-                return over_ground(goes.moving, goes.up);
+                return own(goes.moving);
             }
             on = self.get(at).and_then(|entity| entity.parent());
         }
-        let (Some(was), Some(place)) = (was, self.place3(id)) else {
-            return 0.0;
-        };
-        let came = [0, 1, 2].map(|n| (place.at[n] - was[n]) / seconds.max(1.0e-6));
-        over_ground(came, place.turn.0[1])
+        let was = was.unwrap_or(place.at);
+        own([0, 1, 2].map(|n| (place.at[n] - was[n]) / seconds.max(1.0e-6)))
+    }
+
+    /// The game's own numbers that what models play goes by, each a field of a
+    /// component, `Hero.aims`, by whose model it is.
+    pub(crate) fn wanted_numbers3(&self) -> Vec<(EntityId, String)> {
+        let mut wanted = Vec::new();
+        for id in self.having(Kind::Model3) {
+            let Some(known) = self.known3(id).filter(|k| !k.is.mixes.is_empty()) else {
+                continue;
+            };
+            let playing = self
+                .in3d(id)
+                .and_then(|is| is.model.as_ref()?.playing.as_deref());
+            let Some(playing) = playing.filter(|_| self.runs(id)) else {
+                continue;
+            };
+            let over = playing.over.iter().map(|over| &over.play);
+            for play in playing.plays.iter().chain(over) {
+                let mix = known.is.mixes.get(&play.animation);
+                for number in mix.into_iter().flat_map(Mix::numbers) {
+                    if let Number::Own(name) = number {
+                        wanted.push((id, name.clone()));
+                    }
+                }
+            }
+        }
+        wanted
+    }
+
+    /// Notes one of the game's own numbers for the model `id`.
+    pub(crate) fn set_number3(&mut self, id: EntityId, name: String, value: f32) {
+        if let Some(playing) = self.playing3(id) {
+            playing.own.insert(name, value);
+        }
     }
 
     /// Has every model that plays something go on by `seconds`: what each came
@@ -672,7 +776,8 @@ impl World {
             };
             let going = self.going3(id, playing.was, seconds);
             playing.was = self.place3(id).map(|place| place.at);
-            let went = playing.go_on(&known, seconds, going);
+            playing.goes(going, seconds);
+            let went = playing.go_on(&known, seconds);
             if let Some(there) = self.playing3(id) {
                 *there = playing;
             }
