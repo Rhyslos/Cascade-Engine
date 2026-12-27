@@ -5,7 +5,8 @@
 //! place. Kept in the project file (`crate::project::ViewGrid`).
 
 use super::Editor;
-use crate::project::{SnapTo, ViewGrid};
+use super::handles3d::Steps3;
+use crate::project::{Grid3, SnapTo, ViewGrid};
 use crate::ui::fields::{self, Number};
 use crate::ui::ribbon;
 use crate::ui::theme::{colour, size, text};
@@ -42,6 +43,13 @@ impl Snap {
 /// The least and most a grid's cell may be, in game pixels.
 pub(crate) const GRID_RANGE: (f64, f64) = (1.0, 512.0);
 
+/// The least and most a grid's cell may be in a 3D game, in units.
+const CELL_3D: (f64, f64) = (0.05, 100.0);
+
+/// How far apart the places and the turns offered in a 3D game are.
+const STEPS_3D: [f32; 6] = [0.0, 0.05, 0.1, 0.25, 0.5, 1.0];
+const TURNS_3D: [f32; 5] = [0.0, 5.0, 15.0, 45.0, 90.0];
+
 /// The most cells between stronger lines.
 pub(crate) const STRONG_MOST: f64 = 64.0;
 
@@ -58,6 +66,8 @@ pub(crate) struct Snapping {
     /// Whether moving along X and along Y is locked (not kept in the
     /// project: a moment's help).
     pub(crate) lock: [bool; 2],
+    /// The grid and the steps in a 3D game.
+    pub(crate) in_3d: Grid3,
 }
 
 impl Default for Snapping {
@@ -81,6 +91,11 @@ impl Snapping {
             strong_every: kept.strong_every.min(STRONG_MOST as u32),
             show_grid: !kept.hidden,
             lock: [false, false],
+            in_3d: Grid3 {
+                cell: kept.in_3d.cell.clamp(CELL_3D.0 as f32, CELL_3D.1 as f32),
+                step: kept.in_3d.step.clamp(0.0, 1000.0),
+                turns: kept.in_3d.turns.clamp(0.0, 180.0),
+            },
         }
     }
 
@@ -95,6 +110,24 @@ impl Snapping {
                 Snap::Pixels => SnapTo::Pixels,
                 Snap::Grid => SnapTo::Grid,
             },
+            in_3d: self.in_3d,
+        }
+    }
+
+    /// The steps moved and turned things land on in a 3D game.
+    pub(super) fn steps3(&self) -> Steps3 {
+        Steps3 {
+            step: self.in_3d.step,
+            turns: self.in_3d.turns,
+        }
+    }
+
+    /// Those steps in words, as the tool bar and the status bar say them.
+    pub(super) fn words3(&self) -> String {
+        if self.in_3d.step > 0.0 {
+            format!("Snap: {} m", self.in_3d.step)
+        } else {
+            "Snap: Off".to_string()
         }
     }
 
@@ -150,6 +183,14 @@ impl Editor {
         ribbon::check_row(row, "Show", &mut self.snapping.show_grid)
             .on_hover_text("Show the grid over the level, faintly (kept in the project)");
         if self.in_3d() {
+            let number = Number {
+                range: CELL_3D.0..=CELL_3D.1,
+                ..Number::default()
+            }
+            .unit(" m");
+            let cell = &mut self.snapping.in_3d.cell;
+            fields::number_box(row, "Grid cell", cell, &number, size::GRID_BOX_W)
+                .on_hover_text("How wide a grid cell is");
             return;
         }
         let number = Number::whole(GRID_RANGE.0, GRID_RANGE.1).unit(" px");
@@ -184,9 +225,44 @@ impl Editor {
         }
     }
 
+    /// Snap's menu in a 3D game: how far apart the places and the turns things
+    /// land on are.
+    fn snap_menu3(&mut self, button: &egui::Response) {
+        let kept = &mut self.snapping.in_3d;
+        egui::Popup::menu(button)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                ui.set_width(size::FILE_MENU_W);
+                for (heading, offered, unit, chosen) in [
+                    ("Moved things land", &STEPS_3D[..], " m", &mut kept.step),
+                    ("Turned things land", &TURNS_3D[..], "°", &mut kept.turns),
+                ] {
+                    widgets::menu_heading(ui, heading);
+                    for step in offered {
+                        let words = if *step == 0.0 {
+                            "Anywhere".to_string()
+                        } else {
+                            format!("Every {step}{unit}")
+                        };
+                        let mark = if step == chosen { "✓" } else { "" };
+                        if widgets::menu_row(ui, &words, mark).clicked() {
+                            *chosen = *step;
+                        }
+                    }
+                }
+                widgets::menu_line(ui);
+                widgets::sentence(ui, "Hold Ctrl while dragging to land anywhere.");
+            });
+    }
+
     /// Snap's menu, from its button on the view's tool bar: where moved
     /// things land, and locking an axis.
     pub(super) fn snap_menu(&mut self, button: &egui::Response) {
+        if self.in_3d() {
+            self.snap_menu3(button);
+            return;
+        }
         egui::Popup::menu(button)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {

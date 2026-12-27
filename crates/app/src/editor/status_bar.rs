@@ -38,6 +38,7 @@ impl Editor {
         // Worded as the tool bar's Snap is.
         let kind = if self.in_3d() { "3D" } else { "2D" };
         let snap = match self.snapping.snap {
+            _ if self.in_3d() => self.snapping.words3(),
             snapping::Snap::Grid => format!("Snap: Grid · {} px", self.snapping.grid),
             other => format!("Snap: {}", other.name()),
         };

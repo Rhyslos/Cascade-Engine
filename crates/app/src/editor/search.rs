@@ -56,6 +56,11 @@ pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
     (Command::AddShape(Is3::Ramp), "Add a ramp", ""),
     (Command::AddShape(Is3::Stairs), "Add stairs", ""),
     (Command::AddSun, "Add the sun and sky", ""),
+    (
+        Command::PutDown,
+        "Stand what's picked on what's under it",
+        "End",
+    ),
     (Command::Duplicate, "Duplicate what's picked", "Ctrl + D"),
     (Command::Delete, "Delete what's picked", "Delete"),
     (Command::Rename, "Rename what's picked", "F2"),
@@ -232,7 +237,7 @@ impl Editor {
             | Command::New(
                 NewFile::Sprite | NewFile::Skeleton | NewFile::Effect | NewFile::TileMap,
             ) => !self.in_3d(),
-            Command::AddShape(_) | Command::AddSun => self.in_3d(),
+            Command::AddShape(_) | Command::AddSun | Command::PutDown => self.in_3d(),
             Command::Settle => !self.running() && !self.in_3d(),
             _ => true,
         }

@@ -280,7 +280,7 @@ pub(super) fn day_of(world: &World) -> Day {
 }
 
 /// Whether `id`, or something it's under, is among `picked`.
-fn is_picked(world: &World, picked: &[EntityId], id: EntityId) -> bool {
+pub(super) fn is_picked(world: &World, picked: &[EntityId], id: EntityId) -> bool {
     let mut at = Some(id);
     while let Some(now) = at {
         if picked.contains(&now) {
@@ -427,7 +427,10 @@ impl Editor {
                 }
             })
             .flatten()
-            .map(|at| Grid { at, cell: 1.0 });
+            .map(|at| Grid {
+                at,
+                cell: self.snapping.in_3d.cell,
+            });
         let accent = colour::ACCENT.to_array();
         let scene = Scene {
             eye: view.eye,
@@ -467,7 +470,7 @@ impl Editor {
     }
 
     /// What's under the window point `at`: a marker, or the nearest shape.
-    fn under3(&self, view: &View3, at: Pos2) -> Option<EntityId> {
+    pub(super) fn under3(&self, view: &View3, at: Pos2) -> Option<EntityId> {
         if !view.picture.contains(at) {
             return None;
         }
@@ -518,6 +521,11 @@ impl Editor {
         self.go_round_and_along3(ui, &response, view);
         if response.hovered() {
             self.near3(ui, view, pointer);
+        }
+        let handled = self.look3.round.is_none() && self.drag_handles3(ui, &response, view);
+        if handled && !response.secondary_clicked() {
+            self.hovered = None;
+            return;
         }
         let on = response
             .interact_pointer_pos()
@@ -815,6 +823,7 @@ impl Editor {
                 line3(&painter, view, [place.at, to], colour::ACCENT);
             }
         }
+        self.draw_handles3(ui, view);
         let mut marks = self.marked3(view);
         marks.sort_by(|a, b| b.2.total_cmp(&a.2));
         for (id, at, _, icon) in marks {
@@ -893,13 +902,17 @@ impl Editor {
                 ("Wheel", "speed"),
             ];
             tool_bar::key_hints(ui, area, foot, &hints);
-        } else if !self.sizes.hints_off {
+            self.speed_pill3(ui, area);
+            return;
+        }
+        let bar = self.tool_bar3(&mut over, area);
+        if !self.sizes.hints_off {
             let hints = [
                 ("Hold right", "look and fly"),
                 ("Click", "pick"),
                 ("F", "go to it"),
             ];
-            tool_bar::key_hints(ui, area, foot, &hints);
+            tool_bar::key_hints(ui, area, bar.top() - size::GAP, &hints);
         }
         self.speed_pill3(ui, area);
     }

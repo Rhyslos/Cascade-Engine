@@ -310,7 +310,7 @@ impl Debugging {
 
 /// The view's grid as kept in the project file: its cell, how often a
 /// stronger line comes, whether it's shown, and where moved things land.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ViewGrid {
     /// A cell's side, in game pixels.
@@ -325,6 +325,38 @@ pub(crate) struct ViewGrid {
     /// Where moved things land.
     #[serde(default)]
     pub(crate) snap: SnapTo,
+    /// The same in a 3D game.
+    #[serde(default, skip_serializing_if = "Grid3::is_new")]
+    pub(crate) in_3d: Grid3,
+}
+
+/// A 3D game's grid, and where moved things land there, in units.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub(crate) struct Grid3 {
+    /// A cell's side.
+    pub(crate) cell: f32,
+    /// How far apart the places moved things land on are: 0 for anywhere.
+    pub(crate) step: f32,
+    /// How far apart the turns are, in degrees: 0 for any.
+    pub(crate) turns: f32,
+}
+
+impl Default for Grid3 {
+    fn default() -> Self {
+        Self {
+            cell: 1.0,
+            step: 0.25,
+            turns: 15.0,
+        }
+    }
+}
+
+impl Grid3 {
+    /// Whether it's as a new project has it.
+    pub(crate) fn is_new(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// Where moved things land, as kept in the project file.
@@ -353,6 +385,7 @@ impl Default for ViewGrid {
         Self {
             cell: grid_cell(),
             strong_every: grid_strong(),
+            in_3d: Grid3::default(),
             hidden: false,
             snap: SnapTo::default(),
         }

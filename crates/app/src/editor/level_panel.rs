@@ -848,6 +848,10 @@ impl Editor {
             *command = Some(Command::Scatter);
             ui.close();
         }
+        if !flat && widgets::menu_row(ui, "Stand it on what's under it", "End").clicked() {
+            *command = Some(Command::PutDown);
+            ui.close();
+        }
         let has_body = self.world.get(id).is_some_and(|e| e.body.is_some());
         if has_body
             && widgets::menu_row(ui, "Let it settle", "")
