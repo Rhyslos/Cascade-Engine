@@ -13,7 +13,7 @@ use crate::world::{EntityId, World};
 use physics::maths::angle_of;
 use physics3d::maths::{V3 as Way, v3};
 use physics3d::shapes::Unfit;
-use physics3d::walker::{On, Walker};
+use physics3d::walker::{On, Walker, upright};
 use serde::{Deserialize, Serialize};
 
 /// The least and the most a character measures, in metres.
@@ -71,6 +71,10 @@ pub struct Character3 {
     /// It flies: nothing pulls it down, and it goes where the camera looks.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub flies: bool,
+    /// It stands the way gravity pulls where it is: round a planet, or on a
+    /// ceiling.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub any_way: bool,
     /// The steepest slope it walks on, in degrees.
     #[serde(with = "crate::short")]
     pub steepest: f32,
@@ -119,6 +123,7 @@ impl Default for Character3 {
             low: 1.0,
             creeps: 2.0,
             flies: false,
+            any_way: false,
             steepest: 46.0,
             climbs: 0.4,
             pushes: 1.5,
@@ -138,6 +143,9 @@ impl Default for Character3 {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Goes3 {
+    /// The way its head is.
+    #[serde(skip_serializing_if = "is_up")]
+    pub up: V3,
     /// How fast it goes, in metres a second.
     pub moving: V3,
     /// How fast it still goes from what it left, as a jump off a lift does.
@@ -168,6 +176,7 @@ pub struct Goes3 {
 impl Default for Goes3 {
     fn default() -> Self {
         Self {
+            up: UP,
             moving: [0.0; 3],
             drift: [0.0; 3],
             pushed: [0.0; 3],
@@ -182,6 +191,22 @@ impl Default for Goes3 {
             swims: false,
             low: false,
             climbs: false,
+        }
+    }
+}
+
+/// The way everything's head is, but for what stands any way.
+const UP: V3 = [0.0, 1.0, 0.0];
+
+fn is_up(up: &V3) -> bool {
+    *up == UP
+}
+
+impl Goes3 {
+    /// Its speeds with each turned `by`.
+    fn turned(&mut self, by: impl Fn(Way) -> Way) {
+        for speed in [&mut self.moving, &mut self.drift, &mut self.pushed] {
+            *speed = by(Way::of(*speed)).three();
         }
     }
 }
@@ -309,6 +334,7 @@ pub fn character3_problem(is: &Character3) -> Option<String> {
     }
     let going = is.going.unwrap_or_default();
     let numbers = going.moving.iter().chain(&going.drift).chain(&going.pushed);
+    let numbers = numbers.chain(&going.up);
     if numbers
         .chain([&going.since_ground, &going.since_press])
         .any(|v| !v.is_finite())
@@ -340,6 +366,8 @@ pub(crate) struct Finds {
     pub(crate) carries: Way,
     /// How far under water its feet are.
     pub(crate) deep: f32,
+    /// How hard it's pulled down, 1 as usual.
+    pub(crate) pulls: f32,
     /// How fast something loose shoves it.
     pub(crate) shoved: Way,
     /// It crouches, with no room to stand up.
@@ -506,7 +534,7 @@ impl Character3 {
             }
             now.rising = false;
         }
-        up = (up - self.gravity() * seconds).max(-self.fastest_fall);
+        up = (up - self.gravity() * finds.pulls * seconds).max(-self.fastest_fall);
         now.moving = [level.x, up, level.z];
         self.going = Some(now);
         Steps {
@@ -562,15 +590,7 @@ impl World {
         if all.is_empty() {
             return (moved, did);
         }
-        let looks = self.looks3();
-        let (ahead, _) = v3(looks.x, 0.0, looks.z).direction();
-        // Straight down, ahead is the camera's own up.
-        let ahead = if ahead == Way::ZERO {
-            v3(0.0, 0.0, 1.0)
-        } else {
-            ahead
-        };
-        let right = v3(0.0, 1.0, 0.0).cross(ahead);
+        let seen = self.looks3();
         let mut bodies = self.lend_bodies3();
         for id in all {
             if !self.runs(id) || self.hidden(id) {
@@ -583,6 +603,19 @@ impl World {
             let [x, y] = frame.get(&c.moves).axis;
             let long = (x * x + y * y).sqrt().max(1.0);
             let (x, y) = (x / long, y / long);
+            let was = c.going.unwrap_or_default();
+            let up = Way::of(was.up).unit_or(Way::UP);
+            let Some((up, pulls)) = bodies.stand_up(id, c.any_way, up, seconds) else {
+                continue;
+            };
+            // From here on up is y, whichever way it stands.
+            let frame3 = upright(Way::UP, up).table();
+            let own = |v: Way| frame3.back(v);
+            let looks = own(seen);
+            // Looking straight down, ahead is the camera's own up.
+            let (ahead, _) = v3(looks.x, 0.0, looks.z).direction();
+            let ahead = ahead.unit_or(v3(0.0, 0.0, 1.0));
+            let right = Way::UP.cross(ahead);
             let asks = Asks {
                 across: right * x + ahead * y,
                 looks,
@@ -590,11 +623,24 @@ impl World {
                 jump: frame.get(&c.jump),
                 crouch: frame.get(&c.crouch).held,
             };
-            let was = c.going.unwrap_or_default();
             let mut to = place;
+            let mut goes = was;
+            goes.up = up.three();
+            goes.turned(own);
+            c.going = Some(goes);
             let steps = |finds: &Finds| {
                 let deep = finds.deep / place.size;
-                c.steps(&asks, &Finds { deep, ..*finds }, seconds)
+                let own = Finds {
+                    deep,
+                    pulls,
+                    carries: own(finds.carries),
+                    shoved: own(finds.shoved),
+                    ..*finds
+                };
+                let mut steps = c.steps(&asks, &own, seconds);
+                steps.speed = frame3.turn(steps.speed);
+                steps.wants = frame3.turn(steps.wants);
+                steps
             };
             let Some((at, turned, steps, came)) = bodies.walk(id, steps, seconds) else {
                 continue;
@@ -607,10 +653,12 @@ impl World {
             }
             if was.ground && !came.ground && !steps.leaves && !steps.swims {
                 // Walked off what carried it.
-                now.drift = [came.carries.x, 0.0, came.carries.z];
+                let carries = own(came.carries);
+                now.drift = [carries.x, 0.0, carries.z];
             }
             (now.ground, now.wall) = (came.ground, came.wall);
             now.climbs = came.climbs;
+            now.turned(|v| frame3.turn(v));
             c.going = Some(now);
             if steps.jumped {
                 did.push((id, Did::Jumped));
@@ -622,16 +670,21 @@ impl World {
             if came.wall && !was.wall {
                 did.push((id, Did::HitWall));
             }
-            let faces = place.turn.0[2];
+            let faces = own(Way::of(place.turn.0[2])).three();
             let mut yaw = angle_of(faces[0], faces[2]).to_degrees() as f32 + turned;
-            let across = v3(steps.wants.x, 0.0, steps.wants.z);
+            let across = own(steps.wants);
+            let across = v3(across.x, 0.0, across.z);
             if c.turns && across.length() > 0.05 {
                 let to = angle_of(across.x, across.z).to_degrees() as f32;
                 let by = (to - yaw + 540.0).rem_euclid(360.0) - 180.0;
                 yaw += by.clamp(-TURNS * seconds, TURNS * seconds);
             }
-            if turned != 0.0 || c.turns && across != Way::ZERO {
+            let tips = up != Way::UP || was.up != UP;
+            if tips || turned != 0.0 || c.turns && across != Way::ZERO {
                 to.turn = Turn3::from_degrees([0.0, yaw, 0.0]);
+            }
+            if up != Way::UP {
+                to.turn = Turn3(frame3.ways.map(Way::three)).then(&to.turn);
             }
             if let Some(entity) = self.state_mut(id).and_then(|e| e.in3d.as_deref_mut()) {
                 entity.character = Some(Box::new(c));
@@ -698,6 +751,25 @@ pub struct Looks3 {
     pub far: f32,
     /// How high it looks at, in the world.
     pub high: f32,
+    /// How it's tipped, in degrees, going round one that doesn't stand upright.
+    #[serde(skip_serializing_if = "is_level")]
+    pub tipped: V3,
+}
+
+fn is_level(tipped: &V3) -> bool {
+    *tipped == [0.0; 3]
+}
+
+impl Looks3 {
+    /// How the camera's turned.
+    fn turn(&self) -> Turn3 {
+        let turn = Turn3::from_degrees([self.down, self.round, 0.0]);
+        if is_level(&self.tipped) {
+            turn
+        } else {
+            Turn3::from_degrees(self.tipped).then(&turn)
+        }
+    }
 }
 
 impl Default for Round3 {
@@ -776,6 +848,7 @@ impl World {
                 down,
                 far: round.far,
                 high: FAR_OFF,
+                tipped: [0.0; 3],
             }
         });
         let [x, y] = frame.get(&round.look).axis;
@@ -791,7 +864,7 @@ impl World {
         now.down = (now.down - up).clamp(-round.between[1], -round.between[0]);
         round.now = Some(now);
         let to = Place3 {
-            turn: Turn3::from_degrees([now.down, now.round, 0.0]),
+            turn: now.turn(),
             ..place
         };
         self.keep_round3(id, round, &to);
@@ -806,8 +879,25 @@ impl World {
         let mut now = round.now?;
         let whose = self.get(id)?.parent()?;
         let (about, place) = self.place3(whose).zip(self.place3(id))?;
-        let lower = self.in3d(whose).and_then(|is| is.character.as_deref());
-        let lower = lower.map_or(0.0, Character3::lower_by);
+        let whose_is = self.in3d(whose).and_then(|is| is.character.as_deref());
+        let lower = whose_is.map_or(0.0, Character3::lower_by);
+        let up = whose_is.and_then(|c| c.going).map_or(UP, |goes| goes.up);
+        let tipped = Turn3::from_degrees(now.tipped);
+        let was = if is_level(&now.tipped) {
+            UP
+        } else {
+            tipped.0[1]
+        };
+        if up == UP {
+            if was != UP {
+                // Upright again it looks where it did.
+                [now.down, now.round, _] = now.turn().degrees();
+                now.tipped = [0.0; 3];
+            }
+        } else if up != was {
+            let turn = upright(Way::of(was), Way::of(up)).table();
+            now.tipped = Turn3(turn.ways.map(Way::three)).then(&tipped).degrees();
+        }
         // Crouching, it's lower by as much, and no lower than a hand's breadth.
         let looks = (round.high - lower).max(round.high.min(0.2));
         let high = about.at[1] + looks * about.size;
@@ -819,8 +909,12 @@ impl World {
             let left = behind * (1.0 - (quick * seconds).min(1.0));
             high - left.clamp(-most, most)
         };
-        let turn = Turn3::from_degrees([now.down, now.round, 0.0]);
-        let from = [about.at[0], now.high, about.at[2]];
+        let turn = now.turn();
+        let from = if up == UP {
+            [about.at[0], now.high, about.at[2]]
+        } else {
+            crate::in3d::along(about.at, up, looks * about.size)
+        };
         let back = turn.0[2].map(|v| -v);
         let far = if round.keeps_clear {
             self.room_to3(whose, from, back, round.far)

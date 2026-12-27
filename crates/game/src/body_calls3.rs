@@ -147,13 +147,18 @@ impl World {
             return false;
         };
         let most = |v: f32| v.clamp(-HARDEST_PUSH, HARDEST_PUSH);
-        goes.pushed[0] = most(goes.pushed[0] + speed[0]);
-        goes.pushed[2] = most(goes.pushed[2] + speed[2]);
-        if speed[1] != 0.0 {
+        let up = Way::of(goes.up);
+        let rises = Way::of(speed).dot(up);
+        let across = Way::of(goes.pushed) + Way::of(speed) - up * rises;
+        goes.pushed = across.three().map(most);
+        if rises != 0.0 {
             // Up, it leaves the ground at once and falls as after a jump.
-            goes.moving[1] = most(goes.moving[1].max(0.0) + speed[1]);
+            let moving = Way::of(goes.moving);
+            let was = moving.dot(up);
+            let to = most(was.max(0.0) + rises);
+            goes.moving = (moving + up * (to - was)).three();
             (goes.rising, goes.ground) = (false, false);
-            goes.thrown = speed[1] > 0.0;
+            goes.thrown = rises > 0.0;
         }
         true
     }

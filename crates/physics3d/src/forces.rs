@@ -133,6 +133,13 @@ pub trait Force: std::fmt::Debug + Send + Sync {
         None
     }
 
+    /// What it adds to `pull`, how things fall there, at the place `at`: a speed
+    /// gained a second. Only what pulls as gravity does adds any.
+    fn pulls(&self, at: Place, pull: V3) -> V3 {
+        let _ = (at, pull);
+        V3::ZERO
+    }
+
     /// One the same.
     fn copy(&self) -> Box<dyn Force>;
 }

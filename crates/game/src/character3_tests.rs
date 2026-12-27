@@ -366,6 +366,68 @@ fn a_gate_moves_it_along_and_crushes_it_on_a_wall() {
 }
 
 #[test]
+fn it_walks_right_round_a_planet_jumps_there_and_the_camera_goes_with_it() {
+    const ROUND: f32 = 8.0;
+    let mut game = Game::new([0.0; 3]);
+    let world = &mut game.world;
+    let floor = world.iter().find(|(_, e)| e.name == "Floor").unwrap().0;
+    world.despawn(floor);
+    world.set_gravity3([0.0; 3]);
+    let planet = solid(Is3::Ball, [2.0 * ROUND; 3], [0.0, -2.0 * ROUND, 0.0]);
+    add(world, "Planet", planet);
+    let area = Area3 {
+        size: [60.0; 3],
+        strength: 20.0,
+        ..Area3::new(crate::areas::What::Pull)
+    };
+    let area = In3d {
+        area: Some(Box::new(area)),
+        ..In3d::at([0.0, -ROUND - 30.0, 0.0])
+    };
+    add(world, "Pull", area);
+    let hero = world.state_mut(game.hero).unwrap();
+    let hero = hero.in3d.as_deref_mut().unwrap();
+    hero.character.as_deref_mut().unwrap().any_way = true;
+    game.ticks(5);
+    game.keys.set("W", true);
+    let mut lowest: f32 = 0.0;
+    let round = std::f32::consts::TAU * ROUND / 5.0;
+    let ticks = (round / TICK) as usize;
+    for n in 0..ticks {
+        game.tick();
+        let out = crate::in3d::along(game.at(), [0.0, ROUND, 0.0], 1.0);
+        assert!((length(out) - ROUND).abs() < 0.08, "tick {n}: {out:?}");
+        assert!(game.goes().ground, "{n}");
+        lowest = lowest.min(game.at()[1]);
+        // His head is outwards, and the camera's behind him the same way up.
+        let up = out.map(|v| v / length(out));
+        let place = game.world.place3(game.hero).unwrap();
+        assert!(crate::in3d::dot(place.turn.0[1], up) > 0.99, "{n}");
+        let camera = game.world.camera3().unwrap();
+        let camera = game.world.place3(camera).unwrap();
+        assert!(crate::in3d::dot(camera.turn.0[1], up) > 0.9, "{n}");
+        assert!(
+            crate::in3d::dot(camera.turn.0[2], place.turn.0[2]) > 0.9,
+            "{n}"
+        );
+    }
+    assert!(lowest < -2.0 * ROUND + 0.1, "past the far side: {lowest}");
+    let back = game.at();
+    assert!(length(back) < 1.5, "right round: {back:?}");
+    game.keys.set("W", false);
+    game.ticks(10);
+    game.keys.set("Space", true);
+    let mut highest: f32 = 0.0;
+    for _ in 0..50 {
+        game.tick();
+        let out = crate::in3d::along(game.at(), [0.0, ROUND, 0.0], 1.0);
+        highest = highest.max(length(out) - ROUND);
+    }
+    assert!((highest - 1.3).abs() < 0.12, "{highest}");
+    assert!(game.goes().ground);
+}
+
+#[test]
 fn the_camera_comes_nearer_rather_than_going_into_a_wall() {
     let mut game = Game::new([0.0; 3]);
     add(

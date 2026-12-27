@@ -6,7 +6,7 @@
 - **A new shape:** answer `Convex` (`shapes.rs`), and it lands on everything else at once
 - **Something new that pushes things:** answer `Force` (`forces.rs`), and give it to `Space::put_force`
 - **What's in the way, how deep, how near:** `Space::sweep`, `line`, `beside`, `nearest` and `far_apart` (`asking.rs`)
-- **Someone on their feet, walking, climbing stairs, pushing and swimming:** `Walker` (`walker.rs`)
+- **Someone on their feet, walking, climbing stairs, pushing and swimming, any way up:** `Walker` (`walker.rs`)
 - **A solid round any points:** `Sided::wrapped` (`wrapping.rs`)
 - **Ground, caves and models to stand on:** `Ground` (`ground.rs`)
 - **How far apart two shapes are, and what one meets as it moves:** `far_apart` and `cast` (`general.rs`)
