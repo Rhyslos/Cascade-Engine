@@ -257,6 +257,8 @@ pub struct Entity {
     pub breaks: Option<Box<crate::breaking::Breaks>>,
     /// Its strands: a rope, grass or a cape, for looks alone.
     pub strand: Option<Box<crate::strands::Strand>>,
+    /// What it is in a 3D level, where it stands included.
+    pub in3d: Option<Box<crate::in3d::In3d>>,
     /// Its Joint: what holds its body to another's, or to a place.
     pub joint: Option<Box<crate::joints::Joint>>,
     /// Its Trace: a line that says what's first in its way.
@@ -695,6 +697,7 @@ impl World {
             trail: None,
             breaks: None,
             strand: None,
+            in3d: None,
             trace: None,
             joint: None,
             sound: None,
@@ -1328,7 +1331,8 @@ mod record_size {
         // 752 with the tags its collider never meets; 760 with its Trace;
         // 776 with the holes of a drawn collider; 784 with its joint;
         // 792 with what its zone does; 800 with its strands.
-        // 808 with how it breaks; 816 with a bit's own piece of its picture.
-        assert!(size <= 816, "an entity's record is {size} bytes");
+        // 808 with how it breaks; 816 with a bit's own piece of its picture;
+        // 824 with its part in 3D, kept apart.
+        assert!(size <= 824, "an entity's record is {size} bytes");
     }
 }

@@ -230,6 +230,10 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
             }
             Part::Strand => mine.strand != theirs.strand,
             Part::Breaks => mine.breaks != theirs.breaks,
+            Part::In3d => match (&mine.in3d, &theirs.in3d) {
+                (Some(mine), Some(theirs)) => !mine.is_like(theirs),
+                (mine, theirs) => mine.is_some() != theirs.is_some(),
+            },
             Part::Text => mine.text != theirs.text,
             Part::Code => mine.code != theirs.code,
             Part::Tags => mine.tags != theirs.tags,
@@ -262,6 +266,7 @@ fn part_name(part: Part) -> &'static str {
         Part::Joint => "Joint",
         Part::Strand => "Strand",
         Part::Breaks => "Breaks",
+        Part::In3d => "Shape",
         Part::Text => "Text",
         Part::Code => "Code",
         Part::Tags => "Tags",
@@ -501,6 +506,11 @@ impl Editor {
                     }
                     Part::Strand => mine.strand.clone_from(&theirs.strand),
                     Part::Breaks => mine.breaks.clone_from(&theirs.breaks),
+                    Part::In3d => {
+                        if let (Some(mine), Some(theirs)) = (&mut mine.in3d, &theirs.in3d) {
+                            mine.take_parts_of(theirs);
+                        }
+                    }
                     Part::Text => mine.text.clone_from(&theirs.text),
                     Part::Draw => mine.draw.clone_from(&theirs.draw),
                     Part::Code => mine.code.clone_from(&theirs.code),

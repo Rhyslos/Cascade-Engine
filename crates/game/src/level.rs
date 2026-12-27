@@ -203,7 +203,9 @@ struct Saved {
     tags: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     parent: Option<usize>,
-    position: [f64; 2],
+    /// Left out for one in a 3D level, whose place is in `in3d`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    position: Option<[f64; 2]>,
     #[serde(default, skip_serializing_if = "is_zero")]
     rotation: f64,
     #[serde(default = "one", skip_serializing_if = "is_one")]
@@ -247,6 +249,9 @@ struct Saved {
     /// Its strands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     strand: Option<Box<crate::strands::Strand>>,
+    /// What it is in a 3D level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    in3d: Option<Box<crate::in3d::In3d>>,
     /// Whose body its joint is joined to, by its number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     joined_to: Option<usize>,
@@ -1240,7 +1245,7 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                 .filter(|c| entity.parent().is_none() && world.categories.contains(c)),
             tags: entity.tags.clone(),
             parent: entity.parent().and_then(|p| number.get(&p).copied()),
-            position: local.position.map(written),
+            position: (entity.in3d.is_none()).then(|| local.position.map(written)),
             rotation: written(local.rotation),
             scale: written(local.scale),
             flip_x: local.flip_x,
@@ -1449,6 +1454,7 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                 })
             }),
             strand: entity.strand.clone(),
+            in3d: entity.in3d.clone(),
             breaks: entity.breaks.clone(),
             joined_to: entity.joint.as_deref().and_then(|joint| {
                 let to = joint.to?;
@@ -1754,10 +1760,17 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
     }
     let mut ids = Vec::with_capacity(file.entities.len());
     for (n, saved) in file.entities.iter().enumerate() {
+        let position = match (saved.position, &saved.in3d) {
+            (Some(position), _) => position,
+            (None, Some(_)) => [0.0, 0.0],
+            (None, None) => {
+                return Err(LevelError(format!("entity {n} has no position")));
+            }
+        };
         let local = Transform {
             position: [
-                read_number(saved.position[0], "position", n)?,
-                read_number(saved.position[1], "position", n)?,
+                read_number(position[0], "position", n)?,
+                read_number(position[1], "position", n)?,
             ],
             rotation: read_number(saved.rotation, "rotation", n)?,
             scale: read_number(saved.scale, "scale", n)?,
@@ -2225,6 +2238,14 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
                 .map_err(|why| LevelError(format!("entity {n}'s trail: {why}")))?;
             if let Some(entity) = world.get_mut(ids[n]) {
                 entity.trail = Some(Box::new(read));
+            }
+        }
+        if let Some(is) = &saved.in3d {
+            if let Some(why) = crate::in3d::problem(is) {
+                return Err(LevelError(format!("entity {n} in 3D: {why}")));
+            }
+            if let Some(entity) = world.get_mut(ids[n]) {
+                entity.in3d = Some(is.clone());
             }
         }
         if let Some(strand) = &saved.strand {
@@ -2738,6 +2759,11 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     }
     if !own(Part::Breaks) {
         kept.breaks = None;
+    }
+    if !own(Part::In3d)
+        && let Some(is) = kept.in3d.as_deref_mut()
+    {
+        *is = is.only_place();
     }
     if !own(Part::Text) {
         kept.text = None;

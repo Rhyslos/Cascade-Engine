@@ -13,6 +13,7 @@ The running game, apart from the editor and from drawing: everything a game need
 - **Moving against what blocks:** `World::move_by`, by the project's movement (`mover.rs` or `moving.rs`)
 - **A way round what blocks:** `World::find_way`
 - **Boxes and points as something stands:** `Transform::then` and `into_local`; `grid::around`, `grid::meet`, `colliders::box_area`
+- **Places, turns and what a line meets in a 3D level:** `World::place3`, `put3`, `met3`, `below3`, `box3`, and `Turn3` (`in3d.rs`)
 - **Starting a level:** `World::start_level`, `World::start_saved`
 - **The games saved in a folder:** `saves::saved_in`, `saves::saved_on`, `saves::delete`
 - **Undo:** `History`
@@ -47,6 +48,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `links.rs` | Events linked to methods in the editor. |
 | `copies.rs` | Entities that are copies of a saved entity's file. |
 | `bridge` | What game code calls the engine through. |
+| `in3d.rs` | An entity in a 3D level: its place, turn and size, its shape, the sun and sky, a camera, and what a line through the level meets. |
 | `input.rs` | Named actions, and the keys, mouse and gamepad behind them. |
 | `input_script.rs` | Playing a game with a script of input. |
 | `pointing.rs` | What the mouse points at in the world. |

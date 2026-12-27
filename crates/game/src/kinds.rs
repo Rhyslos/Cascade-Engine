@@ -59,11 +59,17 @@ pub enum Kind {
     Strand,
     /// What breaks.
     Breaks,
+    /// A shape in 3D.
+    Shape3,
+    /// The sun of a 3D level.
+    Sun3,
+    /// A camera in 3D.
+    Camera3,
 }
 
 impl Kind {
     /// Every kind, in order.
-    const ALL: [Kind; 21] = [
+    const ALL: [Kind; 24] = [
         Kind::Clips,
         Kind::Zone,
         Kind::Projectile,
@@ -85,6 +91,9 @@ impl Kind {
         Kind::Skeleton,
         Kind::Strand,
         Kind::Breaks,
+        Kind::Shape3,
+        Kind::Sun3,
+        Kind::Camera3,
     ];
 
     /// Whether `entity` has this kind of part.
@@ -111,6 +120,9 @@ impl Kind {
             Kind::Limp => entity.skeleton.as_ref().is_some_and(|s| s.limp.is_some()),
             Kind::Area => entity.zone.as_ref().is_some_and(|z| z.area.is_some()),
             Kind::Trace => entity.trace.is_some(),
+            Kind::Shape3 => entity.in3d.as_ref().is_some_and(|i| i.shape.is_some()),
+            Kind::Sun3 => entity.in3d.as_ref().is_some_and(|i| i.sun.is_some()),
+            Kind::Camera3 => entity.in3d.as_ref().is_some_and(|i| i.camera.is_some()),
         }
     }
 }

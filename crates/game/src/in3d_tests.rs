@@ -1,0 +1,261 @@
+use super::*;
+use crate::world::Transform;
+
+fn near(a: V3, b: V3) -> bool {
+    length(along(a, b, -1.0)) < 1.0e-4
+}
+
+fn put(world: &mut World, name: &str, is: In3d) -> EntityId {
+    let id = world.spawn(name, Transform::default());
+    world.get_mut(id).unwrap().in3d = Some(Box::new(is));
+    id
+}
+
+fn shaped(at: V3, is: Is3, size: V3) -> In3d {
+    In3d {
+        shape: Some(Shape3 {
+            is,
+            size,
+            ..Shape3::default()
+        }),
+        ..In3d::at(at)
+    }
+}
+
+#[test]
+fn a_turn_goes_as_cas_has_it() {
+    let turned = |degrees, v| Turn3::from_degrees(degrees).turn(v);
+    // The rulebook's own: a quarter turn about up takes forward to right.
+    assert_eq!(turned([0.0, 90.0, 0.0], [0.0, 0.0, 1.0]), [1.0, 0.0, 0.0]);
+    let tilt = Turn3::about([1.0, 0.0, 0.0], 30.0);
+    let spin = Turn3::about([0.0, 1.0, 0.0], 90.0);
+    assert!(near(spin.then(&tilt).degrees(), [30.0, 90.0, 0.0]));
+    assert!(near(tilt.then(&spin).degrees(), [0.0, 90.0, 30.0]));
+    // About z, then x, then y.
+    let each = [
+        ([0.0, 0.0, 1.0], 10.0),
+        ([1.0, 0.0, 0.0], 30.0),
+        ([0.0, 1.0, 0.0], 60.0),
+    ];
+    let made = each
+        .iter()
+        .fold(Turn3::NONE, |t, (way, by)| Turn3::about(*way, *by).then(&t));
+    assert!(
+        near(made.degrees(), [30.0, 60.0, 10.0]),
+        "{:?}",
+        made.degrees()
+    );
+}
+
+#[test]
+fn degrees_come_back_as_the_same_turn() {
+    let mut n = 7_u32;
+    let mut next = || {
+        n = n.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        (n >> 16) as f32 % 360.0 - 180.0
+    };
+    for _ in 0..2_000 {
+        let turn = Turn3::from_degrees([next(), next(), next()]);
+        let again = Turn3::from_degrees(turn.degrees());
+        for (a, b) in turn.0.iter().zip(again.0) {
+            assert!(length(along(*a, b, -1.0)) < 2.0e-3, "{turn:?} {again:?}");
+        }
+        let [r, u, f] = turn.0;
+        assert!(near(cross(r, u), f));
+        assert!(near(turn.back(turn.turn([1.0, 2.0, 3.0])), [1.0, 2.0, 3.0]));
+    }
+    for up in [90.0, -90.0] {
+        let turn = Turn3::from_degrees([up, 25.0, 0.0]);
+        assert!(
+            near(turn.degrees(), [up, 25.0, 0.0]),
+            "{:?}",
+            turn.degrees()
+        );
+    }
+}
+
+#[test]
+fn every_shape_is_whole_and_faces_out() {
+    for is in Is3::ALL {
+        let made = is.triangles();
+        // What it takes up, summed from its sides: a whole one's is over 0,
+        // and what it should be.
+        let mut room = 0.0;
+        for each in &made.each {
+            let [a, b, c] = each.map(|n| made.corners[n as usize].0);
+            room += dot(a, cross(b, c)) / 6.0;
+            let out = cross(along(b, a, -1.0), along(c, a, -1.0));
+            assert!(length(out) > 1.0e-7, "{is:?} has a flat triangle");
+            for n in each {
+                let side = made.corners[*n as usize].1;
+                assert!((length(side) - 1.0).abs() < 1.0e-4);
+                assert!(dot(side, out) > 0.0, "{is:?}: a side turned in");
+            }
+        }
+        let wanted = match is {
+            Is3::Box => 1.0,
+            Is3::Ball => std::f32::consts::FRAC_PI_6,
+            Is3::Cylinder => std::f32::consts::FRAC_PI_4,
+            Is3::Ramp => 0.5,
+            Is3::Stairs => 0.5833,
+        };
+        assert!((room - wanted).abs() < 0.015, "{is:?} takes up {room}");
+        for (at, _) in &made.corners {
+            assert!(
+                at[0].abs() < 0.5001 && at[2].abs() < 0.5001 && (-1.0e-4..1.0001).contains(&at[1])
+            );
+        }
+    }
+}
+
+#[test]
+fn a_child_stands_on_its_parent_and_is_put_where_its_told() {
+    let mut world = World::default();
+    let cart = put(
+        &mut world,
+        "Cart",
+        In3d {
+            turn: [0.0, 90.0, 0.0],
+            size: 2.0,
+            ..In3d::at([10.0, 0.0, 0.0])
+        },
+    );
+    let lamp = put(&mut world, "Lamp", In3d::at([0.0, 1.0, 3.0]));
+    world.set_parent(lamp, Some(cart)).unwrap();
+    let place = world.place3(lamp).unwrap();
+    assert!(near(place.at, [16.0, 2.0, 0.0]), "{place:?}");
+    assert_eq!(place.size, 2.0);
+    let there = Place3 {
+        at: [1.0, 2.0, 3.0],
+        turn: Turn3::from_degrees([10.0, 20.0, 30.0]),
+        size: 0.5,
+    };
+    world.put3(lamp, &there);
+    let place = world.place3(lamp).unwrap();
+    assert!(near(place.at, there.at) && (place.size - 0.5).abs() < 1.0e-5);
+    assert!(
+        near(place.turn.degrees(), [10.0, 20.0, 30.0]),
+        "{:?}",
+        place.turn.degrees()
+    );
+}
+
+#[test]
+fn a_line_meets_whats_first_from_its_front() {
+    let mut world = World::default();
+    let floor = put(
+        &mut world,
+        "Floor",
+        shaped([0.0, -1.0, 0.0], Is3::Box, [20.0, 1.0, 20.0]),
+    );
+    let ball = put(
+        &mut world,
+        "Ball",
+        shaped([0.0, 0.0, 4.0], Is3::Ball, [2.0; 3]),
+    );
+    let turned = In3d {
+        turn: [0.0, 45.0, 0.0],
+        ..shaped([5.0, 0.0, 0.0], Is3::Box, [2.0, 1.0, 2.0])
+    };
+    let crate_ = put(&mut world, "Crate", turned);
+    let met = world.met3([0.0, 1.0, -5.0], [0.0, 0.0, 1.0], None).unwrap();
+    assert_eq!(met.id, ball);
+    assert!(
+        (met.far - 8.0).abs() < 0.02 && near(met.at, [0.0, 1.0, 5.0 - 2.0 + 0.0]),
+        "{met:?}"
+    );
+    assert!(met.out[2] < -0.99);
+    // The corner of the turned one is 1.41 out.
+    let met = world.met3([5.0, 0.5, -5.0], [0.0, 0.0, 1.0], None).unwrap();
+    assert_eq!(met.id, crate_);
+    assert!((met.far - (5.0 - 2.0_f32.sqrt())).abs() < 1.0e-3, "{met:?}");
+    let below = world.below3(crate_).unwrap();
+    assert!(below.id == floor && near(below.at, [5.0, 0.0, 0.0]));
+    // From inside nothing of its own is met; hidden, it's not there.
+    assert_ne!(
+        world
+            .met3([5.0, 0.5, 0.0], [0.0, 1.0, 0.0], None)
+            .map(|m| m.id),
+        Some(crate_)
+    );
+    world.get_mut(ball).unwrap().hidden = true;
+    assert!(
+        world
+            .met3([0.0, 1.0, -5.0], [0.0, 0.0, 1.0], None)
+            .is_none()
+    );
+    let [low, high] = world.box3(crate_).unwrap();
+    assert!((high[0] - 5.0 - 2.0_f32.sqrt()).abs() < 1.0e-3 && low[1] == 0.0);
+}
+
+#[test]
+fn a_3d_level_opens_as_it_was_saved() {
+    let mut world = World::default();
+    let sun = put(
+        &mut world,
+        "Sun",
+        In3d {
+            turn: SUN_TURN,
+            sun: Some(Sun3::default()),
+            ..In3d::at([0.0, 10.0, 0.0])
+        },
+    );
+    let camera = put(
+        &mut world,
+        "Camera",
+        In3d {
+            camera: Some(Camera3 { angle: 60.0 }),
+            ..In3d::at([0.1, 2.0, -5.0])
+        },
+    );
+    let ramp = put(
+        &mut world,
+        "Ramp",
+        shaped([1.0, 2.0, 3.0], Is3::Ramp, [1.0, 2.0, 0.3]),
+    );
+    world.set_parent(ramp, Some(camera)).unwrap();
+    let text = crate::level::write(&world);
+    assert!(
+        !text.contains("position = [0.0, 0.0]"),
+        "no 2D place is written:\n{text}"
+    );
+    let back = crate::level::read(&text).unwrap();
+    for (name, id) in [("Sun", sun), ("Camera", camera), ("Ramp", ramp)] {
+        let (_, entity) = back.iter().find(|(_, e)| e.name == name).unwrap();
+        assert_eq!(entity.in3d, world.get(id).unwrap().in3d, "{name}");
+    }
+    assert!(back.has_any(crate::kinds::Kind::Sun3));
+    let broken = text.replace("angle = 60.0", "angle = 400.0");
+    let why = crate::level::read(&broken).unwrap_err().to_string();
+    assert!(why.contains("1 to 170 degrees"), "{why}");
+}
+
+#[test]
+fn a_copy_in_3d_keeps_its_place_and_takes_its_files_shape() {
+    use crate::copies::{Link, Part};
+    let mut file = World::default();
+    let theirs = put(&mut file, "Crate", shaped([0.0; 3], Is3::Box, [2.0; 3]));
+    let mut world = World::default();
+    let copy = put(&mut world, "Crate", In3d::at([4.0, 5.0, 6.0]));
+    world.get_mut(copy).unwrap().link = Some(Link::default());
+    world.graft(&file, theirs, copy);
+    let is = world.in3d(copy).unwrap();
+    assert_eq!(
+        (is.position, is.shape.as_ref().unwrap().size),
+        ([4.0, 5.0, 6.0], [2.0; 3])
+    );
+    let text = crate::level::write(&world);
+    assert!(
+        text.contains("position = [4.0, 5.0, 6.0]") && !text.contains("shape"),
+        "{text}"
+    );
+    // Its own shape stays its own.
+    let own = world.get_mut(copy).unwrap();
+    own.link.as_mut().unwrap().own.push(Part::In3d);
+    own.in3d.as_mut().unwrap().shape.as_mut().unwrap().size = [3.0; 3];
+    world.graft(&file, theirs, copy);
+    assert_eq!(
+        world.in3d(copy).unwrap().shape.as_ref().unwrap().size,
+        [3.0; 3]
+    );
+}
