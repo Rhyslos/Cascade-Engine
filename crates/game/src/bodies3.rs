@@ -18,7 +18,7 @@ use crate::kinds::Kind;
 use crate::solid3::{Body3, Collider3, Going3};
 use crate::world::{EntityId, World};
 use physics3d::asking::Among;
-use physics3d::body::{Body, Key, Kind as Goes, Part, Surface};
+use physics3d::body::{Body, Hollow, Key, Kind as Goes, Part, Surface};
 use physics3d::maths::{M3, Place, Turn, V3, v3};
 use physics3d::shapes::{Shape, Unfit};
 use physics3d::solids::{Barrel, Egg, Sided};
@@ -105,6 +105,19 @@ struct From3 {
     collider: Collider3,
 }
 
+/// Whether a body's made from the same as it was.
+fn is_from_alike(was: &[From3], now: &[From3]) -> bool {
+    let is_same = |(a, b): (&From3, &From3)| {
+        (a.whose, a.by, &a.collider) == (b.whose, b.by, &b.collider)
+            && is_near((a.at, &a.turn), (b.at, &b.turn))
+            && a.is == b.is
+    };
+    was.len() == now.len() && was.iter().zip(now).all(is_same)
+}
+
+/// An area as the physics was last told of it, where, and what it stands on.
+type Told3 = (Area3, Place3, Option<Key>);
+
 /// An entity's body as the physics knows it.
 #[derive(Debug, Clone)]
 struct Known3 {
@@ -175,7 +188,9 @@ pub(crate) struct Bodies3 {
     part_of: BTreeMap<u32, EntityId>,
     /// The areas it knows, by their entities' slots, each as it was then and
     /// where it stood.
-    areas: BTreeMap<u32, (Area3, Place3)>,
+    areas: BTreeMap<u32, Told3>,
+    /// The areas on something with a body, and on which: they go along.
+    aboard: BTreeMap<EntityId, EntityId>,
     /// The slots changed since the last step.
     changed: BTreeSet<u32>,
     /// The joints it knows, and those that what's in each slot has to do with.
@@ -401,9 +416,25 @@ fn is_alike(a: &Body, b: &Body) -> bool {
         moving: V3::ZERO,
         spinning: V3::ZERO,
         held: false,
+        hollows: Vec::new(),
         ..body.clone()
     };
-    bare(a) == bare(b)
+    let hollows = a.hollows.iter().zip(&b.hollows);
+    let near = |(a, b): (&Hollow, &Hollow)| {
+        a.shape == b.shape
+            && is_near(
+                (a.at.three(), &turned(a.turn)),
+                (b.at.three(), &turned(b.turn)),
+            )
+    };
+    bare(a) == bare(b) && a.hollows.len() == b.hollows.len() && hollows.into_iter().all(near)
+}
+
+/// Whether two places are one, but for how numbers are rounded as what they're
+/// in goes about.
+fn is_near((a, turn_a): ([f32; 3], &Turn3), (b, turn_b): ([f32; 3], &Turn3)) -> bool {
+    let near = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1.0e-4);
+    near(a, b) && turn_a.0.iter().zip(turn_b.0).all(|(a, b)| near(*a, b))
 }
 
 /// How many solids the model of `collider` is cut into at most, by whether it
@@ -447,6 +478,7 @@ impl Bodies3 {
             names: BTreeMap::new(),
             part_of: BTreeMap::new(),
             areas: BTreeMap::new(),
+            aboard: BTreeMap::new(),
             changed: BTreeSet::new(),
             joints: BTreeMap::new(),
             watching: BTreeMap::new(),
@@ -546,6 +578,33 @@ impl Bodies3 {
                     at: own.at,
                     turn: own.turn,
                     collider: world.materials.felt3(collider),
+                })
+            })
+            .collect()
+    }
+
+    /// The rooms in `owner`'s body, standing at `place`, that keep water out:
+    /// its tanks.
+    fn hollows_of(world: &World, owner: EntityId, place: &Place3) -> Vec<Hollow> {
+        let is_body = |is: &In3d| is.body.is_some();
+        if !world.in3d(owner).is_some_and(is_body) || !world.has_any(Kind::Area3) {
+            return Vec::new();
+        }
+        let straight = Place3 {
+            size: 1.0,
+            ..*place
+        };
+        let aboard = Self::branch(world, owner).into_iter();
+        aboard
+            .filter(|id| Self::owner(world, *id) == owner && !world.hidden(*id))
+            .filter_map(|id| {
+                let area = world.in3d(id)?.area.as_deref()?;
+                let own = straight.inside(&world.place3(id)?);
+                let tank = area.tank(&own)?;
+                Some(Hollow {
+                    shape: Shape::a_box(2.0 * tank.half.x, 2.0 * tank.half.y, 2.0 * tank.half.z),
+                    at: tank.middle.near(),
+                    turn: tank.turn,
                 })
             })
             .collect()
@@ -709,15 +768,16 @@ impl Bodies3 {
                 slots.extend(all.into_iter().map(|id| id.slot() as u32));
             }
         }
+        let mut areas: Vec<(u32, Option<EntityId>)> = Vec::new();
         for slot in slots.iter().copied() {
             // Whose it was, and whose it is.
             owners.extend(self.part_of.get(&slot));
             let Some(id) = world.at_slot(slot as usize) else {
-                self.tell_area(world, slot, None);
+                areas.push((slot, None));
                 continue;
             };
             for id in Self::branch(world, id) {
-                self.tell_area(world, id.slot() as u32, Some(id));
+                areas.push((id.slot() as u32, Some(id)));
                 owners.extend(self.part_of.get(&(id.slot() as u32)));
                 owners.insert(Self::owner(world, id));
             }
@@ -725,19 +785,35 @@ impl Bodies3 {
         for owner in owners {
             self.tell(world, owner);
         }
+        // Once what they stand on is there.
+        areas.extend(self.aboard.keys().map(|id| (id.slot() as u32, Some(*id))));
+        for (slot, id) in areas {
+            self.tell_area(world, slot, id);
+        }
         slots
     }
 
     /// Tells the physics of the area of `id`, in `slot`, as it is now.
     fn tell_area(&mut self, world: &World, slot: u32, id: Option<EntityId>) {
+        let id = id.filter(|id| world.get(*id).is_some());
+        self.aboard.retain(|is, _| is.slot() as u32 != slot);
         let now = id.filter(|id| !world.hidden(*id)).and_then(|id| {
             let area = world.in3d(id)?.area.as_deref()?.clone();
-            Some((area, world.place3(id)?))
+            let owner = Self::owner(world, id);
+            let on = self.known.get(&owner).filter(|k| k.walks.is_none());
+            if owner != id || on.is_some() {
+                self.aboard.insert(id, owner);
+            }
+            Some((area, world.place3(id)?, on.map(|k| k.key)))
         });
         if self.areas.get(&slot) == now.as_ref() {
             return;
         }
-        let force = now.as_ref().and_then(|(area, place)| area.force(place));
+        let force = now.as_ref().and_then(|(area, place, on)| {
+            let (middle, _) = area.room(place);
+            let goes = |key: Key| self.space.speed_at(key, middle).unwrap_or(V3::ZERO);
+            area.force(place, on.map(|key| (key, goes(key))))
+        });
         match force {
             Some(force) => self.space.put_force(u64::from(slot), force),
             None => {
@@ -770,6 +846,7 @@ impl Bodies3 {
         }
         let from = Self::made_from(world, owner, &place);
         let mut body = made_body(is.body.as_ref(), &place);
+        body.hollows = Self::hollows_of(world, owner, &place);
         let never = from.iter().flat_map(|f| &f.collider.never);
         body.never_tags = self.tag_bits(never);
         let whose = from.iter().filter_map(|f| world.get(f.whose));
@@ -797,7 +874,7 @@ impl Bodies3 {
             return;
         }
         if let Some(known) = self.known.get_mut(&owner) {
-            if known.from == from && is_alike(&known.body, &body) {
+            if is_from_alike(&known.from, &from) && is_alike(&known.body, &body) {
                 if known.placed != place {
                     known.placed = place;
                     if body.kind == Goes::Moved {

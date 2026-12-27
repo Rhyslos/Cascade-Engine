@@ -30,6 +30,7 @@ pub mod solids;
 mod solver;
 pub mod space;
 pub mod spinning;
+pub mod tanks;
 pub mod touching;
 mod tree;
 pub mod walker;

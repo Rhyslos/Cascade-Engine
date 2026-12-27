@@ -1,0 +1,19 @@
+-- Opens and shuts an opening: with E, or by itself every so often.
+import Entity, Input, Action from "game";
+
+module Valve {
+    float every_so_often: 0 (0..60, "Seconds between opening and shutting by itself: at 0, E does it");
+    init {
+        is every_so_often > 0? then {
+            every every_so_often {
+                entity.areaOn: not entity.areaOn;
+            }
+        }
+    }
+    update {
+        is every_so_often == 0 && Input.isPressed(Action.Use)? then {
+            entity.areaOn: not entity.areaOn;
+        }
+    }
+}
+end

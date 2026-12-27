@@ -133,7 +133,12 @@ pub struct Solid {
     pub shades: bool,
     /// A line goes round it.
     pub picked: bool,
+    /// See-through, it isn't drawn in the dry rooms: the sea round a ship.
+    pub stays_out: bool,
 }
+
+/// How many dry rooms are drawn as such at most.
+pub const MOST_DRY: usize = 8;
 
 /// The light everything's in.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -206,6 +211,9 @@ pub struct Scene {
     pub outline: ([f32; 3], f32),
     /// Every shape's drawn without its skin.
     pub plain: bool,
+    /// Rooms the sea doesn't come into, as boxes: each stands with its middle
+    /// there, its ways as long as from there to its sides.
+    pub dry: [Option<Stands>; MOST_DRY],
 }
 
 /// A colour as it's written, as light.
@@ -243,6 +251,8 @@ struct Uniforms {
     behind_top: [f32; 4],
     behind_foot: [f32; 4],
     behind_under: [f32; 4],
+    dry_count: [f32; 4],
+    dry: [[f32; 4]; 3 * MOST_DRY],
 }
 
 #[repr(C)]
@@ -272,7 +282,7 @@ impl Instance {
             y,
             z,
             at: solid.stands.at,
-            tint: [r, g, b, 1.0],
+            tint: [r, g, b, if solid.stays_out { 1.0 } else { 0.0 }],
         }
     }
 }
@@ -1292,7 +1302,23 @@ fn uniforms(scene: &Scene, sun: &Sun, size: [u32; 2]) -> Uniforms {
         behind_top: four(behind.top, own),
         behind_foot: four(behind.foot, 0.0),
         behind_under: four(behind.under, 0.0),
+        dry_count: [scene.dry.iter().flatten().count() as f32, 0.0, 0.0, 0.0],
+        dry: rows_of(&scene.dry),
     }
+}
+
+/// The rows that say how far in each of `rooms` a place in the world is.
+fn rows_of(rooms: &[Option<Stands>; MOST_DRY]) -> [[f32; 4]; 3 * MOST_DRY] {
+    let mut rows = [[0.0; 4]; 3 * MOST_DRY];
+    for (room, rows) in rooms.iter().flatten().zip(rows.chunks_exact_mut(3)) {
+        for (way, row) in room.ways.iter().zip(rows) {
+            let long = way.iter().map(|v| v * v).sum::<f32>().max(1.0e-12);
+            let [x, y, z] = way.map(|v| v / long);
+            let [a, b, c] = room.at;
+            *row = [x, y, z, -(x * a + y * b + z * c)];
+        }
+    }
+    rows
 }
 
 #[cfg(test)]

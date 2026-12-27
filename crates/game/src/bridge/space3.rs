@@ -171,6 +171,10 @@ const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes in
     bool areaOn: true;
     -- How high the waves of its water get, in metres: a storm coming up.
     float waves: 0;
+    -- How full of water its tank is, from 0 to 1: for an area that holds only so much.
+    float howFull: 0;
+    -- How much water runs through its opening, in cubic metres a second: under 0, against the way it faces.
+    method float waterRuns() { return 0; }
     -- Knocks it once, as a hit does: the strength over its weight is how much faster it goes.
     -- Landing at a place in the world, it spins it too.
     method knock(Vector3 strength, Vector3 at: nothing) { }
@@ -549,7 +553,7 @@ local MOMENTS = "moments, like `Moment.SwordHit`"
 local STRENGTH = "how hard, across, up and forward, like `[0, 5, 0]`"
 
 local get, set = {}, {}
-for _, name in { "weight", "gravity", "grip", "bounce", "cameraAngle", "cameraFar", "waves" } do
+for _, name in { "weight", "gravity", "grip", "bounce", "cameraAngle", "cameraFar", "waves", "howFull" } do
 	get[name] = function(id)
 		local value, problem = engine.number3(id, name)
 		check(problem)
@@ -659,6 +663,11 @@ return {
 		end,
 		isResting = function(e)
 			return engine.is3(ids[e], "resting")
+		end,
+		waterRuns = function(e)
+			local runs, problem = engine.number3(ids[e], "waterRuns")
+			check(problem)
+			return runs
 		end,
 		isHeldUp = function(e)
 			return engine.is3(ids[e], "heldUp")
@@ -995,6 +1004,25 @@ fn read_number(c: &Context, id: f64, name: &str) -> Result<f64, String> {
             let area = c.world.in3d(id).and_then(|is| is.area.as_ref());
             area.map(|a| a.waves)
         }
+        "waterRuns" => {
+            let is_open = |is: &In3d| {
+                let area = is.area.as_ref();
+                area.is_some_and(|a| a.does == crate::areas::What::Opening)
+            };
+            let id = found(c, id)?;
+            if !c.world.in3d(id).is_some_and(is_open) {
+                let name = c.world.get(id).map_or("It", |e| e.name.as_str());
+                return Err(format!(
+                    "entity.waterRuns() is for an opening, and {name} isn't one: have the Area card of one do Opening."
+                ));
+            }
+            Some(c.world.runs3(id))
+        }
+        "howFull" => {
+            let id = holds_so_much(c, id)?;
+            let area = c.world.in3d(id).and_then(|is| is.area.as_ref());
+            area.and_then(|a| a.full)
+        }
         "grip" | "bounce" => {
             let id = with(c, id, (&tool, "Collider"), |is| is.collider.is_some())?;
             let collider = c.world.in3d(id).and_then(|is| is.collider.as_ref());
@@ -1018,6 +1046,19 @@ fn read_number(c: &Context, id: f64, name: &str) -> Result<f64, String> {
     Ok(wide(value.unwrap_or(1.0)))
 }
 
+/// The entity `id` if it's water that holds only so much.
+fn holds_so_much(c: &Context, id: f64) -> Result<EntityId, String> {
+    let tool = "entity.howFull";
+    let id = with(c, id, (tool, "Area"), |is| is.area.is_some())?;
+    if c.world.tank3(id).is_some() {
+        return Ok(id);
+    }
+    let name = c.world.get(id).map_or("It", |e| e.name.as_str());
+    Err(format!(
+        "{tool} is for water that holds only so much, and {name}'s doesn't: tick Only so much on its Area card."
+    ))
+}
+
 /// The entity `id` if it has a camera that goes round something.
 fn goes_round(c: &Context, id: f64) -> Result<EntityId, String> {
     let tool = "entity.cameraFar";
@@ -1039,6 +1080,7 @@ fn set_number(c: &mut Context, id: f64, name: &str, value: Option<f64>) -> Resul
         "cameraAngle" => with(c, id, (&tool, "Camera"), |is| is.camera.is_some())?,
         "cameraFar" => goes_round(c, id)?,
         "waves" => with(c, id, (&tool, "Area"), |is| is.area.is_some())?,
+        "howFull" => holds_so_much(c, id)?,
         _ => with(c, id, (&tool, "Body"), has_body)?,
     };
     let (low, high) = match name {
@@ -1078,8 +1120,12 @@ fn set_number(c: &mut Context, id: f64, name: &str, value: Option<f64>) -> Resul
             _ => {}
         }
     }
-    if let ("waves", Some(area), Some(value)) = (name, &mut is.area, value) {
-        area.waves = value;
+    if let Some((area, value)) = is.area.as_mut().zip(value) {
+        match name {
+            "waves" => area.waves = value,
+            "howFull" => area.full = Some(value),
+            _ => {}
+        }
     }
     match (name, &mut is.body, &mut is.character, &mut is.collider) {
         ("weight", Some(body), ..) => body.weight = value,

@@ -85,6 +85,7 @@ pub mod starting;
 pub mod strands;
 pub mod tables;
 pub mod tables_text;
+pub mod tanks3;
 pub mod texts;
 pub mod tiles;
 pub mod traces;

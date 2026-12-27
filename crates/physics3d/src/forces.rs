@@ -31,6 +31,7 @@ pub struct Who<'a> {
     /// How long the space has gone on, in seconds.
     pub now: f64,
     pub(crate) parts: &'a [crate::body::KeptPart],
+    pub(crate) hollows: &'a [crate::body::KeptPart],
 }
 
 impl Who<'_> {
@@ -38,6 +39,11 @@ impl Who<'_> {
     /// lie, and how it's turned.
     pub fn parts(&self) -> impl Iterator<Item = (&Part, V3, &M3)> {
         self.parts.iter().map(|p| (&p.made, p.from, &p.table))
+    }
+
+    /// Its rooms that keep water out, each as a part of it is told.
+    pub fn hollows(&self) -> impl Iterator<Item = (&Part, V3, &M3)> {
+        self.hollows.iter().map(|p| (&p.made, p.from, &p.table))
     }
 
     /// How fast the place `from` its middle goes.
@@ -116,6 +122,22 @@ impl Felt {
         }
     }
 
+    /// So much of it, 0 to 1.
+    pub fn times(&self, by: f32) -> Self {
+        let each = |s: &S3| S3(s.0.map(|v| v * by));
+        Self {
+            push: self.push * by,
+            twist: self.twist * by,
+            slows: each(&self.slows),
+            spin_slows: each(&self.spin_slows),
+            firm: each(&self.firm),
+            firm_turns: each(&self.firm_turns),
+            heavier: self.heavier * by,
+            no_gravity: self.no_gravity && by > 0.5,
+            restless: self.restless && by > 0.0,
+        }
+    }
+
     /// Whether it does nothing at all.
     pub fn is_nothing(&self) -> bool {
         *self == Self::default()
@@ -173,6 +195,28 @@ pub trait Force: std::fmt::Debug + Send + Sync {
     /// How fast that flows along.
     fn current(&self) -> V3 {
         V3::ZERO
+    }
+
+    /// Whether it's water that a room of its own keeps out: a sea round a ship.
+    fn is_kept_out(&self) -> bool {
+        false
+    }
+
+    /// How much of a body such water's kept from, 0 to 1, as it's in this.
+    fn keeps_out(&self, who: &Who<'_>) -> f32 {
+        let _ = who;
+        0.0
+    }
+
+    /// Whether the place `at` is in this, where such water doesn't come.
+    fn is_dry_from(&self, at: Place) -> bool {
+        let _ = at;
+        false
+    }
+
+    /// The body it stands on: what this holds up, that carries.
+    fn stands_on(&self) -> Option<Key> {
+        None
     }
 
     /// One the same.

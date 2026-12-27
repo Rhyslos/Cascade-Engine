@@ -57,3 +57,26 @@ fn its_as_high_as_the_level_has_it_and_faces_out_all_round() {
         assert!(length(out) > 0.0 && dot(out, a.out) > 0.0, "{three:?}");
     }
 }
+
+#[test]
+fn a_tanks_water_lies_level_however_its_tipped_and_the_sea_stays_out() {
+    let (mut world, id) = sea([4.0, 2.0, 4.0], [0.0, 20.0, 25.0]);
+    let is = world.get_mut(id).unwrap().in3d.as_deref_mut().unwrap();
+    is.area.as_mut().unwrap().full = Some(0.4);
+    let place = world.place3(id).unwrap();
+    let area = world.in3d(id).unwrap().area.clone().unwrap();
+    let level = world.sea3(id, 0.0).unwrap().high(5.0, 3.0).0;
+    let mesh = in_tank(&area, &place);
+    let highest = mesh.corners.iter().map(|c| c.at[1] + place.at[1]);
+    assert!((highest.fold(f32::MIN, f32::max) - level).abs() < 0.02);
+    for three in &mesh.triangles {
+        let [a, b, c] = three.map(|n| mesh.corners[n as usize]);
+        let out = cross(along(b.at, a.at, -1.0), along(c.at, a.at, -1.0));
+        assert!(dot(out, a.out) > -1e-6, "{three:?}");
+    }
+    let rooms = dry_rooms(&world, |id| world.place3(id), [0.0; 3]);
+    let [room] = rooms.iter().flatten().collect::<Vec<_>>()[..] else {
+        panic!("one: {rooms:?}");
+    };
+    assert!((length(room.ways[0]) - 2.0).abs() < 1e-4 && (length(room.ways[1]) - 1.0).abs() < 1e-4);
+}

@@ -761,3 +761,31 @@ fn code_digs_a_pit_heaps_up_a_hill_and_asks_how_high_it_is() {
         "{said}"
     );
 }
+
+#[test]
+fn code_fills_a_tank_and_hears_how_much_runs_through_a_hole() {
+    let (mut world, _) = yard([0.0, 0.0, 9.0]);
+    let of = |area: Area3| In3d {
+        area: Some(Box::new(area)),
+        ..In3d::at([0.0, 1.0, 0.0])
+    };
+    let tank = Area3 {
+        size: [2.0, 2.0, 2.0],
+        full: Some(0.0),
+        ..Area3::default()
+    };
+    let tank = add(&mut world, "Tank", of(tank));
+    let said = run(
+        &mut world,
+        tank,
+        "    init {
+        print(entity.howFull);
+        entity.howFull: 0.5;
+        after 0.2 { print(entity.howFull, World.waterAt([0, 1.5, 0])); }
+        after 0.3 { print(entity.waterRuns()); }
+    }",
+        30,
+    );
+    assert!(said.starts_with("0.0\n0.5 2.0\n"), "{said}");
+    assert!(said.contains("Opening"), "{said}");
+}

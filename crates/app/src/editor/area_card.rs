@@ -15,7 +15,7 @@ use game::zones::Zone;
 /// What each kind of area does, on the card.
 fn about(does: What) -> &'static str {
     match does {
-        What::Notices => "Only notices what comes in and goes out.",
+        What::Notices | What::Opening => "Only notices what comes in and goes out.",
         What::Wind => {
             "Blows bodies along by the side they turn to it, and characters too. It never blows anything faster than itself."
         }
@@ -165,7 +165,7 @@ fn rows(
     widgets::sentence(ui, about(shown.does));
     let far = game::zones::BIGGEST_ZONE;
     match shown.does {
-        What::Notices => {}
+        What::Notices | What::Opening => {}
         What::Wind => {
             holding |= way(ui, pending, "Speed", &mut shown.way, whose);
             let strong = ([0.0, MOST], " × air");
@@ -335,7 +335,7 @@ impl Editor {
                 .filter(|p| seen_as.contains(*p));
             let point = placed.then(&game::world::Transform::at(area.at)).position;
             match area.does {
-                What::Notices => {}
+                What::Notices | What::Opening => {}
                 What::Wind | What::Gravity => {
                     for p in places {
                         arrow(&painter, view.screen_of(p), turned(area.way), line);

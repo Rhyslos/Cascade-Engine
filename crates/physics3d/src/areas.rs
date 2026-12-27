@@ -2,10 +2,12 @@
 //! a point, wind, thick air, and water. Each answers
 //! [`Force`](crate::forces::Force) and knows nothing of the others.
 
+use crate::body::Key;
 use crate::flow::{Flow, Level};
 use crate::forces::{Felt, Force, Sees, Who};
 use crate::maths::{Bounds, M3, Place, S3, Turn, V3, least, most, v3, within};
 use crate::ripples::Ripples;
+use crate::tanks::Tank;
 use std::sync::Arc;
 
 /// What a cubic unit of air weighs: ten times what it does, so a wind that
@@ -307,6 +309,17 @@ pub struct Water {
     pub thick: f32,
     /// What's stirred up on it.
     pub ripples: Ripples,
+    /// It's only so much, in a room of its own.
+    pub of: Option<Stands>,
+}
+
+/// A tank's water, and what the tank stands on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stands {
+    /// The tank.
+    pub tank: Tank,
+    /// The body it's part of, that carries its water.
+    pub on: Option<Key>,
 }
 
 impl Water {
@@ -327,6 +340,21 @@ impl Water {
             heavy: 1.0,
             current: V3::ZERO,
             thick: 1.0,
+            of: None,
+        }
+    }
+
+    /// The water in `tank`, which the body `on` carries: other water stays out
+    /// of there.
+    pub fn in_tank(tank: Tank, on: Option<Key>) -> Self {
+        let room = Room::Box {
+            at: tank.middle,
+            turn: tank.turn,
+            half: tank.half,
+        };
+        Self {
+            of: Some(Stands { tank, on }),
+            ..Self::new(room, tank.level())
         }
     }
 }
@@ -347,6 +375,20 @@ impl Water {
     }
 }
 
+impl Water {
+    /// What the water in `tank` does to `who` that carries it.
+    fn carried(&self, tank: &Tank, who: &Who<'_>) -> Felt {
+        let held = tank.held();
+        let weighs = held.room * most(self.heavy, 0.0);
+        let push = who.pull * weighs;
+        let from = tank.middle.seen_from(who.at) + held.middle;
+        Felt {
+            heavier: weighs,
+            ..Felt::pushed(push, from.cross(push))
+        }
+    }
+}
+
 impl Force for Water {
     fn reaches(&self) -> Option<Bounds> {
         let over = V3::UP * self.surface.over();
@@ -356,14 +398,26 @@ impl Force for Water {
     }
 
     fn felt(&self, who: &Who<'_>) -> Felt {
+        if let Some(of) = &self.of {
+            if of.on == Some(who.key) {
+                return self.carried(&of.tank, who);
+            }
+            if of.tank.full <= 0.0 {
+                return Felt::default();
+            }
+        }
         let (high, up, goes) = self.high(who.at, who.now, who.reach);
         // How far out of the slanting surface its middle is.
         let level = Level {
             up,
             high: (high - who.at.y) as f32 * up.y,
         };
-        let sides = self.room.deep(who.at, false);
-        let share = within(0.5 + 0.5 * sides / most(who.reach, 1.0e-6), 0.0, 1.0);
+        let share = if self.of.is_some() {
+            self.keeps_out(who)
+        } else {
+            let sides = self.room.deep(who.at, false);
+            within(0.5 + 0.5 * sides / most(who.reach, 1.0e-6), 0.0, 1.0)
+        };
         if level.high < -who.reach || share <= 0.0 {
             return Felt::default();
         }
@@ -394,6 +448,9 @@ impl Force for Water {
     }
 
     fn deep(&self, at: Place, now: f64) -> Option<f32> {
+        if self.of.is_some_and(|of| of.tank.full <= 0.0) {
+            return None;
+        }
         let (high, up, _) = self.high(at, now, 0.0);
         let deep = (high - at.y) as f32 * up.y;
         // On the top of a wave it's over its room.
@@ -424,6 +481,33 @@ impl Force for Water {
 
     fn current(&self) -> V3 {
         self.current
+    }
+
+    fn is_kept_out(&self) -> bool {
+        self.of.is_none()
+    }
+
+    fn keeps_out(&self, who: &Who<'_>) -> f32 {
+        let Some(of) = self.of.filter(|of| of.on != Some(who.key)) else {
+            return 0.0;
+        };
+        // Whatever has its middle in there is in it.
+        let deep = Room::Box {
+            at: of.tank.middle,
+            turn: of.tank.turn,
+            half: of.tank.half,
+        }
+        .deep(who.at, true);
+        within(1.0 + deep / most(0.25 * who.reach, 1.0e-6), 0.0, 1.0)
+    }
+
+    fn is_dry_from(&self, at: Place) -> bool {
+        // Whoever stands on its floor is in it.
+        self.of.is_some_and(|of| of.tank.has(at, 0.05))
+    }
+
+    fn stands_on(&self) -> Option<Key> {
+        self.of?.on
     }
 
     fn copy(&self) -> Box<dyn Force> {

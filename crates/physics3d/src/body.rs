@@ -100,6 +100,18 @@ impl Part {
     }
 }
 
+/// Room in a body that keeps water out, and isn't solid: the hold of a ship.
+/// Water pushes it up as if it were.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Hollow {
+    /// Its shape.
+    pub shape: Shape,
+    /// Its middle, from the body's own place.
+    pub at: V3,
+    /// How it's turned on the body.
+    pub turn: Turn,
+}
+
 /// What a body is to be.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Body {
@@ -144,6 +156,8 @@ pub struct Body {
     pub held: bool,
     /// Bodies of the same family never meet: 0 is none.
     pub family: u64,
+    /// Its rooms that keep water out.
+    pub hollows: Vec<Hollow>,
     /// The bodies it never meets.
     pub never: Vec<Key>,
     /// What it is, a bit each, for `never_tags`.
@@ -174,6 +188,7 @@ impl Default for Body {
             sleeps: true,
             held: false,
             family: 0,
+            hollows: Vec::new(),
             never: Vec::new(),
             tags: 0,
             never_tags: 0,
@@ -201,12 +216,43 @@ pub(crate) struct KeptPart {
     pub(crate) touches: Bounds,
 }
 
+impl KeptPart {
+    /// `part` as it's kept, not laid anywhere yet.
+    fn new(part: Part) -> Self {
+        Self {
+            reach: reach(part.shape.solid()),
+            from: V3::ZERO,
+            table: M3::default(),
+            skin: std::sync::OnceLock::new(),
+            leaf: 0,
+            bounds: Bounds::NONE,
+            now: Bounds::NONE,
+            touches: Bounds::NONE,
+            made: Part {
+                turn: part.turn.tidied(),
+                ..part
+            },
+        }
+    }
+
+    /// A hollow as it's kept.
+    fn hollow(is: &Hollow) -> Self {
+        Self::new(Part {
+            at: is.at,
+            turn: is.turn,
+            ..Part::new(is.shape.clone())
+        })
+    }
+}
+
 /// A body as it's kept.
 #[derive(Debug, Clone)]
 pub(crate) struct Kept {
     pub(crate) key: Key,
     pub(crate) made: Body,
     pub(crate) parts: Vec<KeptPart>,
+    /// Its rooms that keep water out, in no tree.
+    pub(crate) hollows: Vec<KeptPart>,
     /// Where its middle is.
     pub(crate) at: Place,
     pub(crate) turn: Turn,
@@ -274,20 +320,10 @@ impl Kept {
             if !part.at.is_finite() {
                 return Err(Unfit::new("A part's place is three ordinary numbers."));
             }
-            kept_parts.push(KeptPart {
-                reach: reach(part.shape.solid()),
-                from: V3::ZERO,
-                table: M3::default(),
-                skin: std::sync::OnceLock::new(),
-                leaf: 0,
-                bounds: Bounds::NONE,
-                now: Bounds::NONE,
-                touches: Bounds::NONE,
-                made: Part {
-                    turn: part.turn.tidied(),
-                    ..part
-                },
-            });
+            kept_parts.push(KeptPart::new(part));
+        }
+        for hollow in &made.hollows {
+            hollow.shape.check()?;
         }
         if !made.place.is_finite() || !made.moving.is_finite() || !made.spinning.is_finite() {
             return Err(Unfit::new("A body's place and speed are ordinary numbers."));
@@ -296,6 +332,7 @@ impl Kept {
         let mut kept = Self {
             key,
             parts: kept_parts,
+            hollows: Vec::new(),
             at: made.place,
             turn,
             middle: V3::ZERO,
@@ -434,13 +471,14 @@ impl Kept {
             self.reach = most(self.reach, far);
             self.thin = least(self.thin, part.made.shape.solid().thin());
         }
+        self.hollows = self.made.hollows.iter().map(KeptPart::hollow).collect();
         self.lie();
     }
 
     /// Where its parts lie, from how it's turned.
     pub(crate) fn lie(&mut self) {
         let turn = self.turn;
-        for part in &mut self.parts {
+        for part in self.parts.iter_mut().chain(&mut self.hollows) {
             part.from = turn.turn(part.made.at - self.middle);
             part.table = turn.then(part.made.turn).table();
             let solid = part.made.shape.solid();

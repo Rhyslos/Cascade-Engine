@@ -31,6 +31,10 @@ struct World {
     behind_top: vec4<f32>,
     behind_foot: vec4<f32>,
     behind_under: vec4<f32>,
+    // Rooms the sea doesn't come into, and how many: three rows each, from a
+    // place in the world to how far in the room it is, 1 at its sides.
+    dry_count: vec4<f32>,
+    dry: array<vec4<f32>, 24>,
 }
 
 @group(0) @binding(0) var<uniform> world: World;
@@ -73,6 +77,8 @@ struct Seen {
     @location(1) out: vec3<f32>,
     @location(2) colour: vec4<f32>,
     @location(3) on: vec2<f32>,
+    // 1 for what isn't drawn in the dry rooms.
+    @location(4) stays_out: f32,
 }
 
 fn placed(s: Solid) -> vec3<f32> {
@@ -86,7 +92,8 @@ fn vs_solid(s: Solid) -> Seen {
     // A side of something stretched leans the other way than it's stretched.
     let by = s.out / max(vec3(dot(s.x, s.x), dot(s.y, s.y), dot(s.z, s.z)), vec3(1.0e-12));
     o.out = s.x * by.x + s.y * by.y + s.z * by.z;
-    o.colour = s.colour * s.tint;
+    o.colour = s.colour * vec4(s.tint.rgb, 1.0);
+    o.stays_out = s.tint.a;
     o.on = s.on;
     o.clip = world.clip * vec4(o.at, 1.0);
     return o;
@@ -230,7 +237,23 @@ fn fs_cut(s: Seen, @builtin(front_facing) is_front: bool) -> @location(0) vec4<f
 @fragment
 fn fs_clear(s: Seen, @builtin(front_facing) is_front: bool) -> @location(0) vec4<f32> {
     let own = worn(s);
-    return vec4(seen_in_light(s, is_front, own.rgb, glow_of(s)) * own.a, own.a);
+    let seen = vec4(seen_in_light(s, is_front, own.rgb, glow_of(s)) * own.a, own.a);
+    if s.stays_out > 0.5 && is_in_dry(s.at) {
+        discard;
+    }
+    return seen;
+}
+
+// Whether a place is in a room the sea doesn't come into.
+fn is_in_dry(at: vec3<f32>) -> bool {
+    for (var n = 0; n < i32(world.dry_count.x); n++) {
+        let p = vec4(at, 1.0);
+        let far = vec3(dot(world.dry[n * 3], p), dot(world.dry[n * 3 + 1], p), dot(world.dry[n * 3 + 2], p));
+        if all(abs(far) < vec3(1.0)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 struct All {

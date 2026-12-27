@@ -44,6 +44,7 @@ fn solid(mesh: MeshId, at: V3, size: V3) -> Solid {
         tint: [1.0; 3],
         shades: true,
         picked: false,
+        stays_out: false,
     }
 }
 
@@ -58,6 +59,7 @@ fn scene(eye: Eye) -> Scene {
         grid: None,
         outline: ([0.36, 0.61, 1.0], 2.0),
         plain: false,
+        dry: [None; MOST_DRY],
     }
 }
 
@@ -316,6 +318,20 @@ fn skins_show_their_pictures_and_holes_and_what_is_behind_them() {
         through[0] > 60 && through[2] > 60,
         "red through blue: {through:?}"
     );
+    // But not in a dry room, for what stays out of those.
+    let near = Solid {
+        stays_out: true,
+        ..solid(glass, [0.0; 3], [1.0; 3])
+    };
+    let mut in_room = scene(eye);
+    in_room.dry[0] = Some(Stands {
+        ways: [[0.4, 0.0, 0.0], [0.0, 3.0, 0.0], [0.0, 0.0, 3.0]],
+        at: [-0.4, 0.0, 0.0],
+    });
+    solids.draw(&device, &queue, &target, &in_room, &[near, far]);
+    let pixels = read(&device, &queue, &target);
+    let [dry, wet] = [70.0, 90.0].map(|x| pixel(&pixels, [x, 60.0]));
+    assert!(dry[2] < 60 && wet[2] > 60, "{dry:?} {wet:?}");
     let [glows, _] = look(&mut solids, lamp);
     assert!(glows[0] > 150 && glows[2] < 90, "{glows:?}");
     // With its skin gone it's plain.

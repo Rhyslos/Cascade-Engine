@@ -223,7 +223,7 @@ impl Ripples {
     /// What of `who` is in the water: for each cell it's over, how much of a
     /// column of it that is. `high` is how high the water is by its middle.
     fn aside(&self, who: &Who<'_>, high: f64, hear: &mut dyn FnMut(i32, i32, f32)) {
-        for (part, from, table) in who.parts() {
+        for (part, from, table) in who.parts().chain(who.hollows()) {
             let solid = part.shape.solid();
             let own = solid.bounds(V3::ZERO, &M3::NONE);
             let half = (own.high - own.low) * 0.5;

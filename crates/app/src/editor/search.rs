@@ -66,6 +66,11 @@ pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
     ),
     (Command::AddArea(What::Pull), "Add a pull", ""),
     (Command::AddArea(What::Slow), "Add thick air", ""),
+    (
+        Command::AddArea(What::Opening),
+        "Add an opening for water",
+        "",
+    ),
     (Command::AddCharacter, "Add a character", ""),
     (Command::AddSun, "Add the sun and sky", ""),
     (
