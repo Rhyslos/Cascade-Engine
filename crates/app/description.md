@@ -5,6 +5,6 @@ Two programs. `cascade-player.exe` plays a game on its own, with none of the edi
 | File or folder | What it's for |
 | --- | --- |
 | `Cargo.toml` | The crate's settings; its programs are `cascade-engine` and `cascade-player`. Among its libraries, `jiff` reads the computer's clock in its own time zone, for the Console's times. |
-| `build.rs` | Builds the logo into the Windows program files. |
+| `build.rs` | Builds the logo into the Windows program files, and the sample games into every one. |
 | `src/` | The code: see its `description.md`. |
 | `assets/` | Files built into the program: see its `description.md`. |

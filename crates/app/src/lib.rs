@@ -34,6 +34,7 @@ mod player;
 mod player_window;
 mod project;
 mod rip;
+mod samples;
 #[cfg(test)]
 mod scale_tests;
 mod scene;
