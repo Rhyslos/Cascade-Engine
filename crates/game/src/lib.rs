@@ -58,6 +58,7 @@ pub mod lights;
 pub mod limp;
 pub mod lines;
 pub mod links;
+pub mod material_files;
 pub mod materials;
 pub mod moments;
 mod mover;

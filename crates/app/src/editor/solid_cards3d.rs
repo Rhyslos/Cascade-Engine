@@ -181,7 +181,7 @@ impl Editor {
     ) -> bool {
         let running = self.game.is_some();
         let (layers, tags) = (self.layer_names(), self.project_tags());
-        let materials = self.material_names();
+        let materials = self.made_of_choices();
         let world = &self.world;
         let mut rows = Rows::new(&mut self.pending, picked);
         // Of what it's solid as: its shape, or its model's pieces.
@@ -210,11 +210,13 @@ impl Editor {
             },
             (None, None) => SolidAs::Nothing,
         };
-        let names = (layers.as_slice(), tags.as_slice(), materials.as_slice());
+        let worn = now.shape.as_ref().map_or("", |s| s.material.as_str());
+        let made_of = (materials.as_slice(), worn);
+        let names = (layers.as_slice(), tags.as_slice(), made_of);
         collider_card3(ui, world, &mut rows, &mut now.collider, is, names);
         let own = weighs
             .zip(now.collider.as_ref())
-            .map(|(room, c)| room * world.materials().heavy3(c));
+            .map(|(room, c)| room * world.materials().heavy3(c, worn));
         body_card3(ui, world, &mut rows, &mut now.body, own, running);
         trace_card3(ui, &mut rows, &mut now.trace, &layers);
         rows.holding
@@ -282,13 +284,17 @@ fn model_rows(
     widgets::sentence(ui, &words);
 }
 
+/// What something can be made of, each what's kept and its name, and the
+/// material its shape wears.
+type MadeOf<'a> = (&'a [(String, String)], &'a str);
+
 fn collider_card3(
     ui: &mut egui::Ui,
     world: &World,
     rows: &mut Rows<'_>,
     collider: &mut Option<Collider3>,
     is: SolidAs,
-    (layers, tags, materials): (&[String], &[String], &[String]),
+    (layers, tags, (materials, worn)): (&[String], &[String], MadeOf<'_>),
 ) {
     let picked = rows.picked;
     let Some(shown) = collider else {
@@ -315,11 +321,15 @@ fn collider_card3(
             let mixed = |of: fn(&Collider3) -> f32| {
                 differs(world, picked, |is| is.collider.as_ref().map(of))
             };
-            let own = super::materials::NO_MATERIAL;
-            if super::materials::material_row(ui, &mut shown.material, materials, own) {
+            let worn = materials.iter().find(|(kept, _)| kept == worn);
+            let own = match worn {
+                Some((_, name)) => format!("Its shape's ({name})"),
+                None => super::materials::NO_MATERIAL.to_string(),
+            };
+            if super::materials::made_of_row(ui, &mut shown.material, materials, &own) {
                 rows.step("material");
             }
-            let is_own = shown.material.is_empty();
+            let is_own = shown.material.is_empty() && worn.is_none();
             if is_own {
                 let grip = mixed(|c| c.grip);
                 let row = ("Grip", "", "grip");
@@ -334,7 +344,7 @@ fn collider_card3(
             } else {
                 widgets::sentence(
                     ui,
-                    "Its grip, bounce, weight and sounds are the material's (Project settings › Materials).",
+                    "Its grip, bounce, weight and sounds are the material's: a double click on it in the Library opens it.",
                 );
             }
             let mut on = !shown.off;

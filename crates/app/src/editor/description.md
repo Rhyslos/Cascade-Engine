@@ -75,7 +75,10 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `bits3d.rs` | Bits of broken things in a 3D level's view: a shape's sides, or a model cut down to its bit, kept on the graphics card. |
 | `ends.rs` | A Trace's, a ribbon trail's and a joint's ends, and the point an area pulls to, dragged in the view. |
 | `looking_back.rs` | Looking back at the last ten seconds of play while paused, letting bodies settle in the editor, and who meets whom on the Layers page. |
-| `materials.rs` | Project settings › Materials, the row a material is chosen in (`material_row`), and Problems for one that's gone. |
+| `material_looks.rs` | The material files on the graphics card: read, their pictures made ready beside the frame, kept while something wears them, and drawn as balls for the Library. |
+| `material_page.rs` | A material's own page: on a ball, a cube or a wall in the middle, with its look, how it's laid and how it feels in Properties. |
+| `stage3d.rs` | The stage a page shows a thing in 3D on: looking round it, its floor, and light by day, evening or indoors; a ball drawn on its own for the Library. |
+| `materials.rs` | Project settings › Materials, the rows a material is chosen in (`material_row`, in 3D `made_of_row`), what a game's things are made of (`materials_now`), and Problems for one that's gone. |
 | `palettes.rs` | The project's palettes: their list, the pop-up that changes one, and the pictures drawn in them. |
 | `joint_card.rs` | A joint's card, in 2D and 3D, and 2D's joints drawn in the view with how far they go. |
 | `joint_handles3d.rs` | A joint in a 3D level's view: drawn with its arcs and cone, and its ends and limits dragged there. |

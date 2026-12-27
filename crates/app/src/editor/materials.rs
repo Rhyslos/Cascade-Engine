@@ -64,6 +64,43 @@ pub(super) fn material_row(
     true
 }
 
+/// A row to choose what something in 3D is made of in, of `choices`, each what's
+/// kept and its name: `material` empty for none, called `none`. Whether another
+/// was chosen.
+pub(super) fn made_of_row(
+    ui: &mut Ui,
+    material: &mut String,
+    choices: &[(String, String)],
+    none: &str,
+) -> bool {
+    let missing = match game::material_files::is_key(material) {
+        true => "A missing file".to_string(),
+        false => format!("{material} (missing)"),
+    };
+    let mut rows: Vec<&str> = vec![none];
+    rows.extend(choices.iter().map(|(_, name)| name.as_str()));
+    // An older one's kept by its name.
+    let place = (choices.iter()).position(|(kept, name)| kept == material || name == material);
+    let at = match place {
+        Some(n) => n + 1,
+        None if material.is_empty() => 0,
+        None => {
+            rows.push(&missing);
+            rows.len() - 1
+        }
+    };
+    let mut chosen = at;
+    fields::row(ui, "Material", |ui| {
+        fields::dropdown(ui, "Material", &mut chosen, &rows, f32::INFINITY)
+    });
+    if chosen == at {
+        return false;
+    }
+    let kept = chosen.checked_sub(1).and_then(|n| choices.get(n));
+    *material = kept.map_or(String::new(), |(kept, _)| kept.clone());
+    true
+}
+
 /// Why `was` (empty for a new one) can't be called `name` among
 /// `materials`, if it can't.
 fn name_trouble(materials: &[Material], was: &str, name: &str) -> Option<String> {
@@ -166,16 +203,92 @@ pub(super) fn material_problems(world: &World, materials: &[Material]) -> Vec<Pr
     found
 }
 
+/// What in a 3D level is made of a material that's gone: of `choices`, each
+/// what's kept and its name.
+pub(super) fn made_of_problems(world: &World, choices: &[(String, String)]) -> Vec<Problem> {
+    let gone = |material: &str| {
+        !material.is_empty() && !choices.iter().any(|(k, n)| k == material || n == material)
+    };
+    let mut found = Vec::new();
+    for (id, entity) in world.iter() {
+        let Some(is) = entity.in3d.as_deref() else {
+            continue;
+        };
+        let shape = is.shape.as_ref().map(|s| (s.material.as_str(), "Shape"));
+        let collider = (is.collider.as_ref()).map(|c| (c.material.as_str(), "Collider"));
+        let earths = is.ground.iter().flat_map(|g| &g.earths);
+        let earths = earths.map(|e| (e.material.as_str(), "Ground"));
+        let mut all = shape.into_iter().chain(collider).chain(earths);
+        let Some((material, card)) = all.find(|(m, _)| gone(m)) else {
+            continue;
+        };
+        let what = if game::material_files::is_key(material) {
+            "a material whose file is gone".to_string()
+        } else {
+            format!("{material}, a material the project doesn't have")
+        };
+        found.push(Problem {
+            weight: Weight::Warning,
+            words: format!(
+                "{} is made of {what}: choose another on its {card} card.",
+                entity.name
+            ),
+            place: entity.name.clone(),
+            cause: Cause::Entity(id),
+        });
+    }
+    found
+}
+
 impl Editor {
     /// The project's materials, by name.
     pub(super) fn project_materials(&self) -> &[Material] {
         self.project.as_ref().map_or(&[], |p| &p.file.materials)
     }
 
-    /// Their names.
+    /// Their names, those of a 3D game's material files among them.
     pub(super) fn material_names(&self) -> Vec<String> {
-        let all = self.project_materials().iter();
-        all.map(|m| m.name.clone()).collect()
+        let all = self.project_materials().iter().map(|m| m.name.clone());
+        let mut names: Vec<String> = all.collect();
+        if self.in_3d() {
+            names.extend(self.material_file_choices().into_iter().map(|(_, n)| n));
+            names.sort();
+            names.dedup();
+        }
+        names
+    }
+
+    /// What a 3D game's things can be made of, as what's kept and its name:
+    /// its material files, by their keys, and its list's own.
+    pub(super) fn made_of_choices(&self) -> Vec<(String, String)> {
+        let mut choices = self.material_file_choices();
+        for material in self.project_materials() {
+            if !choices.iter().any(|(_, name)| *name == material.name) {
+                choices.push((material.name.clone(), material.name.clone()));
+            }
+        }
+        choices.sort_by(|a, b| a.1.cmp(&b.1));
+        choices
+    }
+
+    /// The materials as a game has them now: the project's list, and in 3D its
+    /// material files, as they're read now.
+    pub(super) fn materials_now(&self) -> game::materials::Materials {
+        let Some(library) = self.library.as_ref().filter(|_| self.in_3d()) else {
+            return game::materials::Materials::new(self.project_materials());
+        };
+        let entries = library.entries().iter();
+        let files: Vec<(String, Material)> = entries
+            .filter(|e| e.kind == crate::library::Kind::Material)
+            .filter_map(|entry| {
+                let most = game::material_files::MAX_BYTES;
+                let text = crate::files::read_text(&library.full_path(entry), most).ok()?;
+                let mut material = game::material_files::read(&text).ok()?.touch;
+                material.name = entry.stem().to_string();
+                Some((entry.id?.as_str().to_string(), material))
+            })
+            .collect();
+        game::materials::Materials::with_files(self.project_materials(), &files)
     }
 
     /// Keeps `materials` as the project's, in its file and in the order of
@@ -190,7 +303,7 @@ impl Editor {
             self.message = Some(format!("Couldn't keep the game's materials: {why}"));
         }
         if self.running() {
-            let materials = game::materials::Materials::new(self.project_materials());
+            let materials = self.materials_now();
             self.world.set_materials(materials);
         }
     }
@@ -198,6 +311,10 @@ impl Editor {
     /// Project settings › Materials: what they're for, + Add material, a row
     /// for each, and the one open under them.
     pub(super) fn materials_tab(&mut self, ui: &mut Ui) {
+        if self.in_3d() {
+            self.materials_are_files(ui);
+            return;
+        }
         let room = vec2(
             size::SETTINGS_W.min(ui.available_width()),
             ui.available_height(),
@@ -259,6 +376,64 @@ impl Editor {
             ui.add_space(size::CARD_GAP);
             self.open_material(ui);
         });
+    }
+
+    /// What Project settings › Materials says of a 3D game: each of its
+    /// materials is a file, and an older project's list can be made into them.
+    fn materials_are_files(&mut self, ui: &mut Ui) {
+        ui.set_max_width(size::SETTINGS_W);
+        widgets::sentence(
+            ui,
+            "In a 3D game each material is a file in the Library: how it looks, grips, weighs and sounds, all in one. + in the Library makes a new one, and a double click opens one on its page.",
+        );
+        let listed = self.project_materials().len();
+        if listed == 0 {
+            return;
+        }
+        ui.add_space(size::CARD_GAP);
+        widgets::sentence(
+            ui,
+            "This project has some in a list of its own, from before. As files they get a look too, and what's made of them stays so.",
+        );
+        ui.add_space(size::CARD_GAP);
+        if widgets::primary(ui, "Make them files").clicked() {
+            self.message = Some(match self.make_materials_files() {
+                Ok(1) => "Made 1 material's file".to_string(),
+                Ok(n) => format!("Made {n} materials' files"),
+                Err(why) => format!("Couldn't make the materials' files: {why}"),
+            });
+        }
+    }
+
+    /// Writes a file for each material on the project's list, in its folder of
+    /// materials, and empties the list; how many were written.
+    fn make_materials_files(&mut self) -> Result<usize, String> {
+        use game::material_files;
+        let known: Vec<String> = (self.material_file_choices().into_iter())
+            .map(|(_, name)| name)
+            .collect();
+        let materials = self.project_materials().to_vec();
+        let Some(library) = &mut self.library else {
+            return Ok(0);
+        };
+        let folder = library.root().join(crate::project::MATERIALS);
+        std::fs::create_dir_all(&folder).map_err(|why| why.to_string())?;
+        let ready = material_files::ready_made();
+        let mut made = 0;
+        for touch in materials.into_iter().filter(|m| !known.contains(&m.name)) {
+            let like = ready.iter().find(|(name, _)| *name == touch.name);
+            let path = folder.join(format!("{}.{}", touch.name, material_files::EXTENSION));
+            let file = material_files::MaterialFile {
+                touch,
+                ..like.map(|(_, file)| file.clone()).unwrap_or_default()
+            };
+            crate::files::write_whole(&path, material_files::write(&file))
+                .map_err(|why| why.to_string())?;
+            made += 1;
+        }
+        library.rescan();
+        self.set_materials(Vec::new());
+        Ok(made)
     }
 
     fn add_materials(&mut self, added: Vec<Material>) {

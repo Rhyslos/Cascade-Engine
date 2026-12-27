@@ -50,3 +50,54 @@ fn a_material_s_name_is_one_game_code_can_use() {
     assert!(name_trouble(&made, "", "Oak").is_none());
     assert_eq!(free_name(&made, "Wood"), "Wood2");
 }
+
+#[test]
+fn in_3d_materials_are_files_and_an_older_list_becomes_them() {
+    let base = std::env::temp_dir().join(format!("cascade-materials-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+    let root = crate::project::create_in(&base, "Yard", true).unwrap().root;
+    let mut editor = Editor::headless();
+    editor.open_project(&root).unwrap();
+    let names = ["Ice", "Metal", "Rubber", "Stone", "Wood"].map(String::from);
+    assert_eq!(editor.material_names(), names);
+    assert!(editor.project_materials().is_empty());
+    let own = |name: &str| Material {
+        name: name.into(),
+        heavy: 3.0,
+        ..Material::default()
+    };
+    editor.set_materials(vec![own("Clay"), own("Wood")]);
+    assert_eq!(editor.made_of_choices().len(), 6);
+    assert_eq!(
+        editor.make_materials_files(),
+        Ok(1),
+        "Wood's a file already"
+    );
+    assert!(editor.project_materials().is_empty());
+    let materials = editor.materials_now();
+    assert_eq!(materials.get("Clay").unwrap().heavy, 3.0);
+    let key = materials.key_of("Clay").unwrap().to_string();
+    let id = editor.world.spawn("Pot", game::world::Transform::default());
+    let is = game::in3d::In3d {
+        shape: Some(game::in3d::Shape3 {
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    editor.world.get_mut(id).unwrap().in3d = Some(Box::new(is));
+    let entry = editor
+        .library
+        .as_ref()
+        .unwrap()
+        .at("materials/Clay.cmaterial");
+    let dragged = crate::editor::library_panel::Dragged::of(entry.unwrap());
+    editor.drop_material(&dragged, Some(id));
+    let shape = editor.world.in3d(id).unwrap().shape.clone().unwrap();
+    assert_eq!((shape.material, shape.colour), (key, [1.0; 3]));
+    let choices = editor.made_of_choices();
+    assert!(made_of_problems(&editor.world, &choices).is_empty());
+    let said = made_of_problems(&editor.world, &choices[1..]);
+    assert!(said[0].words.contains("whose file is gone"), "{said:?}");
+    let _ = std::fs::remove_dir_all(&base);
+}

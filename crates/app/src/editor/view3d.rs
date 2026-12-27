@@ -99,7 +99,7 @@ const WORK_LIGHT: Day = Day {
 };
 
 /// `colour` as shares of 1.
-fn shares(colour: Color32) -> [f32; 3] {
+pub(super) fn shares(colour: Color32) -> [f32; 3] {
     let [r, g, b, _] = colour.to_array();
     [r, g, b].map(|v| f32::from(v) / 255.0)
 }
@@ -259,6 +259,8 @@ pub(super) struct Drawn3 {
     pub(super) models: OnCard,
     bits: super::bits3d::BitsOnCard,
     last: Option<(Scene, Vec<Solid>)>,
+    /// A material changed this frame: what wears it is drawn again.
+    pub(super) changed: bool,
 }
 
 /// How far off what's solid is outlined, in units, and how much of it.
@@ -304,7 +306,7 @@ fn mesh_from(known: &game::in3d::Triangles) -> Mesh {
 }
 
 impl Drawn3 {
-    fn new(gpu: &egui_wgpu::RenderState) -> Self {
+    pub(super) fn new(gpu: &egui_wgpu::RenderState) -> Self {
         let without = crate::graphics::is_without_a_card(&gpu.adapter);
         let mut solids = Solids::new(&gpu.device, &gpu.queue, without);
         let shapes = Is3::ALL
@@ -341,7 +343,36 @@ impl Drawn3 {
             models: OnCard::default(),
             bits: super::bits3d::BitsOnCard::default(),
             last: None,
+            changed: false,
         }
+    }
+
+    /// One of the shapes there are, a unit each way.
+    pub(super) fn shape_of(&self, is: Is3) -> Option<MeshId> {
+        self.shapes[Is3::ALL.iter().position(|one| *one == is)?]
+    }
+
+    /// Draws `things` into a picture of their own.
+    pub(super) fn draw_apart(
+        &mut self,
+        gpu: &egui_wgpu::RenderState,
+        target: &render::Target,
+        scene: &Scene,
+        things: &[Solid],
+    ) {
+        self.solids
+            .draw(&gpu.device, &gpu.queue, target, scene, things);
+    }
+
+    /// Notes that a material on the card changed.
+    pub(super) fn material_changed(&mut self) {
+        self.changed = true;
+        self.last = None;
+    }
+
+    /// The card's own part, to put things on it.
+    pub(super) fn solids(&mut self) -> &mut Solids {
+        &mut self.solids
     }
 
     /// Has the triangles of every shape of `world` that has its own on the
@@ -576,7 +607,7 @@ impl Editor {
             drawn.last = None;
         }
         drawn.keep_own_shapes(gpu, &self.world);
-        let on_card = (&mut drawn.solids, &drawn.models);
+        let on_card = (&mut drawn.solids, &drawn.models, &self.material_looks);
         if drawn.bits.follow(gpu, on_card, &self.world) {
             drawn.last = None;
         }
@@ -610,6 +641,7 @@ impl Editor {
             drawn.last = None;
         }
         let waters = &drawn.waters;
+        let looks = &self.material_looks;
         let models = &drawn.models;
         let of_models = world.having(Kind::Model3);
         let of_models = of_models
@@ -624,6 +656,7 @@ impl Editor {
                 let is_picked = is_picked(world, picked, id);
                 Some(models.parts(&model.file).iter().map(move |part| Solid {
                     mesh: *part,
+                    wears: None,
                     stands: Stands { ways, at: place.at },
                     tint: flashed(world, id, if plain { [0.5; 3] } else { [1.0; 3] }),
                     shades: !model.no_shadow,
@@ -644,6 +677,7 @@ impl Editor {
                 let tint = if plain { [0.5; 3] } else { [1.0; 3] };
                 Some(drawn.grounds.pieces(id).map(move |mesh| Solid {
                     mesh,
+                    wears: None,
                     stands: Stands { ways, at: place.at },
                     tint,
                     shades: true,
@@ -669,16 +703,24 @@ impl Editor {
                     (None, shape) => shape.as_ref().is_some_and(|s| s.no_shadow),
                 };
                 let is_picked = is_picked(world, picked, id);
-                Some(drawn.bits.parts(id).iter().map(move |part| Solid {
-                    mesh: *part,
-                    stands: Stands {
-                        ways,
-                        at: place.point(middle),
-                    },
-                    tint: flashed(world, id, if plain { [0.5; 3] } else { [1.0; 3] }),
-                    shades: !no_shadow,
-                    picked: is_picked,
-                    stays_out: false,
+                let wears = match (&is.model, &is.shape) {
+                    (None, Some(shape)) => looks.skin(&shape.material),
+                    _ => None,
+                };
+                let parts = drawn.bits.parts(id).iter().enumerate();
+                Some(parts.filter_map(move |(n, part)| {
+                    Some(Solid {
+                        mesh: (*part)?,
+                        wears: wears.filter(|_| n == 0),
+                        stands: Stands {
+                            ways,
+                            at: place.point(middle),
+                        },
+                        tint: flashed(world, id, if plain { [0.5; 3] } else { [1.0; 3] }),
+                        shades: !no_shadow,
+                        picked: is_picked,
+                        stays_out: false,
+                    })
                 }))
             })
             .flatten();
@@ -694,6 +736,7 @@ impl Editor {
             if let Some(mesh) = waters.of(id) {
                 return Some(Solid {
                     mesh,
+                    wears: None,
                     stands: Stands {
                         ways: [0, 1, 2].map(|n| [0, 1, 2].map(|m| f32::from(u8::from(n == m)))),
                         at: place.at,
@@ -715,6 +758,7 @@ impl Editor {
                 .map(|s| (s * place.size - 2.0 * WITHIN).max(WITHIN));
             Some(Solid {
                 mesh: water?,
+                wears: None,
                 stands: Stands {
                     ways: [0, 1, 2].map(|n| place.turn.0[n].map(|v| v * size[n])),
                     at: along(place.at, place.turn.0[1], 2.0 * WITHIN),
@@ -747,6 +791,7 @@ impl Editor {
                 let size = [0, 1, 2].map(|n| measures[n] * place.size * felt[n]);
                 Some(Solid {
                     mesh,
+                    wears: looks.skin(&shape.material),
                     stands: Stands {
                         ways: [0, 1, 2].map(|n| place.turn.0[n].map(|v| v * size[n])),
                         at: place.at,
@@ -921,6 +966,7 @@ impl Editor {
         match dragged.kind {
             File::Entity => self.place_copy_at(&dragged, [0.0; 2], Some(place)),
             File::Model => self.place_model(&dragged, place),
+            File::Material => self.drop_material(&dragged, onto),
             File::Code | File::Flow => {
                 if let Some(id) = onto {
                     self.drop_code(id, &dragged.path);

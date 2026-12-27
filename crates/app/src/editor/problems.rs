@@ -615,6 +615,29 @@ pub(crate) fn file_problems(
                     }
                 }
             },
+            Kind::Material => {
+                match read(entry).and_then(|text| game::material_files::read(&text)) {
+                    Err(why) => problem(
+                        Weight::Error,
+                        format!("{} can't be read: {why}", entry.name()),
+                    ),
+                    Ok(material) => {
+                        let is_gone = |file: &&str| {
+                            crate::library::AssetId::parse(file)
+                                .is_none_or(|id| library.get(&id).is_none())
+                        };
+                        if material.look.pictures().any(|file| is_gone(&file)) {
+                            problem(
+                                Weight::Warning,
+                                format!(
+                                    "{} has a picture that's gone from the project: open it and choose another, or none.",
+                                    entry.name()
+                                ),
+                            );
+                        }
+                    }
+                }
+            }
             Kind::MadeSound => match read(entry).and_then(|text| sound::recipe::read(&text)) {
                 Err(why) => problem(
                     Weight::Error,
@@ -1173,10 +1196,15 @@ impl super::Editor {
                 &self.world,
                 self.project_palettes(),
             ));
-            found.extend(super::materials::material_problems(
-                &self.world,
-                self.project_materials(),
-            ));
+            if self.in_3d() {
+                let choices = self.made_of_choices();
+                found.extend(super::materials::made_of_problems(&self.world, &choices));
+            } else {
+                found.extend(super::materials::material_problems(
+                    &self.world,
+                    self.project_materials(),
+                ));
+            }
             found.extend(super::draw_layers::draw_layer_problems(&self.world));
         }
         found.sort_by_key(|p| p.weight);

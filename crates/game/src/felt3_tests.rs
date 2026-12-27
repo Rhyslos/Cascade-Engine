@@ -145,3 +145,37 @@ fn what_he_stands_on_is_told_by_its_material() {
     assert_eq!(world.ground_material3(id).as_deref(), Some("Stone"));
     assert_eq!(world.material3(id), Some("Wood"));
 }
+
+#[test]
+fn a_shape_feels_like_the_material_it_wears_and_code_changes_both() {
+    let file = |name: &str, heavy: f32| Material {
+        name: name.into(),
+        heavy,
+        ..Material::default()
+    };
+    let (oak, iron) = ("00000000000000aa", "00000000000000bb");
+    let files = [(oak, file("Oak", 0.7)), (iron, file("Iron", 7.8))];
+    let files = files.map(|(key, m)| (key.to_string(), m));
+    let (mut world, id) = yard([0.0, 0.0, 0.0]);
+    let list = Material::ready_made();
+    world.set_materials(Materials::with_files(&list, &files));
+    let is = world.get_mut(id).unwrap().in3d.as_deref_mut().unwrap();
+    is.collider.as_mut().unwrap().material.clear();
+    is.shape.as_mut().unwrap().material = iron.into();
+    world.step_bodies3(TICK);
+    assert!((world.weight3(id).unwrap() - 7.8).abs() < 1e-3);
+    assert_eq!(world.material3(id), Some("Iron"), "by its name");
+    // The collider's own comes first, by a file's key or by name.
+    for (own, heavy) in [(oak, 0.7), ("Stone", 2.5)] {
+        let is = world.get_mut(id).unwrap().in3d.as_deref_mut().unwrap();
+        is.collider.as_mut().unwrap().material = own.into();
+        world.step_bodies3(TICK);
+        assert!((world.weight3(id).unwrap() - heavy).abs() < 1e-3, "{own}");
+    }
+    assert!(world.set_material3(id, "Oak"));
+    let is = world.in3d(id).unwrap();
+    assert_eq!(is.shape.as_ref().unwrap().material, oak, "it looks it too");
+    assert_eq!(world.material3(id), Some("Oak"));
+    assert!(world.set_material3(id, ""));
+    assert_eq!(world.material3(id), None);
+}

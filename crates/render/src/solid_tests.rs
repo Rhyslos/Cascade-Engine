@@ -40,6 +40,7 @@ fn stands(at: V3, size: V3) -> Stands {
 fn solid(mesh: MeshId, at: V3, size: V3) -> Solid {
     Solid {
         mesh,
+        wears: None,
         stands: stands(at, size),
         tint: [1.0; 3],
         shades: true,
@@ -425,6 +426,77 @@ fn a_bump_is_lit_from_the_side_it_leans_to_however_its_looked_at() {
             assert!(to > from + 60, "turned {turned}: {to} {from}");
         }
     }
+}
+
+#[test]
+fn a_picture_laid_in_units_keeps_its_size_and_isnt_mirrored_on_any_side() {
+    let Some((device, queue)) = gpu() else {
+        return;
+    };
+    let mut solids = Solids::new(&device, &queue, true);
+    // Red on the left, blue on the right; dark along its foot.
+    let mut pixels = Vec::new();
+    for y in 0..16 {
+        for x in 0..16 {
+            let dark = if y >= 12 { 40 } else { 250 };
+            pixels.extend(if x < 8 {
+                [dark, 0, 0, 255]
+            } else {
+                [0, 0, dark, 255]
+            });
+        }
+    }
+    let picture = Picture {
+        size: [16, 16],
+        pixels: &pixels,
+        is_sharp: true,
+        repeats: [true; 2],
+    };
+    let skin = Skin {
+        picture: Some(picture),
+        laid: Some(2.0),
+        rough: 1.0,
+        ..Skin::default()
+    };
+    let mesh = Mesh {
+        skin: Some(solids.add_skin(&device, &queue, &skin)),
+        ..box_mesh([255; 4])
+    };
+    let mesh = solids.add_mesh(&device, &queue, &mesh).unwrap();
+    let target = Target::new(&device, SIZE);
+    for right in [0.0, 90.0, 180.0, 270.0] {
+        let (s, c) = f32::to_radians(right).sin_cos();
+        let eye = Eye::looking([-20.0 * s, 1.0, -20.0 * c], right, 0.0, Width::Flat(6.0));
+        let day = Day {
+            to_sun: [-s, 0.5, -c],
+            fog: None,
+            ..Day::default()
+        };
+        let seen = Scene { day, ..scene(eye) };
+        // Four units each way: two pictures across it, from its middle.
+        let all = [solid(mesh, [0.0, -1.0, 0.0], [4.0, 4.0, 4.0])];
+        solids.draw(&device, &queue, &target, &seen, &all);
+        let pixels = read(&device, &queue, &target);
+        // Twenty pixels a unit; the middle of each half in turn.
+        let across = [50.0, 70.0, 90.0, 110.0].map(|x| pixel(&pixels, [x, 50.0]));
+        let is_red = across.map(|[r, _, b]| r > b);
+        assert_eq!(is_red, [true, false, true, false], "{right}: {across:?}");
+        let [high, foot] = [77.0, 95.0].map(|y| pixel(&pixels, [50.0, y])[0]);
+        assert!(high > foot + 60, "{right}: upright, {high} {foot}");
+    }
+    // Where it's turned as much every way, it's shared between all three.
+    let share = 1.0 / 3.0_f32.sqrt();
+    let mut mesh = box_mesh([255; 4]);
+    for corner in &mut mesh.corners {
+        corner.out = [-share, share, -share];
+    }
+    mesh.skin = Some(solids.add_skin(&device, &queue, &skin));
+    let mesh = solids.add_mesh(&device, &queue, &mesh).unwrap();
+    let seen = scene(Eye::looking([0.0, 1.0, -20.0], 0.0, 0.0, Width::Flat(6.0)));
+    let all = [solid(mesh, [0.0, -1.0, 0.0], [4.0, 4.0, 4.0])];
+    solids.draw(&device, &queue, &target, &seen, &all);
+    let there = pixel(&read(&device, &queue, &target), [50.0, 60.0]);
+    assert!(there.iter().sum::<i32>() > 30, "{there:?}");
 }
 
 #[test]

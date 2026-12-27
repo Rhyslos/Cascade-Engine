@@ -1460,3 +1460,8 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **What two things moved by code pinch isn't pressed harder and harder,** so it slips out where it used to shoot off at 30 metres a second. *Alternative:* a strength on every gate and door, which code can still set.
 - **The 3D yard is a sample called Playground, seen through the hero's own eyes:** left click throws, right click holds, G is a bomb, F slices, Q slows the world. *Alternative:* seen from behind, as the other samples are.
 - **What shines mirrors the sky, not what stands round it.** Polished metal shows the sky and the ground's light, and the sun. *Alternative:* mirroring the level itself, planned later with light.
+- **In 3D a thing's collider feels like the material its shape wears,** unless another is chosen on its Collider card. *Alternative:* the two always chosen apart.
+- **A material keeps its pictures one size in metres** on whatever wears it, two metres of brick on a small box and a long wall alike, and never upside down or mirrored. *Alternative:* stretched to fit each side.
+- **`entity.material` in code changes the look and the feel at once,** in 3D. *Alternative:* a call for each.
+- **A new 3D project has five material files** (Ice, Metal, Rubber, Stone and Wood) in a folder called materials, and no list in Project settings. An older 3D project's list has a button that makes files of it. *Alternative:* both kinds side by side.
+- **A picture of bumps can be of heights or of the blue kind,** told apart by its colours. *Alternative:* saying which on the page.

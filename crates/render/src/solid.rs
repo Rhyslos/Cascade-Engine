@@ -85,6 +85,9 @@ pub struct Skin<'a> {
     pub bump_picture: Option<Picture<'a>>,
     /// How far they lean: 1 as the picture has them.
     pub bumps: f32,
+    /// How many units wide one picture lies on it, straight onto each side,
+    /// however big the shape is: none to lie as its corners say.
+    pub laid: Option<f32>,
     /// Cut away where it's less solid than this.
     pub cut: Option<f32>,
     /// What's behind it shines through.
@@ -106,6 +109,7 @@ impl Default for Skin<'_> {
             has_dark: false,
             bump_picture: None,
             bumps: 1.0,
+            laid: None,
             cut: None,
             is_clear: false,
             both_sides: false,
@@ -144,6 +148,8 @@ pub struct Stands {
 pub struct Solid {
     /// Its shape.
     pub mesh: MeshId,
+    /// The skin it wears over its shape's own, if any.
+    pub wears: Option<SkinId>,
     /// Where it is.
     pub stands: Stands,
     /// Multiplied with its corners' colours.
@@ -327,8 +333,11 @@ struct Pictures {
     outlined: wgpu::BindGroup,
 }
 
-/// Neighbours in the list drawn together: a shape, and which of the list.
-type Run = (MeshId, std::ops::Range<u32>);
+/// Neighbours in the list drawn together: a shape in a skin, and which of the
+/// list.
+type Run = (Look, std::ops::Range<u32>);
+/// A shape, and the skin worn over its own.
+type Look = (MeshId, Option<SkinId>);
 
 /// What the card needs to draw in 3D, made once.
 #[derive(Debug)]
@@ -803,7 +812,7 @@ impl Solids {
     ) -> SkinId {
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("a skin"),
-            size: 48,
+            size: 64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -818,6 +827,7 @@ impl Solids {
                 is_there(skin.bump_picture.is_some(), skin.bumps),
                 is_there(skin.feel_picture.is_some() && skin.has_dark, 1.0),
             ],
+            [skin.laid.unwrap_or(0.0).max(0.0), 0.0, 0.0, 0.0],
         ];
         queue.write_buffer(&uniform, 0, bytemuck::cast_slice(&numbers));
         let pictures = [
@@ -865,12 +875,14 @@ impl Solids {
         }
     }
 
-    /// The skin `mesh` wears, and which it is.
-    fn worn(&self, mesh: MeshId) -> Option<(&Worn, usize)> {
+    /// The skin a shape's seen in, and which it is.
+    fn worn(&self, (mesh, over): Look) -> Option<(&Worn, usize)> {
         let loaded = self.meshes.get(mesh.0)?.as_ref()?;
-        let own = self.skins.get(loaded.skin).filter(|_| !self.plain);
+        let over = over.filter(|skin| self.skins.get(skin.0).is_some_and(Option::is_some));
+        let skin = over.map_or(loaded.skin, |skin| skin.0);
+        let own = self.skins.get(skin).filter(|_| !self.plain);
         let own = own.and_then(Option::as_ref);
-        let own = own.map(|worn| (worn, loaded.skin));
+        let own = own.map(|worn| (worn, skin));
         own.or_else(|| Some((self.skins.first()?.as_ref()?, 0)))
     }
 
@@ -975,8 +987,9 @@ impl Solids {
             .iter()
             .filter_map(|s| self.ball(s).map(|(at, round)| (s, at, round)))
             .collect();
-        if !all.is_sorted_by_key(|(s, ..)| s.mesh) {
-            all.sort_by_key(|(s, ..)| s.mesh);
+        let look = |s: &Solid| (s.mesh, s.wears);
+        if !all.is_sorted_by_key(|(s, ..)| look(s)) {
+            all.sort_by_key(|(s, ..)| look(s));
         }
         let mut list: Vec<Instance> = Vec::with_capacity(2 * all.len());
         let mut runs = |keep: &dyn Fn(&Solid, V3, f32) -> bool| -> Vec<Run> {
@@ -985,15 +998,15 @@ impl Solids {
                 let n = list.len() as u32;
                 list.push(Instance::of(solid));
                 match runs.last_mut() {
-                    Some((mesh, range)) if *mesh == solid.mesh => range.end = n + 1,
-                    _ => runs.push((solid.mesh, n..n + 1)),
+                    Some((is, range)) if *is == look(solid) => range.end = n + 1,
+                    _ => runs.push((look(solid), n..n + 1)),
                 }
             }
             runs
         };
         let is_seen =
             |at: V3, round: f32| sides.iter().all(|(way, off)| dot(*way, at) + off >= -round);
-        let is_clear = |s: &Solid| self.worn(s.mesh).is_some_and(|(worn, _)| worn.is_clear);
+        let is_clear = |s: &Solid| self.worn(look(s)).is_some_and(|(worn, _)| worn.is_clear);
         let seen = runs(&|s, at, round| is_seen(at, round) && !is_clear(s));
         let shading = runs(&|s, at, round| s.shades && sun.meets(at, round) && !is_clear(s));
         let picked = runs(&|s, at, round| s.picked && is_seen(at, round));
@@ -1009,7 +1022,7 @@ impl Solids {
             .map(|(solid, _)| {
                 let n = list.len() as u32;
                 list.push(Instance::of(solid));
-                (solid.mesh, n..n + 1)
+                (look(solid), n..n + 1)
             })
             .collect();
 
@@ -1168,7 +1181,7 @@ impl Solids {
             return;
         }
         pass.set_vertex_buffer(1, self.instances.slice(..));
-        for (mesh, range) in runs {
+        for ((mesh, _), range) in runs {
             if let Some(Some(loaded)) = self.meshes.get(mesh.0) {
                 pass.set_vertex_buffer(0, loaded.corners.slice(..));
                 pass.set_index_buffer(loaded.order.slice(..), wgpu::IndexFormat::Uint32);

@@ -35,6 +35,8 @@ mod effect_preview;
 mod effects_tab;
 mod ends;
 mod input_page;
+mod material_looks;
+mod material_page;
 mod moment_page;
 mod new_files;
 mod project_settings;
@@ -134,6 +136,7 @@ mod sound_page;
 mod sound_settings;
 mod sounds;
 mod speed_window;
+mod stage3d;
 mod status_bar;
 mod steps;
 mod strands;
@@ -464,6 +467,8 @@ pub(crate) struct Editor {
     /// The sounds open on their pages.
     sound_page: sound_page::SoundPage,
     /// The moments open, each on its tab.
+    material_page: material_page::MaterialPage,
+    material_looks: material_looks::MaterialLooks,
     moment_page: moment_page::MomentPage,
     /// Whether File › Project settings is open on its tab, and in front.
     settings_open: bool,
@@ -652,6 +657,7 @@ impl Editor {
         self.renderer = Some(renderer);
         self.shown = None;
         self.drawn3 = None;
+        self.material_looks.forget_card();
         self.pictures.clear();
         self.recoloured = palettes::Recoloured::default();
         self.worn = seasons::Worn::default();
@@ -786,6 +792,8 @@ impl Editor {
             project_unkept: None,
             open_sheets: Default::default(),
             sound_page: sound_page::SoundPage::default(),
+            material_page: material_page::MaterialPage::default(),
+            material_looks: material_looks::MaterialLooks::default(),
             moment_page: moment_page::MomentPage::default(),
             settings_open: false,
             export_page: Default::default(),
@@ -1016,6 +1024,7 @@ impl Editor {
         self.drop_focus_on_change(ui.ctx());
         self.keep_screen_fonts(ui.ctx());
         self.keep_drawing();
+        self.keep_materials(ui.ctx(), gpu);
         self.library_room = egui::Rect::NOTHING;
         // A click anywhere gives the Delete key back to the level, unless
         // it lands in a list that claims it as it's drawn.
@@ -1114,6 +1123,7 @@ impl Editor {
             Front::Effect => self.effects_centre(&mut inside, view),
             Front::Sound => self.sound_centre(&mut inside, view),
             Front::Moment => self.moment_centre(&mut inside, view, Some(gpu)),
+            Front::Material => self.material_centre(&mut inside, view, gpu),
         }
         self.finish_frame(ui, &places, command);
     }
@@ -1197,6 +1207,7 @@ impl Editor {
             Front::Effect => self.effects_properties(ui, places.right),
             Front::Sound => self.sound_properties(ui, places.right),
             Front::Moment => self.moment_properties(ui, places.right),
+            Front::Material => self.material_properties(ui, places.right),
             Front::Conversation | Front::Flow => {}
             Front::Screen => self.screen_properties(ui, places.right),
             Front::Table(_) => self.table_properties(ui, places.right),

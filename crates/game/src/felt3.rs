@@ -13,10 +13,15 @@ const UNDER: f32 = 0.3;
 
 impl Materials {
     /// `own` with its material's numbers in place of its own; what it carries
-    /// along is its own's when it carries anything.
-    pub(crate) fn felt3(&self, own: &Collider3) -> Collider3 {
+    /// along is its own's when it carries anything. With no material of its own
+    /// it's made of the one its shape has `worn`.
+    pub(crate) fn felt3(&self, own: &Collider3, worn: &str) -> Collider3 {
         let mut felt = own.clone();
-        if let Some(material) = self.get(&own.material) {
+        if felt.material.is_empty() {
+            felt.material = worn.to_string();
+        }
+        if let Some(material) = self.get(&felt.material).cloned() {
+            felt.material.clone_from(&material.name);
             (felt.grip, felt.bounce) = (material.grip, material.bounce);
             (felt.rolls, felt.wins) = (material.rolls, material.wins);
             felt.heavy = material.heavy.clamp(HEAVY[0], HEAVY[1]);
@@ -28,8 +33,9 @@ impl Materials {
     }
 
     /// What a cubic metre of something with `own` weighs, in tonnes.
-    pub fn heavy3(&self, own: &Collider3) -> f32 {
-        self.felt3(own).heavy
+    /// with a shape that's `worn` a material.
+    pub fn heavy3(&self, own: &Collider3, worn: &str) -> f32 {
+        self.felt3(own, worn).heavy
     }
 }
 
@@ -83,8 +89,33 @@ impl World {
 
     /// The material `id` is made of in a 3D level.
     pub fn material3(&self, id: EntityId) -> Option<&str> {
-        let material = &self.in3d(id)?.collider.as_ref()?.material;
-        Some(material.as_str()).filter(|m| !m.is_empty())
+        let is = self.in3d(id)?;
+        let own = is.collider.as_ref().map(|c| c.material.as_str());
+        let worn = || is.shape.as_ref().map(|s| s.material.as_str());
+        let material = own.filter(|m| !m.is_empty()).or_else(worn)?;
+        Some(self.materials.called(material)).filter(|m| !m.is_empty())
+    }
+
+    /// Has `id` be made of the material called `name`, or of none, in a 3D
+    /// level: its shape looks like it too, if that's a file with a look. Whether
+    /// it has anything to be made of it.
+    pub fn set_material3(&mut self, id: EntityId, name: &str) -> bool {
+        let key = self.materials.key_of(name).unwrap_or(name).to_string();
+        let looks = name.is_empty() || key != name;
+        let Some(is) = self.get_mut(id).and_then(|e| e.in3d.as_deref_mut()) else {
+            return false;
+        };
+        match (&mut is.shape, &mut is.collider) {
+            (Some(shape), collider) if looks => {
+                shape.material = key;
+                if let Some(collider) = collider {
+                    collider.material.clear();
+                }
+            }
+            (_, Some(collider)) => collider.material = name.to_string(),
+            _ => return false,
+        }
+        true
     }
 
     /// The material of the earth of the ground `id` at a place, if that has one.
@@ -92,7 +123,7 @@ impl World {
         let ground = self.in3d(id)?.ground.as_deref()?;
         let [x, _, z] = self.place3(id)?.into_own(at);
         let material = &ground.earth_at(x, z)?.material;
-        Some(material.as_str()).filter(|m| !m.is_empty())
+        Some(self.materials.called(material)).filter(|m| !m.is_empty())
     }
 
     /// The material `id` is made of at a place in a 3D level.

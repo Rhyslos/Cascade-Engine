@@ -1119,7 +1119,12 @@ pub(crate) fn create_in(inside: &Path, name: &str, in_3d: bool) -> Result<Projec
             default_draw_layer: None,
             layers: Vec::new(),
             palettes: Vec::new(),
-            materials: game::materials::Material::ready_made(),
+            // In 3D each is a file.
+            materials: if in_3d {
+                Vec::new()
+            } else {
+                game::materials::Material::ready_made()
+            },
             actions: None,
             languages: Vec::new(),
             speakers: Vec::new(),
@@ -1137,6 +1142,14 @@ pub(crate) fn create_in(inside: &Path, name: &str, in_3d: bool) -> Result<Projec
         },
     };
     project.save()?;
+    if in_3d {
+        let folder = project.root.join(MATERIALS);
+        std::fs::create_dir(&folder).map_err(|e| format!("its folder couldn't be made: {e}"))?;
+        for (name, material) in game::material_files::ready_made() {
+            let name = format!("{name}.{}", game::material_files::EXTENSION);
+            write_file(&folder.join(name), &game::material_files::write(&material))?;
+        }
+    }
     let level = if in_3d {
         game::in3d::first_level()
     } else {
@@ -1181,6 +1194,9 @@ pub(crate) fn delete(root: &Path) -> Result<(), String> {
     open(root)?;
     trash::delete(root).map_err(|e| format!("it couldn't go to the Recycle Bin: {e}"))
 }
+
+/// The folder a 3D game's materials are in, as made.
+pub(crate) const MATERIALS: &str = "materials";
 
 /// Writes `text` to `path`: beside it first, then swapped in.
 fn write_file(path: &Path, text: &str) -> Result<(), String> {

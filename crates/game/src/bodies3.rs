@@ -575,9 +575,10 @@ impl Bodies3 {
                 let is = match &is.shape {
                     _ if is.broken.is_some() => As3::Bit(is.broken.clone()?),
                     Some(shape) => {
-                        // Its colour makes no difference to how solid it is.
+                        // Its look makes no difference to how solid it is.
                         let bare = Shape3 {
                             colour: [0.0; 3],
+                            material: String::new(),
                             no_shadow: false,
                             ..shape.clone()
                         };
@@ -591,7 +592,7 @@ impl Bodies3 {
                             if !earth.material.is_empty() {
                                 own.material.clone_from(&earth.material);
                             }
-                            world.materials.felt3(&own)
+                            world.materials.felt3(&own, "")
                         });
                         As3::Hills(Box::new(ground.clone()), earths.collect())
                     }
@@ -603,13 +604,15 @@ impl Bodies3 {
                         }
                     }
                 };
+                let worn = world.in3d(id)?.shape.as_ref();
+                let worn = worn.map_or("", |s| s.material.as_str());
                 Some(From3 {
                     whose: id,
                     is,
                     by: stands.size,
                     at: own.at,
                     turn: own.turn,
-                    collider: world.materials.felt3(collider),
+                    collider: world.materials.felt3(collider, worn),
                 })
             })
             .collect()

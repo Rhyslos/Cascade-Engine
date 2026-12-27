@@ -2,6 +2,7 @@
 //! graphics card, a shape's sides or its model cut down to it, for as long as
 //! the level has it.
 
+use super::material_looks::MaterialLooks;
 use super::model_files::OnCard;
 use game::broken3::Broken3;
 use game::in3d::V3;
@@ -21,14 +22,17 @@ pub(super) struct BitsOnCard {
 #[derive(Debug)]
 struct Kept {
     of: Arc<Broken3>,
-    /// Its shape's colour, or which of its model's parts were cut.
+    /// How its shape looks, or which of its model's parts were cut.
     from: Whose,
-    parts: Vec<MeshId>,
+    /// None for one with no sides.
+    parts: Vec<Option<MeshId>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Whose {
-    Shape(V3),
+    /// Its colour, and whether it wears a material, with the colour inside
+    /// that, if it has one.
+    Shape(V3, Option<Option<V3>>),
     Model(u64),
 }
 
@@ -38,23 +42,33 @@ fn dots([r, g, b]: V3) -> [u8; 4] {
     [one(r), one(g), one(b), 255]
 }
 
-/// The triangles of `bit`, broken off a shape of this `colour`.
-fn of_shape(bit: &Broken3, colour: V3) -> Mesh {
+/// The triangles of `bit`, broken off a shape of this `colour`. If that `wears`
+/// a material, what wears it's the first, and the sides where it broke, in a
+/// colour of their own, the second.
+fn of_shape(bit: &Broken3, colour: V3, wears: Option<Option<V3>>) -> Vec<Mesh> {
     let known = bit.triangles();
-    let (outside, inside) = (dots(colour), dots(bit.inside.unwrap_or(colour)));
+    let own = bit.inside.or(wears.flatten());
+    let (outside, inside) = (dots(colour), dots(own.unwrap_or(colour)));
     let corners = known.corners.iter().zip(bit.is_inside());
-    Mesh {
-        corners: corners
-            .map(|((at, out), is_inside)| Corner {
-                at: *at,
-                out: *out,
-                colour: if *is_inside { inside } else { outside },
-                on: [0.0; 2],
-            })
-            .collect(),
-        triangles: known.each.clone(),
+    let corners: Vec<Corner> = corners
+        .map(|((at, out), is_inside)| Corner {
+            at: *at,
+            out: *out,
+            colour: if *is_inside { inside } else { outside },
+            on: [0.0; 2],
+        })
+        .collect();
+    let mesh = |triangles: Vec<[u32; 3]>| Mesh {
+        corners: corners.clone(),
+        triangles,
         skin: None,
+    };
+    if wears.is_none() || own.is_none() {
+        return vec![mesh(known.each.clone())];
     }
+    let broke = |each: &&[u32; 3]| bit.is_inside().get(each[0] as usize) == Some(&true);
+    let (within, without) = known.each.iter().partition(|each| broke(each));
+    vec![mesh(without), mesh(within)]
 }
 
 /// A bit to be put on the card: its entity, what it is, what it's of, and its
@@ -65,7 +79,7 @@ type New<'a> = (EntityId, Arc<Broken3>, Whose, Option<&'a str>);
 /// breaking would hold the game up.
 fn meshes_of(new: &[New<'_>], models: &OnCard) -> Vec<Vec<Mesh>> {
     let one = |(_, bit, from, file): &New<'_>| match (from, file) {
-        (Whose::Shape(colour), _) => vec![of_shape(bit, *colour)],
+        (Whose::Shape(colour, wears), _) => of_shape(bit, *colour, *wears),
         (Whose::Model(_), Some(file)) => models.cut_down(file, bit),
         _ => Vec::new(),
     };
@@ -88,8 +102,9 @@ fn meshes_of(new: &[New<'_>], models: &OnCard) -> Vec<Vec<Mesh>> {
 }
 
 impl BitsOnCard {
-    /// The triangles of the bit `id`, coloured already.
-    pub(super) fn parts(&self, id: EntityId) -> &[MeshId] {
+    /// The triangles of the bit `id`, coloured already. Of a shape's, only the
+    /// first are what wears its material.
+    pub(super) fn parts(&self, id: EntityId) -> &[Option<MeshId>] {
         self.kept.get(&id).map_or(&[], |kept| &kept.parts)
     }
 
@@ -98,7 +113,7 @@ impl BitsOnCard {
     pub(super) fn follow(
         &mut self,
         gpu: &eframe::egui_wgpu::RenderState,
-        (solids, models): (&mut Solids, &OnCard),
+        (solids, models, looks): (&mut Solids, &OnCard, &MaterialLooks),
         world: &World,
     ) -> bool {
         let mut had = std::mem::take(&mut self.kept);
@@ -112,7 +127,10 @@ impl BitsOnCard {
             };
             let from = match (&is.model, &is.shape) {
                 (Some(model), _) => models.serial(&model.file).map(Whose::Model),
-                (None, shape) => shape.as_ref().map(|shape| Whose::Shape(shape.colour)),
+                (None, shape) => shape.as_ref().map(|shape| {
+                    let wears = !shape.material.is_empty();
+                    Whose::Shape(shape.colour, wears.then(|| looks.inside(&shape.material)))
+                }),
             };
             let Some(from) = from else {
                 continue;
@@ -122,7 +140,10 @@ impl BitsOnCard {
                     self.kept.insert(id, kept);
                     continue;
                 }
-                kept.parts.into_iter().for_each(|m| solids.forget(m));
+                kept.parts
+                    .into_iter()
+                    .flatten()
+                    .for_each(|m| solids.forget(m));
             }
             any = true;
             let file = is.model.as_ref().map(|model| model.file.as_str());
@@ -131,7 +152,7 @@ impl BitsOnCard {
         for ((id, of, from, _), meshes) in new.iter().zip(meshes_of(&new, models)) {
             let parts = meshes
                 .iter()
-                .filter_map(|mesh| solids.add_mesh(&gpu.device, &gpu.queue, mesh));
+                .map(|mesh| solids.add_mesh(&gpu.device, &gpu.queue, mesh));
             let kept = Kept {
                 parts: parts.collect(),
                 of: of.clone(),
@@ -141,8 +162,35 @@ impl BitsOnCard {
         }
         for kept in had.into_values() {
             any = true;
-            kept.parts.into_iter().for_each(|m| solids.forget(m));
+            kept.parts
+                .into_iter()
+                .flatten()
+                .for_each(|m| solids.forget(m));
         }
         any
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn where_a_bit_broke_wears_no_material_when_its_got_a_colour_inside() {
+        let corners = [0.0, 1.0].map(|x| [0.0, 1.0].map(|y| [0.0, 1.0].map(|z| [x, y, z])));
+        let cell = game::broken3::Cell3 {
+            solids: vec![corners.concat().concat()],
+            cuts: vec![([1.0, 0.0, 0.0], 1.0)],
+        };
+        let sides = |inside: Option<V3>, wears| {
+            let bit = Broken3::new(vec![cell.clone()], inside);
+            let meshes = of_shape(&bit, [1.0; 3], wears);
+            meshes.iter().map(|m| m.triangles.len()).collect::<Vec<_>>()
+        };
+        let red = Some([1.0, 0.0, 0.0]);
+        assert_eq!(sides(red, None), [12], "all in its colours");
+        assert_eq!(sides(None, Some(None)), [12], "all in its material");
+        assert_eq!(sides(None, Some(red)), [10, 2]);
+        assert_eq!(sides(red, Some(None)), [10, 2]);
     }
 }
