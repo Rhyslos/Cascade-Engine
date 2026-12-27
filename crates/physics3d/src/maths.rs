@@ -202,6 +202,11 @@ pub struct M3 {
 }
 
 impl M3 {
+    /// Not turned.
+    pub const NONE: M3 = M3 {
+        ways: [v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), v3(0.0, 0.0, 1.0)],
+    };
+
     /// `of`, told in these ways, as the world's ways lie.
     pub fn squares(&self, of: &S3) -> S3 {
         let [a, b, c] = self.ways;
@@ -629,6 +634,14 @@ impl Bounds {
             && self.high.y >= other.low.y
             && self.low.z <= other.high.z
             && self.high.z >= other.low.z
+    }
+
+    /// Whether all of `corners` are past one of its sides.
+    #[inline]
+    pub fn is_past(&self, corners: &[V3; 3]) -> bool {
+        let [a, b, c] = corners;
+        let (low, high) = (a.least(*b).least(*c), a.most(*b).most(*c));
+        !self.meets(&Bounds::new(low, high))
     }
 
     /// Whether all of the other is in this one.

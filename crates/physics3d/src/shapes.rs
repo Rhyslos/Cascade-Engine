@@ -185,6 +185,8 @@ pub enum Shape {
     },
     /// One from outside the crate.
     Other(Arc<dyn Convex>),
+    /// Ground of triangles, that never falls.
+    Ground(Arc<crate::ground::Ground>),
 }
 
 impl PartialEq for Shape {
@@ -205,6 +207,7 @@ impl PartialEq for Shape {
                 },
             ) => (a, r) == (b, s),
             (Self::Other(a), Self::Other(b)) => Arc::ptr_eq(a, b),
+            (Self::Ground(a), Self::Ground(b)) => Arc::ptr_eq(a, b),
             _ => false,
         }
     }
@@ -253,6 +256,7 @@ impl Shape {
     pub fn solid(&self) -> &dyn Convex {
         match self {
             Self::Other(other) => other.as_ref(),
+            Self::Ground(ground) => ground.as_ref(),
             own => own,
         }
     }
@@ -284,6 +288,7 @@ impl Convex for Shape {
                 )
             }
             Self::Other(other) => other.farthest(way),
+            Self::Ground(ground) => ground.farthest(way),
         }
     }
 
@@ -296,6 +301,7 @@ impl Convex for Shape {
                 far - v3(towards(by, way.x), towards(by, way.y), towards(by, way.z))
             }
             Self::Other(other) => other.drawn_in(way, by),
+            Self::Ground(ground) => ground.drawn_in(way, by),
         }
     }
 
@@ -305,12 +311,14 @@ impl Convex for Shape {
             Self::Ball { round } | Self::Pill { round, .. } => *round,
             Self::Box { rounded, .. } => *rounded,
             Self::Other(other) => other.round(),
+            Self::Ground(ground) => ground.round(),
         }
     }
 
     fn rolls(&self) -> f32 {
         match self {
             Self::Other(other) => other.rolls(),
+            Self::Ground(ground) => ground.rolls(),
             own => own.round(),
         }
     }
@@ -339,6 +347,7 @@ impl Convex for Shape {
                 box_side(core, axis, way.three()[axis] < 0.0, side);
             }
             Self::Other(other) => other.side(way, side),
+            Self::Ground(ground) => ground.side(way, side),
         }
     }
 
@@ -373,6 +382,7 @@ impl Convex for Shape {
                 Bulk::even(size, hard)
             }
             Self::Other(other) => other.bulk(),
+            Self::Ground(ground) => ground.bulk(),
         }
     }
 
@@ -392,6 +402,7 @@ impl Convex for Shape {
                 }
             }
             Self::Other(other) => other.skin(hear),
+            Self::Ground(ground) => ground.skin(hear),
         }
     }
 }

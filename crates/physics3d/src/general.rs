@@ -487,6 +487,18 @@ pub fn cast(
 /// Where any two shapes touch.
 pub fn touch(a: &dyn Convex, turn_a: &M3, b: &dyn Convex, turn_b: &M3, apart: V3) -> Touch {
     let found = between(a, turn_a, b, turn_b, apart);
+    told(a, turn_a, b, turn_b, apart, &found)
+}
+
+/// Where two shapes touch, `found` being the way between them.
+pub(crate) fn told(
+    a: &dyn Convex,
+    turn_a: &M3,
+    b: &dyn Convex,
+    turn_b: &M3,
+    apart: V3,
+    found: &Between,
+) -> Touch {
     let along = |way: V3| apart_along(a, turn_a, b, turn_b, apart, way);
     let gap = along(found.way);
     if gap > MARGIN {

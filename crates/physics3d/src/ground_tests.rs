@@ -1,0 +1,395 @@
+use super::*;
+use crate::body::{Body, Key, Kind, Part};
+use crate::maths::{Place, Turn, v3};
+use crate::solids::Barrel;
+use crate::space::{Settings, Space};
+
+const TICK: f32 = 1.0 / 60.0;
+
+/// A number between -0.5 and 0.5, always the same for the same three.
+fn mix(i: usize, j: usize, k: u32) -> f32 {
+    let mut x = (i as u32).wrapping_mul(0x9E37_79B1)
+        ^ (j as u32).wrapping_mul(0x85EB_CA77)
+        ^ k.wrapping_mul(0xC2B2_AE3D);
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x2C1B_3C6D);
+    x ^= x >> 13;
+    (x & 0xffff) as f32 / 65_536.0 - 0.5
+}
+
+type High = dyn Fn(f32, f32) -> f32;
+
+/// Triangles over a level grid `long` by `wide` with corners every `each`,
+/// each `high` where it is, moved about by `shaken` of that. From -5 on, and as
+/// far to either side.
+fn hills(high: &High, long: f32, wide: f32, each: f32, shaken: f32) -> Vec<[V3; 3]> {
+    let (rows, lanes) = ((long / each) as usize, (wide / each) as usize);
+    let corner = |i: usize, j: usize| {
+        let x = (i as f32 + shaken * mix(i, j, 7)) * each - 5.0;
+        let z = (j as f32 + shaken * mix(i, j, 8)) * each - wide * 0.5;
+        v3(x, high(x, z), z)
+    };
+    let mut all = Vec::new();
+    for i in 0..rows {
+        for j in 0..lanes {
+            let [a, b, c, d] = [
+                corner(i, j),
+                corner(i, j + 1),
+                corner(i + 1, j),
+                corner(i + 1, j + 1),
+            ];
+            if (i + j) % 2 == 0 {
+                all.extend([[a, b, c], [d, c, b]]);
+            } else {
+                all.extend([[a, b, d], [a, d, c]]);
+            }
+        }
+    }
+    all
+}
+
+fn ground_of(triangles: Vec<[V3; 3]>, grip: f32) -> Shape {
+    let surface = Surface {
+        grip,
+        rolls: 0.0,
+        ..Surface::default()
+    };
+    let all = triangles.into_iter().map(|t| (t, 0));
+    Ground::new(all, vec![surface]).unwrap().into()
+}
+
+fn stand(space: &mut Space, key: Key, shape: Shape) {
+    let body = Body {
+        kind: Kind::Still,
+        ..Body::default()
+    };
+    space.put(key, body, vec![Part::new(shape)]).unwrap();
+}
+
+fn space() -> Space {
+    Space::new(Settings::default())
+}
+
+/// The ground's key: what falls comes before what it falls on.
+const LAND: Key = 1 << 48;
+
+/// The shapes that go over it, and how far each one's middle is from what it
+/// stands on.
+fn movers() -> [(&'static str, Shape, f32); 5] {
+    let barrel = Shape::Other(Arc::new(Barrel::new(0.3, 0.4).unwrap()));
+    [
+        ("box", Shape::a_box(1.0, 1.0, 1.0), 0.5),
+        ("long box", Shape::a_box(2.0, 0.2, 0.3), 0.1),
+        ("ball", Shape::ball(0.5), 0.5),
+        (
+            "pill",
+            Shape::Pill {
+                half: 0.4,
+                round: 0.3,
+            },
+            0.7,
+        ),
+        ("barrel", barrel, 0.3),
+    ]
+}
+
+/// What `shape` does sent along x at `speed`, landing askew: its highest hop
+/// over where it should be or how far it's sunk, its slowest and its fastest
+/// spin, once it's lain half a second.
+fn slides(space: &mut Space, shape: Shape, up: f32, speed: f32, high: &High) -> [f32; 3] {
+    let is_pill = matches!(shape, Shape::Pill { .. });
+    let body = Body {
+        place: Place::at(v3(0.0, high(0.0, 0.31) + up + 0.05, 0.31)),
+        turn: Turn::about(V3::UP, -0.4),
+        moving: v3(speed, 0.0, 0.0),
+        // A pill on its end falls over by itself, which isn't the ground's doing.
+        turn_locks: if is_pill {
+            [true, false, true]
+        } else {
+            [false; 3]
+        },
+        sleeps: false,
+        ..Body::default()
+    };
+    let mut part = Part::new(shape);
+    part.surface.grip = 0.0;
+    part.surface.rolls = 0.0;
+    space.put(1, body, vec![part]).unwrap();
+    let far = if speed < 3.0 { 12.0 } else { 40.0 };
+    let (mut hop, mut slowest, mut spin) = (0.0f32, f32::INFINITY, 0.0f32);
+    for n in 0..1_200 {
+        space.step(TICK);
+        let state = space.state(1).unwrap();
+        if state.place.x > far {
+            break;
+        }
+        if n > 30 {
+            let at = state.place.near();
+            hop = hop.max((at.y - up - high(at.x, at.z)).abs() - SLOP);
+            slowest = slowest.min(state.moving.x);
+            spin = spin.max(state.spinning.length());
+        }
+    }
+    [hop, slowest / speed, spin]
+}
+
+#[test]
+fn nothing_trips_on_level_ground_however_its_cut() {
+    let level: &High = &|_, _| 0.0;
+    for each in [1.0, 0.3] {
+        let triangles = hills(level, 50.0, 6.0, each, 0.6);
+        let ground = ground_of(triangles, 0.0);
+        for (name, shape, up) in movers() {
+            for speed in [2.0, 10.0, 25.0] {
+                let mut space = space();
+                stand(&mut space, LAND, ground.clone());
+                let [hop, slowest, spin] = slides(&mut space, shape.clone(), up, speed, level);
+                assert!(
+                    hop < 0.001 && slowest > 0.99 && spin < 0.05,
+                    "{name} at {speed} on {each}: {hop} {slowest} {spin}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn over_hills_and_creases_it_goes_as_over_the_same_cut_finer() {
+    let shapes: [(&str, &High); 3] = [
+        ("valley", &|x, _| 0.004 * (x - 18.0) * (x - 18.0)),
+        ("hill", &|x, _| -0.0008 * (x - 18.0) * (x - 18.0)),
+        ("crease", &|x, _| (x - 12.0).max(0.0) * 0.21),
+    ];
+    for (what, high) in shapes {
+        for (name, shape, up) in movers().into_iter().filter(|m| m.0 != "pill") {
+            for speed in [4.0, 10.0] {
+                let ends = [1.0, 0.25].map(|each| {
+                    let mut space = space();
+                    let ground = ground_of(hills(high, 45.0, 5.0, each, 0.0), 0.0);
+                    stand(&mut space, LAND, ground);
+                    let body = Body {
+                        place: Place::at(v3(0.0, high(0.0, 0.0) + up + 0.02, 0.13)),
+                        moving: v3(speed, 0.0, 0.0),
+                        sleeps: false,
+                        ..Body::default()
+                    };
+                    let mut part = Part::new(shape.clone());
+                    (part.surface.grip, part.surface.rolls) = (0.0, 0.0);
+                    space.put(1, body, vec![part]).unwrap();
+                    for _ in 0..(20.0 / speed / TICK) as u32 {
+                        space.step(TICK);
+                    }
+                    space.state(1).unwrap().place.near()
+                });
+                let off = (ends[0] - ends[1]).length();
+                assert!(off < 0.5, "{name} at {speed} over a {what}: {ends:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn things_come_to_rest_on_fine_and_rough_ground_and_none_is_lost() {
+    let rough: &High = &|x, z| 0.5 * (x * 0.9).sin() * (z * 0.7).cos() + 0.2 * (x * 2.3).cos();
+    let mut space = space();
+    stand(
+        &mut space,
+        LAND,
+        ground_of(hills(rough, 40.0, 40.0, 0.4, 0.3), 0.8),
+    );
+    for n in 0..300u64 {
+        let i = n as usize;
+        let (_, shape, _) = movers()[i % 5].clone();
+        let at = v3(
+            5.0 + 20.0 * (mix(i, 1, 1) + 0.5),
+            3.0 + 0.1 * n as f32,
+            24.0 * mix(i, 2, 2),
+        );
+        let body = Body {
+            place: Place::at(at),
+            turn: Turn::about(v3(0.6, 0.0, 0.8), 3.0 * mix(i, 3, 3)),
+            spin_slows: 0.3,
+            ..Body::default()
+        };
+        let mut part = Part::new(shape);
+        part.surface.rolls = 0.1;
+        space.put(1 + n, body, vec![part]).unwrap();
+    }
+    for _ in 0..60 * 25 {
+        space.step(TICK);
+    }
+    let mut asleep = 0;
+    for n in 0..300u64 {
+        let state = space.state(1 + n).unwrap();
+        let at = state.place.near();
+        if at.x > -4.0 && at.x < 34.0 && at.z.abs() < 19.0 {
+            assert!(at.y > rough(at.x, at.z) - 0.1, "{n} fell through: {at:?}");
+        }
+        asleep += i32::from(!state.awake);
+    }
+    assert!(asleep > 240, "{asleep} of 300 lie still");
+}
+
+/// The twelve triangles of a box, facing out.
+fn box_of(low: V3, high: V3) -> Vec<[V3; 3]> {
+    let half = (high - low) * 0.5;
+    let middle = (high + low) * 0.5;
+    let mut all = Vec::new();
+    Shape::a_box(2.0 * half.x, 2.0 * half.y, 2.0 * half.z)
+        .skin(&mut |t| all.push(t.map(|p| p + middle)));
+    all
+}
+
+#[test]
+fn a_closed_model_is_solid_all_round_and_fast_things_stop_at_it() {
+    let wall = ground_of(box_of(v3(5.0, -3.0, -3.0), v3(5.1, 3.0, 3.0)), 0.5);
+    // Long ones swing past their ends: that's for what stops spinning things.
+    for (name, shape, _) in movers().into_iter().filter(|m| m.0 != "long box") {
+        for n in 0..10 {
+            let mut space = Space::new(Settings {
+                gravity: V3::ZERO,
+                ..Settings::default()
+            });
+            stand(&mut space, LAND, wall.clone());
+            let body = Body {
+                place: Place::at(v3(0.17 * n as f32, 0.4 * mix(n, 0, 1), mix(n, 0, 2))),
+                turn: Turn::about(v3(0.0, 0.6, 0.8), mix(n, 0, 3) * 6.0),
+                moving: v3(100.0, 0.0, 0.0),
+                ..Body::default()
+            };
+            space.put(1, body, vec![Part::new(shape.clone())]).unwrap();
+            for _ in 0..60 {
+                space.step(TICK);
+                let x = space.state(1).unwrap().middle.x;
+                assert!(x < 5.0, "{name} {n} went through: {x}");
+            }
+        }
+    }
+}
+
+#[test]
+fn something_half_on_ice_and_half_on_grass_turns_towards_the_grass() {
+    let slab = |low: f32, high: f32| {
+        [
+            [v3(-9.0, 0.0, low), v3(-9.0, 0.0, high), v3(90.0, 0.0, low)],
+            [v3(90.0, 0.0, high), v3(90.0, 0.0, low), v3(-9.0, 0.0, high)],
+        ]
+    };
+    let all = slab(-9.0, 0.0)
+        .map(|t| (t, 0))
+        .into_iter()
+        .chain(slab(0.0, 9.0).map(|t| (t, 1)));
+    let grips = [0.0, 0.8].map(|grip| Surface {
+        grip,
+        ..Surface::default()
+    });
+    let ground: Shape = Ground::new(all, grips.to_vec()).unwrap().into();
+    let mut space = space();
+    stand(&mut space, LAND, ground);
+    let body = Body {
+        place: Place::new(0.0, 0.25, 0.0),
+        moving: v3(8.0, 0.0, 0.0),
+        ..Body::default()
+    };
+    space
+        .put(1, body, vec![Part::new(Shape::a_box(1.5, 0.5, 1.5))])
+        .unwrap();
+    for _ in 0..30 {
+        space.step(TICK);
+    }
+    let state = space.state(1).unwrap();
+    // The side on the grass, forward of it, drags: it turns from right to
+    // forward.
+    assert!(state.spinning.y < -0.5, "{state:?}");
+    assert!((state.place.y - 0.25).abs() < 0.01);
+}
+
+#[test]
+fn a_crate_on_fine_ground_touches_it_once_and_sleeps() {
+    let level: &High = &|_, _| 0.0;
+    let mut space = space();
+    stand(
+        &mut space,
+        LAND,
+        ground_of(hills(level, 10.0, 6.0, 0.3, 0.5), 0.6),
+    );
+    let body = Body {
+        place: Place::new(0.0, 0.6, 0.0),
+        ..Body::default()
+    };
+    space
+        .put(1, body, vec![Part::new(Shape::a_box(1.0, 1.0, 1.0))])
+        .unwrap();
+    for _ in 0..20 {
+        space.step(TICK);
+    }
+    assert_eq!(space.counts().points, 4);
+    assert_eq!(space.meetings(1).len(), 4);
+    for _ in 0..60 {
+        space.step(TICK);
+    }
+    let state = space.state(1).unwrap();
+    assert!(!state.awake && (state.place.y - 0.5).abs() < 0.004);
+}
+
+#[test]
+fn what_cant_be_ground_says_why_and_slivers_are_left_out() {
+    let one = [v3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)];
+    let made =
+        |all: Vec<[V3; 3]>| Ground::new(all.into_iter().map(|t| (t, 0)), vec![Surface::default()]);
+    assert_eq!(made(vec![one, [one[0]; 3]]).unwrap().count(), 1);
+    assert!(made(vec![[one[0]; 3]]).is_err());
+    assert!(made(vec![[v3(f32::NAN, 0.0, 0.0), one[1], one[2]]]).is_err());
+    assert!(Ground::new([(one, 1)], vec![Surface::default()]).is_err());
+    let mut space = space();
+    let falls = space.put(
+        1,
+        Body::default(),
+        vec![Part::new(ground_of(vec![one], 0.5))],
+    );
+    assert!(falls.unwrap_err().to_string().contains("can't fall"));
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_things_on_ground() {
+    let rough: &High = &|x, z| 0.4 * (x * 0.5).sin() * (z * 0.4).cos();
+    let triangles = hills(rough, 112.0, 112.0, 0.5, 0.3);
+    let many = triangles.len();
+    let start = std::time::Instant::now();
+    let ground = ground_of(triangles, 0.6);
+    println!(
+        "scale | ground of {many} triangles made ready in {:.0} ms",
+        start.elapsed().as_secs_f64() * 1.0e3
+    );
+    let mut space = Space::new(Settings {
+        sleep_after: 1.0e9,
+        ..Settings::default()
+    });
+    stand(&mut space, LAND, ground);
+    for n in 0..200u64 {
+        let at = v3(
+            10.0 + (n % 15) as f32 * 2.5,
+            2.0,
+            (n / 15) as f32 * 2.5 - 17.0,
+        );
+        let body = Body {
+            place: Place::at(at),
+            ..Body::default()
+        };
+        let shape = Shape::a_box(1.0, 1.0, 1.0);
+        space.put(1 + n, body, vec![Part::new(shape)]).unwrap();
+    }
+    let mut took: Vec<f64> = (0..300)
+        .map(|_| {
+            let start = std::time::Instant::now();
+            space.step(TICK);
+            start.elapsed().as_secs_f64() * 1.0e3
+        })
+        .collect();
+    took.sort_by(f64::total_cmp);
+    println!(
+        "scale | 200 crates on {many} triangles | {:.2} ms a tick, {:.2} the slowest (budget 3 ms)",
+        took[150], took[299]
+    );
+}
