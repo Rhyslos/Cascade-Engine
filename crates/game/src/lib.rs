@@ -7,6 +7,7 @@
 //! editor, and the renderer only draws what it's handed.
 
 pub mod areas;
+pub mod areas3;
 pub mod asking;
 pub mod bodies;
 mod bodies3;

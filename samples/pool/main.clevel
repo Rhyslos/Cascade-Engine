@@ -1,0 +1,222 @@
+format = 2
+
+[[entity]]
+name = "Sun"
+[entity.in3d]
+position = [-4.0, 9.0, -4.0]
+turn = [45.25, 45.0, 0.0]
+[entity.in3d.sun]
+
+[[entity]]
+name = "Camera"
+[entity.in3d]
+position = [-12.0, 8.0, -14.0]
+turn = [24.0, 38.0, 0.0]
+[entity.in3d.camera]
+angle = 50.0
+
+[[entity]]
+name = "Bottom"
+[entity.in3d]
+position = [0.0, -0.5, 0.0]
+[entity.in3d.shape]
+size = [17.0, 0.5, 17.0]
+colour = [0.42, 0.44, 0.46]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Left"
+[entity.in3d]
+position = [-8.25, 0.0, 0.0]
+[entity.in3d.shape]
+size = [0.5, 3.5, 17.0]
+colour = [0.36, 0.36, 0.38]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Right"
+[entity.in3d]
+position = [8.25, 0.0, 0.0]
+[entity.in3d.shape]
+size = [0.5, 3.5, 17.0]
+colour = [0.36, 0.36, 0.38]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Front"
+[entity.in3d]
+position = [0.0, 0.0, -8.25]
+[entity.in3d.shape]
+size = [16.0, 3.5, 0.5]
+colour = [0.36, 0.36, 0.38]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Back"
+[entity.in3d]
+position = [0.0, 0.0, 8.25]
+[entity.in3d.shape]
+size = [16.0, 3.5, 0.5]
+colour = [0.36, 0.36, 0.38]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Water"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+[entity.in3d.area]
+does = "water"
+size = [16.0, 3.0, 16.0]
+
+[[entity]]
+name = "Cork"
+[entity.in3d]
+position = [-5.0, 5.0, -4.0]
+[entity.in3d.shape]
+size = [1.0, 1.0, 1.0]
+colour = [0.72, 0.56, 0.4]
+[entity.in3d.collider]
+heavy = 0.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Wood"
+[entity.in3d]
+position = [-2.8, 5.0, -4.0]
+[entity.in3d.shape]
+size = [1.0, 1.0, 1.0]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Ice"
+[entity.in3d]
+position = [-0.5999999999999996, 5.0, -4.0]
+[entity.in3d.shape]
+size = [1.0, 1.0, 1.0]
+colour = [0.75, 0.86, 0.92]
+[entity.in3d.collider]
+heavy = 0.92
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick"
+[entity.in3d]
+position = [1.6000000000000005, 5.0, -4.0]
+[entity.in3d.shape]
+size = [1.0, 1.0, 1.0]
+colour = [0.6, 0.27, 0.2]
+[entity.in3d.collider]
+heavy = 1.9
+[entity.in3d.body]
+
+[[entity]]
+name = "Plank1"
+[entity.in3d]
+position = [-4.5, 4.5, 1.0]
+turn = [0.0, 0.0, 82.0]
+[entity.in3d.shape]
+size = [2.4, 0.12, 0.6]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.5
+[entity.in3d.body]
+
+[[entity]]
+name = "Plank2"
+[entity.in3d]
+position = [-2.7, 4.9, 1.0]
+turn = [0.0, 12.0, 82.0]
+[entity.in3d.shape]
+size = [2.4, 0.12, 0.6]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.5
+[entity.in3d.body]
+
+[[entity]]
+name = "Plank3"
+[entity.in3d]
+position = [-0.8999999999999999, 5.3, 1.0]
+turn = [0.0, 24.0, 82.0]
+[entity.in3d.shape]
+size = [2.4, 0.12, 0.6]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.5
+[entity.in3d.body]
+
+[[entity]]
+name = "Plank4"
+[entity.in3d]
+position = [0.9000000000000004, 5.7, 1.0]
+turn = [0.0, 36.0, 82.0]
+[entity.in3d.shape]
+size = [2.4, 0.12, 0.6]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.5
+[entity.in3d.body]
+
+[[entity]]
+name = "Plank5"
+[entity.in3d]
+position = [2.7, 6.1, 1.0]
+turn = [0.0, 48.0, 82.0]
+[entity.in3d.shape]
+size = [2.4, 0.12, 0.6]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.5
+[entity.in3d.body]
+
+[[entity]]
+name = "Plank6"
+[entity.in3d]
+position = [4.5, 6.5, 1.0]
+turn = [0.0, 60.0, 82.0]
+[entity.in3d.shape]
+size = [2.4, 0.12, 0.6]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.5
+[entity.in3d.body]
+
+[[entity]]
+name = "Buoy"
+[entity.in3d]
+position = [4.5, 6.0, 4.5]
+[entity.in3d.shape]
+is = "ball"
+size = [1.2, 1.2, 1.2]
+colour = [0.8, 0.2, 0.15]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+
+[[entity]]
+name = "Log"
+[entity.in3d]
+position = [-3.0, 5.5, 5.0]
+turn = [0.0, 0.0, 78.0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.6, 3.0, 0.6]
+colour = [0.4, 0.28, 0.18]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Stone"
+[entity.in3d]
+position = [1.0, 9.0, 4.5]
+[entity.in3d.shape]
+is = "ball"
+size = [1.4, 1.4, 1.4]
+colour = [0.45, 0.45, 0.47]
+[entity.in3d.collider]
+heavy = 2.6
+[entity.in3d.body]

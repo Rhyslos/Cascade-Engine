@@ -85,7 +85,7 @@ One pull request each. The hours are by the clock, worked out from how 2D went (
 2. ✅ **Where they touch.** *Ends when:* it agrees with a slow, sure way on 100,000 pairs.
 3. ✅ **Falling and stacking,** with grip, rolling, bounce, locks and sleep. *Ends when:* a column of 20 stands; a brick wall of 40 by 15 stays within a centimetre; a hundred times the weight on one box sinks it under a centimetre; a log rolls downhill at its true pace; things of 10 cm stack ten high; something tilted and locked stays so.
 4. ✅ **In the game, the least of it.** Things in a 3D level fall, moved by code or still, with a card each, and Play shows it. This is the bench: scenes are levels. **The project lead throws a ball at the wall.**
-5. ⬜ **What pushes things:** gravity of a place, wind, thick air, a pull, a blast, and water. *Ends when:* a thing half as heavy as water floats half under within 3%, and rests; a plank turned on edge lies down; a flat board sinks slower than one on edge; a new kind of push is added in a test without touching the crate.
+5. ✅ **What pushes things:** gravity of a place, wind, thick air, a pull, and water. *Ends when:* a thing half as heavy as water floats half under within 3%, and rests; a plank turned on edge lies down; a flat board sinks slower than one on edge; a new kind of push is added in a test without touching the crate.
 
 ### Milestone 2: the riskiest things (9 to 14 h)
 
@@ -113,7 +113,7 @@ What fails gets one more try, four hours at most. The project lead chose our own
 
 ### Milestone 4: in the game (9 to 14 h)
 
-11. **Asking the world:** lines, sweeps, what's in a shape, the nearest, room for something, a throw's path.
+11. **Asking the world:** lines, sweeps, what's in a shape, the nearest, room for something, a throw's path; and a blast, sheltered by what's in its way.
 12. **The hero whole:** carried and turned by what he stands on, shoved, crushed, crouching, flying, any way up.
 13. **Bodies in the game, whole:** copies, children, visits to other levels, saved games, and everything on their cards.
 14. **Events, calls and nodes; zones, the mouse, the Trace part.**

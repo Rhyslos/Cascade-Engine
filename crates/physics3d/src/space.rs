@@ -274,6 +274,8 @@ pub struct Space {
     changed: BTreeSet<(Key, Key)>,
     woke: Vec<Key>,
     forces: BTreeMap<u64, Box<dyn Force>>,
+    /// How long it's gone on, in seconds.
+    now: f64,
     /// How long the last small steps were.
     small: f32,
     report: Report,
@@ -734,6 +736,12 @@ impl Space {
         true
     }
 
+    /// How far under water the place `at` is: none if it isn't.
+    pub fn deep(&self, at: Place) -> Option<f32> {
+        let depths = self.forces.values().filter_map(|f| f.deep(at, self.now));
+        depths.reduce(most)
+    }
+
     /// Wakes what's loose in `area`, or everywhere.
     fn wake_in(&mut self, area: Option<Bounds>) {
         let mut found: Vec<u32> = Vec::new();
@@ -962,6 +970,7 @@ impl Space {
                 .solve(&mut work.quick, small, false, settings.push_apart);
             work.ready.count();
         }
+        self.now += f64::from(seconds);
         self.put_back_pushes(&work);
         self.put_back_bodies(&mut work, seconds, left);
         self.fall_asleep_where_still(&mut work, seconds);
@@ -1326,8 +1335,11 @@ impl Space {
             at: kept.at,
             moving: kept.moving,
             spinning: kept.spinning,
+            hard: S3::turned(&kept.turn.then(kept.ways).table(), kept.hard),
             reach: kept.reach,
+            gravity: kept.made.gravity,
             pull: self.settings.gravity * kept.made.gravity,
+            now: self.now,
             parts: &kept.parts,
         };
         let bounds = who.bounds();

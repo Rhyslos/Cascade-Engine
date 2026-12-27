@@ -15,6 +15,7 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Align2, CornerRadius, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
+use game::areas::What;
 use game::in3d::Is3;
 use game::world::EntityId;
 
@@ -55,6 +56,15 @@ pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
     (Command::AddShape(Is3::Cylinder), "Add a cylinder", ""),
     (Command::AddShape(Is3::Ramp), "Add a ramp", ""),
     (Command::AddShape(Is3::Stairs), "Add stairs", ""),
+    (Command::AddArea(What::Water), "Add water", ""),
+    (Command::AddArea(What::Wind), "Add wind", ""),
+    (
+        Command::AddArea(What::Gravity),
+        "Add a place with its own gravity",
+        "",
+    ),
+    (Command::AddArea(What::Pull), "Add a pull", ""),
+    (Command::AddArea(What::Slow), "Add thick air", ""),
     (Command::AddSun, "Add the sun and sky", ""),
     (
         Command::PutDown,

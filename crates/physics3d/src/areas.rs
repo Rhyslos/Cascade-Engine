@@ -1,0 +1,324 @@
+//! Places that do something to what's in them: gravity of their own, a pull to
+//! a point, wind, thick air, and water. Each answers
+//! [`Force`](crate::forces::Force) and knows nothing of the others.
+
+use crate::flow::{Flow, Level};
+use crate::forces::{Felt, Force, Who};
+use crate::maths::{Bounds, M3, Place, S3, Turn, V3, least, most, v3, within};
+use std::sync::Arc;
+
+/// What a cubic unit of air weighs: ten times what it does, so a wind that
+/// looks strong is.
+pub const AIR: f32 = 0.012;
+
+/// Where something's felt.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Room {
+    /// All over.
+    Everywhere,
+    /// In a box.
+    Box {
+        /// Its middle.
+        at: Place,
+        /// How it's turned.
+        turn: Turn,
+        /// From its middle to its sides.
+        half: V3,
+    },
+    /// In a ball.
+    Ball {
+        /// Its middle.
+        at: Place,
+        /// From there to its edge.
+        round: f32,
+    },
+}
+
+impl Room {
+    /// The box round it: none for everywhere.
+    pub fn bounds(&self) -> Option<Bounds> {
+        match self {
+            Self::Everywhere => None,
+            Self::Box { at, turn, half } => {
+                let M3 { ways: [a, b, c] } = turn.table();
+                let far = (a * half.x).sizes() + (b * half.y).sizes() + (c * half.z).sizes();
+                let at = at.near();
+                Some(Bounds::new(at - far, at + far))
+            }
+            Self::Ball { at, round } => {
+                let far = v3(*round, *round, *round);
+                Some(Bounds::new(at.near() - far, at.near() + far))
+            }
+        }
+    }
+
+    /// How far in the place `at` is from its nearest side: under 0 outside.
+    /// `up` and down count only if they're asked for.
+    fn deep(&self, at: Place, up: bool) -> f32 {
+        match self {
+            Self::Everywhere => f32::INFINITY,
+            Self::Box {
+                at: middle,
+                turn,
+                half,
+            } => {
+                let own = turn.back(at.seen_from(*middle)).sizes();
+                let sides = least(half.x - own.x, half.z - own.z);
+                if up {
+                    least(sides, half.y - own.y)
+                } else {
+                    sides
+                }
+            }
+            Self::Ball { at: middle, round } => round - at.seen_from(*middle).length(),
+        }
+    }
+
+    /// How much of something `reach` big round `at` is in it, near enough: 0 to
+    /// 1, going smoothly from one to the other.
+    pub fn share(&self, at: Place, reach: f32) -> f32 {
+        within(
+            0.5 + 0.5 * self.deep(at, true) / most(reach, 1.0e-6),
+            0.0,
+            1.0,
+        )
+    }
+}
+
+/// A gravity of its own.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Gravity {
+    /// Where.
+    pub room: Room,
+    /// How it pulls: a speed gained a second.
+    pub pull: V3,
+    /// In place of the world's, not on top of it.
+    pub instead: bool,
+}
+
+impl Force for Gravity {
+    fn reaches(&self) -> Option<Bounds> {
+        self.room.bounds()
+    }
+
+    fn felt(&self, who: &Who<'_>) -> Felt {
+        let share = self.room.share(who.at, who.reach) * who.weight;
+        let pull = if self.instead {
+            self.pull * who.gravity - who.pull
+        } else {
+            self.pull * who.gravity
+        };
+        Felt::pushed(pull * share, V3::ZERO)
+    }
+
+    fn copy(&self) -> Box<dyn Force> {
+        Box::new(self.clone())
+    }
+}
+
+/// A pull to a point, or a push from it under 0: the heavy as fast as the
+/// light.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Pull {
+    /// Where it's felt.
+    pub room: Room,
+    /// The point.
+    pub to: Place,
+    /// How hard: a speed gained a second.
+    pub strength: f32,
+    /// How hard it takes things round it: the way of the line it takes them
+    /// round, as long as it's hard.
+    pub round: V3,
+    /// How far off it's faded to nothing: 0 never fades.
+    pub fades: f32,
+}
+
+impl Force for Pull {
+    fn reaches(&self) -> Option<Bounds> {
+        self.room.bounds()
+    }
+
+    fn felt(&self, who: &Who<'_>) -> Felt {
+        let (to, far) = self.to.seen_from(who.at).direction();
+        let fades = if self.fades > 0.0 {
+            most(1.0 - far / self.fades, 0.0)
+        } else {
+            1.0
+        };
+        // Gently right at the middle, or it would be flung through.
+        let near = least(far * 2.0, 1.0);
+        let by = fades * near * who.weight * self.room.share(who.at, who.reach);
+        let push = (to * self.strength - self.round.cross(to)) * by;
+        // It turns with the way to the point, as the body goes round it.
+        let turns = by * self.strength / most(far, 0.5);
+        let along = if far < 0.5 { V3::ZERO } else { to };
+        Felt {
+            push,
+            firm: S3([turns, turns, turns, 0.0, 0.0, 0.0]).with(&S3::squared(along, -turns)),
+            ..Felt::default()
+        }
+    }
+
+    fn copy(&self) -> Box<dyn Force> {
+        Box::new(self.clone())
+    }
+}
+
+/// Wind: pushes by the side it catches.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Wind {
+    /// Where.
+    pub room: Room,
+    /// How fast it goes.
+    pub goes: V3,
+    /// How strong it is: 1 is ordinary air.
+    pub strength: f32,
+}
+
+impl Force for Wind {
+    fn reaches(&self) -> Option<Bounds> {
+        self.room.bounds()
+    }
+
+    fn felt(&self, who: &Who<'_>) -> Felt {
+        let share = self.room.share(who.at, who.reach);
+        let flow = Flow {
+            goes: self.goes,
+            heavy: AIR * most(self.strength, 0.0) * share,
+            thick: 1.0,
+        };
+        flow.round(who)
+    }
+
+    fn copy(&self) -> Box<dyn Force> {
+        Box::new(self.clone())
+    }
+}
+
+/// Thick air: things stop going and spinning in it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Thick {
+    /// Where.
+    pub room: Room,
+    /// How quickly it stops them going, a second.
+    pub slows: f32,
+    /// How quickly it stops them spinning.
+    pub spin_slows: f32,
+}
+
+impl Force for Thick {
+    fn reaches(&self) -> Option<Bounds> {
+        self.room.bounds()
+    }
+
+    fn felt(&self, who: &Who<'_>) -> Felt {
+        let share = self.room.share(who.at, who.reach);
+        let slows = most(self.slows, 0.0) * share * who.weight;
+        let spin = most(self.spin_slows, 0.0) * share;
+        let spin_slows = S3(who.hard.0.map(|v| v * spin));
+        Felt {
+            push: who.moving * -slows,
+            slows: S3([slows, slows, slows, 0.0, 0.0, 0.0]),
+            twist: -spin_slows.of(who.spinning),
+            spin_slows,
+            ..Felt::default()
+        }
+    }
+
+    fn copy(&self) -> Box<dyn Force> {
+        Box::new(self.clone())
+    }
+}
+
+/// A surface of water: asked how high it is, so one with waves is only another
+/// answer.
+pub trait Surface: std::fmt::Debug + Send + Sync {
+    /// How high it is over or under the place `at`, `now` seconds since the
+    /// start, and the way out of it there.
+    fn high(&self, at: Place, now: f64) -> (f64, V3);
+}
+
+/// A flat one, this high.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Flat(pub f64);
+
+impl Surface for Flat {
+    fn high(&self, _: Place, _: f64) -> (f64, V3) {
+        (self.0, V3::UP)
+    }
+}
+
+/// Water: holds up what's under its surface by how much room it takes, slows
+/// it by the side it shows, and is moved out of the way.
+#[derive(Debug, Clone)]
+pub struct Water {
+    /// Where: its sides and how far down it goes. How high it is, its surface
+    /// says.
+    pub room: Room,
+    /// Its surface.
+    pub surface: Arc<dyn Surface>,
+    /// What a cubic unit of it weighs: 1 is water.
+    pub heavy: f32,
+    /// How fast it flows.
+    pub current: V3,
+    /// How thick it is: 1 is water, more is mud.
+    pub thick: f32,
+}
+
+impl Water {
+    /// Plain, still water in `room`, its surface `high`.
+    pub fn new(room: Room, high: f64) -> Self {
+        Self {
+            room,
+            surface: Arc::new(Flat(high)),
+            heavy: 1.0,
+            current: V3::ZERO,
+            thick: 1.0,
+        }
+    }
+}
+
+impl Force for Water {
+    fn reaches(&self) -> Option<Bounds> {
+        self.room.bounds()
+    }
+
+    fn felt(&self, who: &Who<'_>) -> Felt {
+        let (high, up) = self.surface.high(who.at, who.now);
+        // How far out of the slanting surface its middle is.
+        let level = Level {
+            up,
+            high: (high - who.at.y) as f32 * up.y,
+        };
+        let sides = self.room.deep(who.at, false);
+        let share = within(0.5 + 0.5 * sides / most(who.reach, 1.0e-6), 0.0, 1.0);
+        if level.high < -who.reach || share <= 0.0 {
+            return Felt::default();
+        }
+        let heavy = most(self.heavy, 0.0) * share;
+        let flow = Flow {
+            goes: self.current,
+            heavy,
+            thick: most(self.thick, 0.0),
+        };
+        let (pushed, under) = flow.under(who, &level);
+        if under.room <= 0.0 {
+            return Felt::default();
+        }
+        pushed.with(&under.held_up(&level, heavy, who.pull))
+    }
+
+    fn deep(&self, at: Place, now: f64) -> Option<f32> {
+        let (high, up) = self.surface.high(at, now);
+        let deep = (high - at.y) as f32 * up.y;
+        (deep > 0.0 && self.room.deep(at, true) > 0.0).then_some(deep)
+    }
+
+    fn copy(&self) -> Box<dyn Force> {
+        Box::new(self.clone())
+    }
+}
+
+#[cfg(test)]
+#[path = "areas_tests.rs"]
+mod tests;

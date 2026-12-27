@@ -3,6 +3,7 @@
 //! them; a turn is in degrees, made as Cas's `Rotation` makes one: about z,
 //! then x, then y. Its 2D place isn't used.
 
+use crate::areas3::{Area3, area3_problem};
 use crate::solid3::{Body3, Collider3, body_problem, collider_problem};
 use crate::world::{EntityId, World};
 use physics::maths::{angle_of, sine_and_cosine};
@@ -536,6 +537,9 @@ pub struct In3d {
     /// The model it shows, if it shows one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<Model3>,
+    /// What the room standing on its place does to what's in it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub area: Option<Box<Area3>>,
     /// Its shape is solid.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub collider: Option<Collider3>,
@@ -573,6 +577,7 @@ impl In3d {
             size: 1.0,
             shape: None,
             model: None,
+            area: None,
             collider: None,
             body: None,
             sun: None,
@@ -613,6 +618,7 @@ impl In3d {
     pub fn take_parts_of(&mut self, other: &Self) {
         self.shape.clone_from(&other.shape);
         self.model.clone_from(&other.model);
+        self.area.clone_from(&other.area);
         self.collider.clone_from(&other.collider);
         self.body.clone_from(&other.body);
         self.sun.clone_from(&other.sun);
@@ -626,6 +632,7 @@ impl In3d {
             camera: is.camera.clone(),
             shape: is.shape.clone(),
             model: is.model.clone(),
+            area: is.area.clone(),
             collider: is.collider.clone(),
             body: is.body.clone(),
             ..Self::default()
@@ -706,6 +713,9 @@ pub fn problem(is: &In3d) -> Option<String> {
         if !shares(&shape.colour) {
             return Some("its shape's colour is three numbers from 0 to 1".into());
         }
+    }
+    if let Some(why) = is.area.as_deref().and_then(area3_problem) {
+        return Some(why);
     }
     if let Some(why) = is.collider.as_ref().and_then(collider_problem) {
         return Some(why);
@@ -903,13 +913,13 @@ impl World {
         self.shells.get(&self.in3d(id)?.model.as_ref()?.file)
     }
 
-    /// The box round what `id` itself shows, as it has it: its shape's, its
-    /// model's, or both's.
+    /// The box round what `id` itself is, as it has it: its shape's or its
+    /// area's, its model's, or both's.
     pub fn own_box3(&self, id: EntityId) -> Option<[V3; 2]> {
-        let shape = self.in3d(id)?.shape.as_ref().map(|shape| {
-            let [w, h, d] = shape.size;
-            [[-w / 2.0, 0.0, -d / 2.0], [w / 2.0, h, d / 2.0]]
-        });
+        let is = self.in3d(id)?;
+        let size = is.shape.as_ref().map(|shape| shape.size);
+        let size = size.or_else(|| Some(is.area.as_deref()?.size));
+        let shape = size.map(|[w, h, d]| [[-w / 2.0, 0.0, -d / 2.0], [w / 2.0, h, d / 2.0]]);
         match (shape, self.shell(id).map(|s| s.bounds())) {
             (Some([a, b]), Some([c, d])) => Some([
                 [0, 1, 2].map(|n| a[n].min(c[n])),
