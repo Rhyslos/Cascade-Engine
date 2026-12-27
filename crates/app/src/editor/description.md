@@ -75,7 +75,8 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `looking_back.rs` | Looking back at the last ten seconds of play while paused, letting bodies settle in the editor, and who meets whom on the Layers page. |
 | `materials.rs` | Project settings › Materials, the row a material is chosen in (`material_row`), and Problems for one that's gone. |
 | `palettes.rs` | The project's palettes: their list, the pop-up that changes one, and the pictures drawn in them. |
-| `joint_card.rs` | A joint's card, in 2D and 3D, and joints drawn in the view with how far they go. |
+| `joint_card.rs` | A joint's card, in 2D and 3D, and 2D's joints drawn in the view with how far they go. |
+| `joint_handles3d.rs` | A joint in a 3D level's view: drawn with its arcs and cone, and its ends and limits dragged there. |
 | `level_card.rs` | The Level card, while nothing is picked. |
 | `entity_picker.rs` | Choosing another entity in a card, from a list or by a click in the view. |
 | `code_cards.rs` | Components written in code: their cards, New code and Open code, checking the game's code, and the project's files by name for game code. |

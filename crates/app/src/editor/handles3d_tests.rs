@@ -255,3 +255,31 @@ fn a_drawn_shapes_corners_are_dragged_added_and_taken_away() {
     editor.step_level(true);
     assert_eq!(corners(&editor).len(), 5);
 }
+
+#[test]
+fn a_joints_limit_is_a_handle_and_a_step_to_undo_and_esc_puts_it_back() {
+    use game::joints::{Is, Joint};
+    let (mut editor, id, view) = editor(Tool::Move);
+    let hinge = Joint {
+        limits: Some([0.0, 90.0]),
+        solid: Some(Box::new(game::joints3::Solid {
+            at: [-0.5, 1.0, 0.0],
+            ..Default::default()
+        })),
+        ..Joint::new(Is::Pin)
+    };
+    editor.world.get_mut(id).unwrap().joint = Some(Box::new(hinge.clone()));
+    editor.commit("Join it");
+    let from = [-0.5, 2.0, -1.0];
+    let limits = |editor: &Editor| editor.world.get(id).unwrap().joint.as_ref().unwrap().limits;
+    let to = [0.366, 2.0, -0.5];
+    let held = drag(&mut editor, &view, from, to, false);
+    assert_eq!(held.handle, Handle3::Joint(JointGrip::Limit(1)));
+    assert_eq!(limits(&editor), Some([0.0, 30.0]), "{}", held.words);
+    assert_eq!(
+        editor.message.as_deref(),
+        Some("Change how far Box's joint goes")
+    );
+    editor.put_back3(&held);
+    assert_eq!(limits(&editor), Some([0.0, 90.0]));
+}

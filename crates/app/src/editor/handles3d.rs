@@ -3,6 +3,7 @@
 //! under it, and where moved things land. Each drag is one undo step.
 
 use super::Editor;
+use super::joint_handles3d::{self, Joint3, JointGrip};
 use super::selection;
 use super::transform_tools::Tool;
 use super::view3d::{View3, axis_colour};
@@ -12,6 +13,7 @@ use crate::ui::tool_bar::{ToolButton, tool_bar};
 use crate::ui::widgets;
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Shape, Stroke, vec2};
 use game::in3d::{In3d, Is3, Place3, SIZES, Shape3, Turn3, V3, along, cross, dot, length};
+use game::joints::Joint;
 use game::world::EntityId;
 
 /// How long an arrow is, where a square lies along two of them, how big a ring
@@ -53,6 +55,8 @@ pub(super) enum Handle3 {
     Corner(usize),
     /// The dot between a corner and the next: a new corner.
     Between(usize),
+    /// An end of its joint, or how far that goes.
+    Joint(JointGrip),
 }
 
 impl Handle3 {
@@ -70,6 +74,8 @@ pub(super) struct Drag3 {
     starts: Vec<(EntityId, Place3)>,
     /// The shape dragged by a side or a corner, as it was.
     was: Option<Shape3>,
+    /// The joint dragged by one of its ends, as it was and as it was seen.
+    joint: Option<(Box<Joint>, Joint3)>,
     /// Where the handles were, and the flat the mouse is followed on.
     pivot: V3,
     flat: V3,
@@ -91,7 +97,7 @@ pub(super) struct Steps3 {
 }
 
 /// `value` on the nearest `step`: as it is for none.
-fn stepped(value: f32, step: f32) -> f32 {
+pub(super) fn stepped(value: f32, step: f32) -> f32 {
     if step > 0.0 {
         // From -0 to 0 as well.
         (value / step).round() * step + 0.0
@@ -124,7 +130,7 @@ fn off_line(at: Pos2, a: Pos2, b: Pos2) -> f32 {
 }
 
 /// `metres` without what isn't needed after the point.
-fn plain(metres: f32) -> String {
+pub(super) fn plain(metres: f32) -> String {
     let rounded = (metres * 100.0).round() / 100.0;
     format!("{}", rounded + 0.0)
 }
@@ -160,6 +166,8 @@ struct Seen3<'a> {
     tool: Tool,
     /// The one shape picked alone, and where it stands.
     shape: Option<(Place3, &'a Shape3)>,
+    /// The joint of the one picked alone.
+    joint: Option<Joint3>,
 }
 
 impl Seen3<'_> {
@@ -246,12 +254,26 @@ impl Seen3<'_> {
             .collect()
     }
 
+    /// What there is of its joint to take hold of, and where in the window.
+    fn grips(&self) -> Vec<(JointGrip, Pos2)> {
+        let grips = self.joint.iter().flat_map(Joint3::grips);
+        grips
+            .filter_map(|(grip, at)| Some((grip, self.on_screen(at)?)))
+            .collect()
+    }
+
     /// The handle under the window point `at`.
     fn under(&self, at: Pos2) -> Option<Handle3> {
         if self.tool == Tool::Select {
             return None;
         }
         let near = |spot: Option<Pos2>| spot.is_some_and(|spot| spot.distance(at) <= DOT + 3.0);
+        // Last drawn, first taken; but where they lie on the middle, that's it.
+        let grips = self.grips().into_iter().rev();
+        let mut grips = grips.filter(|(_, spot)| spot.distance(self.middle) > DOT);
+        if let Some((grip, _)) = grips.find(|(_, spot)| near(Some(*spot))) {
+            return Some(Handle3::Joint(grip));
+        }
         let corners = self.corners();
         if let Some(n) = corners.iter().position(|[corner, _]| near(*corner)) {
             return Some(Handle3::Corner(n));
@@ -358,6 +380,10 @@ impl Editor {
                 .zip(self.world.in3d(*one).and_then(|is| is.shape.as_ref())),
             _ => None,
         };
+        let joint = match self.selection.ids() {
+            [one] => Joint3::of(&self.world, *one),
+            _ => None,
+        };
         Some(Seen3 {
             view,
             at,
@@ -366,6 +392,7 @@ impl Editor {
             looking: off.map(|v| v / length(off).max(1.0e-6)),
             tool: self.tool,
             shape,
+            joint,
         })
     }
 
@@ -464,6 +491,11 @@ impl Editor {
                 pivot = place.point([0.0, shape.size[1], 0.0]);
                 place.turn.0[1]
             }
+            Handle3::Joint(grip) => {
+                let (at, out) = seen.joint.as_ref()?.flat(grip, seen.looking)?;
+                pivot = at;
+                out
+            }
         };
         // Level with the eye, the ground gives nothing to follow.
         let flat = if handle == Handle3::Over && dot(line.1, flat).abs() < EDGE_ON {
@@ -471,10 +503,17 @@ impl Editor {
         } else {
             flat
         };
+        let first = starts[0].0;
         Some(Drag3 {
             handle,
             starts,
             was: seen.shape.map(|(_, shape)| shape.clone()),
+            joint: matches!(handle, Handle3::Joint(_))
+                .then(|| {
+                    let joint = self.world.get(first)?.joint.clone()?;
+                    Some((joint, seen.joint?))
+                })
+                .flatten(),
             pivot,
             flat,
             from: crosses(line, pivot, flat)?,
@@ -516,6 +555,15 @@ impl Editor {
                 self.turn3(drag, axis, stepped(turned, steps.turns));
             }
             Handle3::Side(axis) => self.measure3(drag, axis, to, steps.step),
+            Handle3::Joint(grip) => {
+                if let Some((was, shown)) = &drag.joint {
+                    let id = drag.starts[0].0;
+                    // From where it was, however the mouse took hold of it.
+                    let to = along(drag.pivot, by, 1.0);
+                    let of = (shown, was.as_ref());
+                    drag.words = joint_handles3d::drag(&mut self.world, id, of, grip, to, steps);
+                }
+            }
             Handle3::Corner(n) => self.draw3_corner(drag, n, false, to, steps.step),
             Handle3::Between(n) => self.draw3_corner(drag, n + 1, true, to, steps.step),
             Handle3::Whole => {
@@ -663,6 +711,11 @@ impl Editor {
         if let (true, Some(was)) = (drag.handle.is_of_shape(), &drag.was) {
             self.keep_shape3(drag.starts[0].0, was.clone());
         }
+        if let Some((was, _)) = &drag.joint
+            && let Some(entity) = self.world.get_mut(drag.starts[0].0)
+        {
+            entity.joint = Some(was.clone());
+        }
     }
 
     /// Lets go of what `drag` held: a step to undo, if anything changed.
@@ -670,7 +723,13 @@ impl Editor {
         let shape = self.world.in3d(drag.starts[0].0);
         let shape = shape.and_then(|is| is.shape.as_ref());
         let measured = drag.handle.is_of_shape() && shape != drag.was.as_ref();
+        let joint = self.world.get(drag.starts[0].0).map(|e| &e.joint);
+        let joined = drag
+            .joint
+            .as_ref()
+            .is_some_and(|(was, _)| joint.is_some_and(|now| now.as_ref() != Some(was)));
         let changed = measured
+            || joined
             || drag
                 .starts
                 .iter()
@@ -683,9 +742,17 @@ impl Editor {
             Handle3::About(_) => "Turn",
             Handle3::Side(_) | Handle3::Whole => "Resize",
             Handle3::Corner(_) | Handle3::Between(_) => "Draw",
+            Handle3::Joint(_) => "Join",
         };
         let ids: Vec<EntityId> = drag.starts.iter().map(|(id, _)| *id).collect();
-        let step = selection::step_name(&self.world, what, &ids);
+        let name = |id| self.world.get(id).map_or("It", |e| e.name.as_str());
+        let step = match drag.handle {
+            Handle3::Joint(JointGrip::Own | JointGrip::There) => {
+                format!("Move {}'s joint", name(ids[0]))
+            }
+            Handle3::Joint(_) => format!("Change how far {}'s joint goes", name(ids[0])),
+            _ => selection::step_name(&self.world, what, &ids),
+        };
         self.commit(&step);
         self.message = Some(step);
     }
@@ -794,6 +861,10 @@ impl Editor {
             }
         }
         self.draw_corners3(&painter, &seen, ink);
+        for (grip, at) in seen.grips() {
+            let own = ink(Handle3::Joint(grip), colour::JOINT);
+            painter.circle(at, DOT, own, Stroke::new(1.0, colour::VIEWPORT));
+        }
         if seen.tool != Tool::Turn {
             let handle = if seen.tool == Tool::Size {
                 Handle3::Whole

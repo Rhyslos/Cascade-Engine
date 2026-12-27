@@ -133,7 +133,7 @@ What fails gets one more try, four hours at most. The project lead chose our own
 
 20. ✅ **Joints:** ball, hinge, slider, weld, rod, rope, spring, with limits, motors and breaking.
 21. ✅ **Limbs and machines:** shoulders that lean and twist only so far, wheels that steer, and a strength for what code moves.
-22. **Made by hand:** limits dragged as arcs and cones; ready-made door, bridge, chain, cart, lift and crane.
+22. ✅ **Made by hand:** limits dragged as arcs and cones. The ready-made door, bridge, chain, cart, lift and crane come with the starting kit ([3d-tools-plan.md](3d-tools-plan.md), part five).
 
 ### Milestone 7: more water, and things that break (3 to 5 h)
 
@@ -141,6 +141,8 @@ What fails gets one more try, four hours at most. The project lead chose our own
 24. **Breaking.**
 
 ### Milestone 8: bones (4 to 5 h)
+
+These two wait for the pose, and come after 27 to 29 ([3d-tools-plan.md](3d-tools-plan.md), part three).
 
 25. **Limp,** and back on their feet.
 26. **From a skeleton in one press;** hair and tails.

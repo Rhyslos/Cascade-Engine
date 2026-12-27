@@ -4,6 +4,7 @@
 
 use super::Editor;
 use super::commands::Command;
+use super::joint_handles3d::Joint3;
 use super::model_files::OnCard;
 use super::view_pills::pill_at;
 use crate::ui::icons::{self, Icon};
@@ -1106,7 +1107,11 @@ impl Editor {
             };
             if entity.joint.is_some() {
                 let picked = self.selection.has(id);
-                super::joint_card::draw3(&painter, view, &self.world, id, picked);
+                let shown = Joint3::of(&self.world, id);
+                let off = entity.joint.as_deref().is_some_and(|j| j.off);
+                if let Some(shown) = shown {
+                    shown.draw(&painter, view, off, picked);
+                }
             }
             if self.selection.has(id) {
                 self.pieces3(&painter, view, id);
