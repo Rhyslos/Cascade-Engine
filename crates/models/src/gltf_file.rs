@@ -708,22 +708,42 @@ fn animations(
                 one.tracks.push(track);
             }
         }
-        // Some programs put the skeleton's name before its own.
-        let name = animation.name().unwrap_or_default();
-        let name = name.rsplit('|').next().unwrap_or_default().trim();
-        let mut name = if name.is_empty() {
-            format!("Animation {}", n + 1)
-        } else {
-            name.to_string()
-        };
-        while made.iter().any(|a| a.name == name) {
-            name.push_str(" again");
-        }
         if !one.tracks.is_empty() {
+            let name = named(&animation, n);
             made.push(Animation { name, ..one });
         }
     }
     made
+}
+
+/// The name of `animation`, the file's number `n`: without the skeleton's, which
+/// some programs put before it.
+fn named(animation: &gltf::Animation<'_>, n: usize) -> String {
+    let name = animation.name().unwrap_or_default();
+    let name = name.rsplit('|').next().unwrap_or_default().trim();
+    if name.is_empty() {
+        format!("Animation {}", n + 1)
+    } else {
+        name.to_string()
+    }
+}
+
+/// The names of the bones and of the animations of the model in `bytes`, which
+/// may be only a file's words, without its numbers.
+pub(crate) fn names(bytes: &[u8]) -> (Vec<String>, Vec<String>) {
+    let pieces_of = |file: &gltf::Gltf| {
+        let hangs = Hangs::of(file, &pieces(file).ok()?, &[])?;
+        let moves = |a: &gltf::Animation<'_>| {
+            let mut of = a.channels().map(|c| c.target().node().index());
+            of.any(|n| hangs.by_node.contains_key(&n))
+        };
+        let animations = file.animations().enumerate().filter(|(_, a)| moves(a));
+        let animations = animations.map(|(n, a)| named(&a, n)).collect();
+        let bones = hangs.bones.iter().map(|bone| bone.name.clone());
+        Some((bones.collect(), animations))
+    };
+    let found = parse(bytes).ok().and_then(|file| pieces_of(&file));
+    found.unwrap_or_default()
 }
 
 /// The bones `shape` hangs on.

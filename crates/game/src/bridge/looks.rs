@@ -31,6 +31,14 @@ pub struct ClipNames {
 }
 
 impl ClipNames {
+    /// These and the animations of a 3D game's models, each once.
+    pub fn with(mut self, animations: &[String]) -> Self {
+        self.clips.extend(animations.iter().cloned());
+        self.clips.sort();
+        self.clips.dedup();
+        self
+    }
+
     /// The names in `files`.
     pub fn of<'a>(files: impl IntoIterator<Item = &'a Clips>) -> Self {
         let mut clips = BTreeSet::new();
@@ -588,6 +596,18 @@ impl Context {
                 });
             }
             self.told.extend(told.into_iter().map(|t| (id, t)));
+        }
+        for (id, name) in self.world.step_moves3(self.delta() as f32) {
+            self.told.push((
+                id,
+                Told {
+                    event: "AnimationEnded",
+                    carries: Carried::Option {
+                        state: "Animation",
+                        name,
+                    },
+                },
+            ));
         }
         for (id, moment, strong) in felt {
             if let Some(placed) = self.world.world_transform(id) {

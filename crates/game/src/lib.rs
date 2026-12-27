@@ -63,6 +63,7 @@ pub mod materials;
 pub mod model_is;
 pub mod moments;
 mod mover;
+pub mod moves3;
 pub mod moving;
 pub mod names;
 pub mod palettes;

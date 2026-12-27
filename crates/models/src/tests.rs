@@ -490,6 +490,9 @@ fn a_skeleton_bends_what_hangs_on_it_as_its_animation_says() {
         is_near(bent[2], [1.0, 2.0, 3.0]) && is_near(bent[3], [1.0, 0.0, 3.0]),
         "{bent:?}"
     );
+    let named = names(&mut strip().as_slice(), "gltf");
+    let bones: Vec<String> = skeleton.bones.iter().map(|b| b.name.clone()).collect();
+    assert_eq!(named, (bones, vec!["Bend".to_string()]));
     // Halfway, an eighth.
     bend.put(0.5, &mut pose);
     let eighth = (std::f32::consts::FRAC_PI_4 / 2.0).sin();
@@ -538,6 +541,17 @@ fn models_of_your_own() {
         let start = std::time::Instant::now();
         let model = read(&bytes, "glb", &NoFiles, &Limits::default()).unwrap();
         let took = start.elapsed();
+        let named = names(&mut std::fs::File::open(&path).unwrap(), "glb");
+        let own = model
+            .animations
+            .iter()
+            .map(|a| a.name.clone())
+            .collect::<Vec<_>>();
+        assert_eq!(named.1, own);
+        assert_eq!(
+            named.0.len(),
+            model.skeleton.as_ref().map_or(0, |s| s.bones.len())
+        );
         let (mut far, mut moved) = (0.0f32, 0.0f32);
         let still: Vec<V3> = model
             .parts

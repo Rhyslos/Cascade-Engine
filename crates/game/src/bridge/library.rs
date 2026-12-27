@@ -96,6 +96,8 @@ pub struct Names {
     pub languages: Vec<String>,
     /// The project's skeletons: each one's name and its bones' names.
     pub bones: Vec<(String, Vec<String>)>,
+    /// The animations of a 3D game's models, by name, each once.
+    pub animations: Vec<String>,
     /// The project's skeletons: each one's name and its clips' names.
     pub bone_clips: Vec<(String, Vec<String>)>,
     /// The pieces the project's pictures are cut into, by name, each once.

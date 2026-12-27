@@ -56,6 +56,10 @@ pub struct ModelIs {
     /// own material of that name.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub materials: BTreeMap<String, String>,
+    /// Of its animations, by name, which go round and which are played once: one
+    /// that isn't here goes round if it ends as it starts.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub rounds: BTreeMap<String, bool>,
 }
 
 impl Default for ModelIs {
@@ -66,6 +70,7 @@ impl Default for ModelIs {
             stands: StandsOn::AsMade,
             pieces: None,
             materials: BTreeMap::new(),
+            rounds: BTreeMap::new(),
         }
     }
 }

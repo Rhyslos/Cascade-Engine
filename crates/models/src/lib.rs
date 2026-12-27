@@ -75,6 +75,33 @@ pub fn needs(bytes: &[u8], extension: &str) -> Vec<String> {
     found
 }
 
+/// The names of the bones and of the animations of the model in `file`, whose
+/// ending is `extension`, reading no more of it than it must.
+pub fn names(file: &mut dyn std::io::Read, extension: &str) -> (Vec<String>, Vec<String>) {
+    use std::io::Read;
+    /// The most of a file's words that are read.
+    const MOST: u64 = 64 << 20;
+    if extension.eq_ignore_ascii_case("obj") {
+        return Default::default();
+    }
+    let mut start = [0; 20];
+    let mut words = Vec::new();
+    let is_one = file.read_exact(&mut start).is_ok() && start.starts_with(b"glTF");
+    let read = if is_one {
+        // Its words come first, after how long they are.
+        let long = [start[12], start[13], start[14], start[15]].map(u64::from);
+        let long = long[0] | long[1] << 8 | long[2] << 16 | long[3] << 24;
+        file.take(long.min(MOST)).read_to_end(&mut words)
+    } else {
+        words.extend(start);
+        file.take(MOST).read_to_end(&mut words)
+    };
+    if read.is_err() {
+        return Default::default();
+    }
+    std::panic::catch_unwind(|| gltf_file::names(&words)).unwrap_or_default()
+}
+
 /// The files a material library (`.mtl`) needs.
 pub fn library_needs(bytes: &[u8]) -> Vec<String> {
     let mut found = obj_file::library_needs(bytes);

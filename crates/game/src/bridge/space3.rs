@@ -17,6 +17,11 @@ use crate::solid3::Going3;
 use crate::world::{EntityId, World};
 use cas::mlua::{self, Lua};
 
+/// A bone's own name, of the path code gives it by, after its model's.
+fn last_of(path: &str) -> &str {
+    path.rsplit('.').next().unwrap_or(path)
+}
+
 /// What of the library a 3D game keeps, by name: anything not here is for flat
 /// games.
 const KEPT: &[&str] = &[
@@ -54,6 +59,8 @@ const KEPT: &[&str] = &[
     "Material",
     "Moment",
     "Moments",
+    "Animation",
+    "Bone",
 ];
 
 /// What of an entity a 3D game keeps as it is.
@@ -65,6 +72,7 @@ const KEPT_OF_ENTITY: &[&str] = &[
     "Bumped",
     "Crushed",
     "JointBroke",
+    "AnimationEnded",
     "Dropped",
     "carried",
     "carriedBy",
@@ -137,6 +145,13 @@ const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes in
     bool colliderOn: true;
     -- Holds its body still where it is; let go, it goes on as it was.
     bool frozen: false;
+    -- The animation its model plays, or nothing to stand as it's made. Another is eased into;
+    -- setting the one playing carries on, so it can be set every tick.
+    Animation animation: nothing;
+    -- How fast its animations go: 1 as made, 0 holds them still.
+    float animationSpeed: 1;
+    -- How far into its animation it is, in seconds.
+    float animationAt: 0;
     -- Its ready-made character flies: nothing pulls it down, and it goes where the camera looks.
     bool characterFlies: false;
     -- Whether the game's seen through its camera. On, every other is off.
@@ -240,6 +255,19 @@ const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes in
     -- How far what's solid of it is from another's, in metres: 0 when they touch.
     -- From place to place when either isn't solid.
     method float distanceTo(Entity other) { return 0; }
+    -- Plays an animation of its model from its start, even one that's on, easing into it over so
+    -- many seconds: nothing for as its Model card says.
+    method play(Animation animation, float eases: nothing) { }
+    -- Plays an animation over one bone and all that's on it, the rest going on as it was: a wave as
+    -- it walks. One that goes round plays until entity.stopOver.
+    method playOver(Animation animation, Bone bone) { }
+    -- Has what's played over a bone ease out.
+    method stopOver(Bone bone) { }
+    -- Turns a bone, in degrees about the model's own right, up and forward, from however its
+    -- animation has it, and keeps it so: nothing hands it back.
+    method turnBone(Bone bone, Rotation turn) { }
+    -- Where a bone is in the world.
+    method Vector3 bonePosition(Bone bone) { return [0, 0, 0]; }
     -- Where a place of its own is in the world: `[0, 0, 1]` is a metre ahead of it.
     method Vector3 toWorld(Vector3 own) { return [0, 0, 0]; }
     -- Where a place in the world is as it sees it.
@@ -559,6 +587,14 @@ end
 local MOMENTS = "moments, like `Moment.SwordHit`"
 local STRENGTH = "how hard, across, up and forward, like `[0, 5, 0]`"
 
+-- The bone `bone` names, as the engine knows it.
+local function boned(bone, tool)
+	if bone == nil then
+		V.stop(tool .. " was given no bone: give it one of the model's, like `Bone.Hero.Head`.")
+	end
+	return V.option_path(bone)
+end
+
 local get, set = {}, {}
 for _, name in { "weight", "gravity", "grip", "bounce", "cameraAngle", "cameraFar", "waves", "howFull" } do
 	get[name] = function(id)
@@ -593,6 +629,23 @@ get.material = function(id)
 end
 set.material = function(id, value)
 	check(engine.set_material3(id, if value == nil then nil else V.option_path(value)))
+end
+get.animation = function(id)
+	return E.option("Animation", engine.animation3(id))
+end
+set.animation = function(id, value)
+	check(engine.play3(id, if value == nil then nil else V.option_path(value), nil, false))
+end
+for name, call in { animationSpeed = "animation_speed3", animationAt = "animation_at3" } do
+	get[name] = function(id)
+		return engine[call](id)
+	end
+end
+set.animationSpeed = function(id, value)
+	check(engine.set_animation_speed3(id, value))
+end
+set.animationAt = function()
+	V.stop("entity.animationAt is only read: entity.play starts an animation again, and entity.animationSpeed says how fast it goes.")
 end
 get.traceTo = function(id)
 	local x, y, z = engine.trace_to3(id)
@@ -804,6 +857,34 @@ return {
 				V.stop("entity.distanceTo( … ) was given nothing: give it the other entity.")
 			end
 			return engine.apart3(ids[e], ids[other]) or 0
+		end,
+		play = function(e, animation, eases)
+			if animation == nil then
+				V.stop("entity.play( … ) was given nothing: give it one of the game's animations, like `Animation.Run`.")
+			end
+			check(engine.play3(ids[e], V.option_path(animation), eases, true))
+		end,
+		playOver = function(e, animation, bone)
+			if animation == nil then
+				V.stop("entity.playOver( … ) was given nothing: give it one of the game's animations, like `Animation.Wave`.")
+			end
+			check(engine.play_over3(ids[e], V.option_path(animation), boned(bone, "entity.playOver( … )")))
+		end,
+		stopOver = function(e, bone)
+			check(engine.play_over3(ids[e], nil, boned(bone, "entity.stopOver( … )")))
+		end,
+		turnBone = function(e, bone, turn)
+			local path = boned(bone, "entity.turnBone( … )")
+			if turn == nil then
+				check(engine.turn_bone3(ids[e], path))
+			else
+				check(engine.turn_bone3(ids[e], path, needs(turn, "entity.turnBone( … )", "a turn about x, y and z, like `[-20, 0, 0]`")))
+			end
+		end,
+		bonePosition = function(e, bone)
+			local at, problem = engine.bone_place3(ids[e], boned(bone, "entity.bonePosition( … )"))
+			check(problem)
+			return if at == nil then nil else V.vector3(at[1], at[2], at[3])
 		end,
 		toWorld = function(e, own)
 			local x, y, z = needs(own, "entity.toWorld( … )", "a place of its own, like `[0, 0, 1]`")
@@ -1523,6 +1604,97 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             };
             c.world.set_material3(id, &material.unwrap_or_default());
             None
+        })
+    });
+    call!(lua, engine, "animation3", |lua, id: f64| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            c.world.animation3(id).map(str::to_string)
+        })
+    });
+    call!(lua, engine, "play3", |lua,
+                                 (id, name, eases, again): (
+        f64,
+        Option<String>,
+        Option<f64>,
+        bool
+    )| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            let eases = eases.map(|v| v as f32);
+            let played = c.world.play3(id, name.as_deref(), eases, again);
+            played.err()
+        })
+    });
+    call!(lua, engine, "play_over3", |lua,
+                                      (id, name, bone): (
+        f64,
+        Option<String>,
+        String
+    )| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            let bone = last_of(&bone);
+            let done = match name {
+                Some(name) => c.world.play_over3(id, &name, bone),
+                None => c.world.stop_over3(id, bone),
+            };
+            done.err()
+        })
+    });
+    call!(lua, engine, "turn_bone3", |lua,
+                                      (id, bone, x, y, z): (
+        f64,
+        String,
+        Option<f64>,
+        Option<f64>,
+        Option<f64>
+    )| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            let turn = x
+                .zip(y)
+                .zip(z)
+                .map(|((x, y), z)| [x, y, z].map(|v| v as f32));
+            c.world.turn_bone3(id, last_of(&bone), turn).err()
+        })
+    });
+    call!(
+        lua,
+        engine,
+        "bone_place3",
+        |lua, (id, bone): (f64, String)| {
+            context(lua, |c| {
+                let id = from_number(&c.world, id);
+                let at = id.map(|id| c.world.bone_place3(id, last_of(&bone)));
+                match at {
+                    Some(Ok(at)) => (Some(at.map(wide)), None),
+                    Some(Err(why)) => (None, Some(why)),
+                    None => (None, None),
+                }
+            })
+        }
+    );
+    call!(lua, engine, "animation_at3", |lua, id: f64| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            c.world.animation_at3(id).map(f64::from)
+        })
+    });
+    call!(lua, engine, "animation_speed3", |lua, id: f64| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            c.world.animation_speed3(id).map(f64::from)
+        })
+    });
+    call!(lua, engine, "set_animation_speed3", |lua,
+                                                (id, speed): (
+        f64,
+        f64
+    )| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            c.world.set_animation_speed3(id, speed as f32).err()
         })
     });
     call!(lua, engine, "ground_material3", |lua, id: f64| {

@@ -116,6 +116,12 @@ pub(super) fn carried3(own: &In3d, before: &In3d, after: &In3d, dragged: bool) -
             if after.no_shadow != before.no_shadow {
                 own.no_shadow = after.no_shadow;
             }
+            if after.animation != before.animation {
+                own.animation.clone_from(&after.animation);
+            }
+            if after.eases != before.eases {
+                own.eases = after.eases;
+            }
         }
         (own @ None, None, Some(after)) => *own = Some(after.clone()),
         (own, Some(_), None) => *own = None,
@@ -185,7 +191,7 @@ impl Editor {
         }
         let (mut holding, dragged) = self.place_card3(ui, &picked, &mut after);
         holding |= self.shape_card3(ui, &picked, &mut after);
-        self.model_card3(ui, &picked, &mut after);
+        holding |= self.model_card3(ui, &picked, &mut after);
         if !picked.many() {
             holding |= self.ground_card3(ui, &picked, &mut after);
         }
@@ -508,10 +514,11 @@ impl Editor {
         holding
     }
 
-    /// The model it shows: which, how big, and what of it isn't shown.
-    fn model_card3(&mut self, ui: &mut egui::Ui, picked: &Picked, now: &mut In3d) {
+    /// The model it shows: which, what it starts in, and what this one wears.
+    /// Whether a field's held.
+    fn model_card3(&mut self, ui: &mut egui::Ui, picked: &Picked, now: &mut In3d) -> bool {
         if now.model.is_none() {
-            return;
+            return false;
         }
         let choices = self.model_choices();
         let worn = self.material_file_choices();
@@ -522,8 +529,9 @@ impl Editor {
         };
         let (pending, models) = (&mut self.pending, &self.models);
         let Some(model) = &mut now.model else {
-            return;
+            return false;
         };
+        let mut holding = false;
         let remove = std::cell::Cell::new(false);
         fields::card_folding(
             ui,
@@ -562,7 +570,33 @@ impl Editor {
                     model.no_shadow = !throws;
                     pending.note(&r, || picked.change("shadow"));
                 });
-                if let Some(about) = models.about(&model.file).filter(|_| !mixed) {
+                let about = models.about(&model.file);
+                if let Some(moves) = about.and_then(|about| about.moves.as_deref())
+                    && !moves.animations.is_empty()
+                {
+                    let own = |a: &models::Animation| (a.name.clone(), a.name.clone());
+                    let all: Vec<(String, String)> = moves.animations.iter().map(own).collect();
+                    let was = model.animation.clone();
+                    let plays = &mut model.animation;
+                    super::materials::file_row_or(ui, "Starts in", plays, &all, "Nothing");
+                    if model.animation != was {
+                        pending.step = Some(picked.change("animation"));
+                    }
+                    fields::row(ui, "Eases over", |ui| {
+                        let number = Number {
+                            range: 0.0..=f64::from(game::moves3::MOST_EASE),
+                            speed: 0.01,
+                            ..Number::default()
+                        }
+                        .unit(" s");
+                        let eases = &mut model.eases;
+                        let r = fields::number_box(ui, "Eases over", eases, &number, f32::INFINITY);
+                        holding |= pending.note(&r, || picked.change("easing"));
+                    });
+                    let tip = "How long it takes from one animation to the next.";
+                    fields::tip_line(ui, tip);
+                }
+                if let Some(about) = about.filter(|_| !mixed) {
                     fields::group_heading(ui, "This one wears");
                     for own in &about.materials {
                         let mut key = model.materials.get(&own.name).cloned().unwrap_or_default();
@@ -590,6 +624,7 @@ impl Editor {
         if let Some(path) = path {
             self.open_model(&path);
         }
+        holding
     }
 
     /// The sun and the sky. Whether a field's held.

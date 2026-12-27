@@ -9,8 +9,9 @@ use game::broken3::Broken3;
 use game::in3d::{Known3, Shell3, Shells};
 use game::kinds::Kind;
 use game::model_is::ModelIs;
+use game::moves3::{Moves3, code_names};
 use game::world::World;
-use models::{Animation, Files, Limits, Model, Shell, Skeleton};
+use models::{Files, Limits, Model, Shell};
 use render::solid::{Corner, Hold, Mesh, MeshId, Picture, Rows, Skin, SkinId, Solids};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -63,10 +64,8 @@ pub(super) struct About {
     pub(super) bounds: [[f32; 3]; 2],
     /// How far up its lowest corner is.
     lowest: f32,
-    /// Its bones, if it has any.
-    pub(super) skeleton: Option<Arc<Skeleton>>,
-    /// Its animations.
-    pub(super) animations: Arc<Vec<Animation>>,
+    /// Its bones and animations, if it has any.
+    pub(super) moves: Option<Arc<Moves3>>,
     /// The files it needs that aren't there or can't be read, in words.
     pub(super) missing: Vec<String>,
     /// What it has that isn't shown, in words.
@@ -127,7 +126,12 @@ pub(super) struct ModelFiles {
     shells: Arc<Shells>,
     /// How those being worked on are now, before they're saved.
     tried: HashMap<AssetId, Arc<ModelIs>>,
+    /// The names of each file's bones and animations, as code has them.
+    names: HashMap<AssetId, (Stamp, Arc<Names3>)>,
 }
+
+/// The names code has for a model's bones, and for its animations.
+type Names3 = (Vec<String>, Vec<String>);
 
 impl Default for ModelFiles {
     fn default() -> Self {
@@ -140,6 +144,7 @@ impl Default for ModelFiles {
             revision: None,
             shells: Arc::default(),
             tried: HashMap::new(),
+            names: HashMap::new(),
         }
     }
 }
@@ -205,8 +210,7 @@ fn read(path: &Path, is: &ModelIs, picture: bool, whole: bool) -> Result<Read, S
             pictures: model.pictures.len(),
             measures: [0, 1, 2].map(|n| high[n] - low[n]),
             lowest: low[1],
-            skeleton: model.skeleton.clone().map(Arc::new),
-            animations: Arc::new(model.animations.clone()),
+            moves: Moves3::of(&model).map(Arc::new),
             missing: model.missing.clone(),
             left_out: model.left_out.clone(),
         },
@@ -325,7 +329,9 @@ impl ModelFiles {
                 known.wrong = None;
                 known.texture = None;
                 let shell = read.shell.clone();
-                shells.insert(id.as_str().to_string(), Known3 { shell, is });
+                let moves = read.about.moves.clone();
+                let one = Known3 { shell, is, moves };
+                shells.insert(id.as_str().to_string(), one);
                 known.read = Some(read);
             }
             Err(why) => {
@@ -335,6 +341,39 @@ impl ModelFiles {
                 shells.remove(id.as_str());
             }
         }
+    }
+
+    /// What code calls the bones of the project's models, by the models' names,
+    /// and all their animations, each once: reading only the words of those
+    /// files that changed.
+    pub(super) fn names(&mut self, library: &Library) -> (Vec<(String, Vec<String>)>, Vec<String>) {
+        let mut bones: Vec<(String, Vec<String>)> = Vec::new();
+        let mut animations = BTreeSet::new();
+        let entries = library.entries().iter();
+        for entry in entries.filter(|e| e.kind == crate::library::Kind::Model) {
+            let Some(id) = entry.id else {
+                continue;
+            };
+            let stamp = Some((entry.size, entry.modified));
+            let known = self.names.get(&id).filter(|(was, _)| *was == stamp);
+            let own = known.map(|(_, names)| names.clone()).unwrap_or_else(|| {
+                let full = library.full_path(entry);
+                let ending = full.extension().unwrap_or_default().to_string_lossy();
+                let read = pack::open(&full).map(|mut file| models::names(&mut file, &ending));
+                let (bones, animations) = read.unwrap_or_default();
+                let names = |all: &[String], or| code_names(all.iter().map(String::as_str), or);
+                let own = Arc::new((names(&bones, "Bone"), names(&animations, "Animation")));
+                self.names.insert(id, (stamp, own.clone()));
+                own
+            });
+            animations.extend(own.1.iter().cloned());
+            let name = super::code_cards::game_name(entry.stem());
+            if let Some(name) = name.filter(|name| !bones.iter().any(|(n, _)| n == name)) {
+                bones.push((name, own.0.clone()));
+            }
+        }
+        bones.retain(|(_, own)| !own.is_empty());
+        (bones, animations.into_iter().collect())
     }
 
     /// Takes in what's been read since, and notices files that changed.
