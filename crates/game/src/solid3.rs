@@ -16,6 +16,10 @@ pub const MOST_GRIP: f32 = 10.0;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Collider3 {
+    /// The project's material it's made of, by name, whose numbers count
+    /// instead of its own: empty for its own.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub material: String,
     /// How well it grips: 0 is ice, 1 rubber.
     #[serde(with = "crate::short")]
     pub grip: f32,
@@ -55,6 +59,7 @@ pub(crate) fn is_first(layers: &u16) -> bool {
 impl Default for Collider3 {
     fn default() -> Self {
         Self {
+            material: String::new(),
             grip: 0.6,
             bounce: 0.0,
             rolls: 0.05,

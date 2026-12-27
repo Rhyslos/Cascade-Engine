@@ -1,0 +1,134 @@
+//! What a 3D level's things are made of, and where things are heard: a place in
+//! space as the ear at the camera has it, in the two numbers sounds and moments
+//! are placed by, so all of theirs works the same in 3D.
+
+use crate::bodies3::Bodies3;
+use crate::in3d::{V3, along, dot, length};
+use crate::materials::{Materials, SLIDES, slide_loudness};
+use crate::solid3::{Collider3, HEAVY};
+use crate::world::{EntityId, World};
+
+/// How far under something it's looked for what it stands on, in metres.
+const UNDER: f32 = 0.3;
+
+impl Materials {
+    /// `own` with its material's numbers in place of its own; what it carries
+    /// along is its own's when it carries anything.
+    pub(crate) fn felt3(&self, own: &Collider3) -> Collider3 {
+        let mut felt = own.clone();
+        if let Some(material) = self.get(&own.material) {
+            (felt.grip, felt.bounce) = (material.grip, material.bounce);
+            (felt.rolls, felt.wins) = (material.rolls, material.wins);
+            felt.heavy = material.heavy.clamp(HEAVY[0], HEAVY[1]);
+            if own.along == [0.0; 3] {
+                felt.along[0] = material.along;
+            }
+        }
+        felt
+    }
+
+    /// What a cubic metre of something with `own` weighs, in tonnes.
+    pub fn heavy3(&self, own: &Collider3) -> f32 {
+        self.felt3(own).heavy
+    }
+}
+
+impl World {
+    /// Where a 3D level is heard from, as [`World::heard_at3`] has places: none
+    /// in a flat one.
+    pub fn ear3(&self) -> Option<[f32; 2]> {
+        self.camera3().map(|_| [0.0; 2])
+    }
+
+    /// Where the level's heard from now: its camera.
+    pub fn ear(&self) -> Option<[f32; 2]> {
+        self.ear3().or_else(|| self.looking_at(0))
+    }
+
+    /// Where `at` is to an ear at the game's camera: how far to the right, and
+    /// how far off besides, so it's as far away as it is.
+    pub fn heard_at3(&self, at: V3) -> [f32; 2] {
+        let Some(camera) = self.camera3().and_then(|id| self.place3(id)) else {
+            return [at[0], at[1]];
+        };
+        let by = along(at, camera.at, -1.0);
+        let right = dot(by, camera.turn.0[0]);
+        let far = length(by);
+        [right, (far * far - right * right).max(0.0).sqrt()]
+    }
+
+    /// Where the entity `id` in a 3D level is heard: anywhere in its area, if
+    /// it has one, or from its place.
+    pub(crate) fn heard_from3(&self, id: EntityId) -> Option<[f32; 2]> {
+        let (is, place) = self.in3d(id).zip(self.place3(id))?;
+        let camera = self.camera3().and_then(|id| self.place3(id));
+        let near = is.area.as_deref().zip(camera).map(|(area, ear)| {
+            let (middle, half) = area.room(&place);
+            let middle = middle.near().three();
+            let by = place.turn.back(along(ear.at, middle, -1.0));
+            let half = half.three();
+            let mut near = by;
+            if area.is_ball() {
+                let far = length(by).max(half[0]);
+                near = by.map(|v| v * half[0] / far);
+            } else {
+                for (v, half) in near.iter_mut().zip(half) {
+                    *v = v.clamp(-half, half);
+                }
+            }
+            along(middle, place.turn.turn(near), 1.0)
+        });
+        Some(self.heard_at3(near.unwrap_or(place.at)))
+    }
+
+    /// The material `id` is made of in a 3D level.
+    pub fn material3(&self, id: EntityId) -> Option<&str> {
+        let material = &self.in3d(id)?.collider.as_ref()?.material;
+        Some(material.as_str()).filter(|m| !m.is_empty())
+    }
+
+    /// What's under `id` in a 3D level is made of, if that's a material.
+    pub fn ground_material3(&mut self, id: EntityId) -> Option<String> {
+        let place = self.place3(id)?;
+        let up = place.turn.0[1];
+        let from = along(place.at, up, UNDER);
+        let to = along(place.at, up, -UNDER);
+        let found = self.line_all3(from, to, &[id][..]);
+        let mut found = found.into_iter().filter(|hit| hit.id != id);
+        self.material3(found.next()?.id).map(str::to_string)
+    }
+
+    /// Notes what's heard sliding in a 3D level.
+    pub(crate) fn note_sliding3(&mut self, bodies: &Bodies3) {
+        self.sliding.clear();
+        if !self.materials.any_slides() {
+            return;
+        }
+        for slide in bodies.space().sliding(SLIDES[0]) {
+            let loud = slide_loudness(slide.speed);
+            let sides = [(slide.a, slide.parts.0), (slide.b, slide.parts.1)];
+            // Heard from what moves, of the two: loose things' names are the
+            // lesser.
+            let Some(on) = bodies.name_of(slide.a.min(slide.b)) else {
+                continue;
+            };
+            for (key, part) in sides {
+                let of = bodies.made_of(key, part);
+                let Some(material) = of.and_then(|(_, name)| self.materials.get(name)) else {
+                    continue;
+                };
+                if material.slides.is_empty() {
+                    continue;
+                }
+                let heard = self.sliding.entry(on).or_default();
+                if heard.1 < loud {
+                    *heard = (material.slides.clone(), loud);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "felt3_tests.rs"]
+mod tests;

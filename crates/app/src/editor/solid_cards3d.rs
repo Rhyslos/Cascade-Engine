@@ -170,6 +170,7 @@ impl Editor {
     ) -> bool {
         let running = self.game.is_some();
         let (layers, tags) = (self.layer_names(), self.project_tags());
+        let materials = self.material_names();
         let world = &self.world;
         let mut rows = Rows::new(&mut self.pending, picked);
         // Of what it's solid as: its shape, or what's wrapped round its model.
@@ -187,11 +188,11 @@ impl Editor {
             (None, Some(_)) => SolidAs::Model,
             (None, None) => SolidAs::Nothing,
         };
-        let names = (layers.as_slice(), tags.as_slice());
+        let names = (layers.as_slice(), tags.as_slice(), materials.as_slice());
         collider_card3(ui, world, &mut rows, &mut now.collider, is, names);
         let own = weighs
             .zip(now.collider.as_ref())
-            .map(|(room, c)| room * c.heavy);
+            .map(|(room, c)| room * world.materials().heavy3(c));
         body_card3(ui, world, &mut rows, &mut now.body, own, running);
         trace_card3(ui, &mut rows, &mut now.trace, &layers);
         rows.holding
@@ -212,7 +213,7 @@ fn collider_card3(
     rows: &mut Rows<'_>,
     collider: &mut Option<Collider3>,
     is: SolidAs,
-    (layers, tags): (&[String], &[String]),
+    (layers, tags, materials): (&[String], &[String], &[String]),
 ) {
     let picked = rows.picked;
     let Some(shown) = collider else {
@@ -236,21 +237,28 @@ fn collider_card3(
             let mixed = |of: fn(&Collider3) -> f32| {
                 differs(world, picked, |is| is.collider.as_ref().map(of))
             };
-            let row = ("Grip", "", "grip");
-            rows.number(
-                ui,
-                row,
-                &mut shown.grip,
-                [0.0, MOST_GRIP],
-                mixed(|c| c.grip),
-            );
-            let row = ("Bounce", "", "bounce");
-            rows.number(ui, row, &mut shown.bounce, [0.0, 1.0], mixed(|c| c.bounce));
-            let row = ("Slows rolling", "", "rolling");
-            rows.number(ui, row, &mut shown.rolls, [0.0, 1.0], mixed(|c| c.rolls));
-            let row = ("Heavy", " t/m³", "weight");
-            rows.number(ui, row, &mut shown.heavy, HEAVY, mixed(|c| c.heavy));
-            widgets::sentence(ui, "Water is 1, wood 0.6, stone 2.5, iron 7.8.");
+            let own = super::materials::NO_MATERIAL;
+            if super::materials::material_row(ui, &mut shown.material, materials, own) {
+                rows.step("material");
+            }
+            let is_own = shown.material.is_empty();
+            if is_own {
+                let grip = mixed(|c| c.grip);
+                let row = ("Grip", "", "grip");
+                rows.number(ui, row, &mut shown.grip, [0.0, MOST_GRIP], grip);
+                let row = ("Bounce", "", "bounce");
+                rows.number(ui, row, &mut shown.bounce, [0.0, 1.0], mixed(|c| c.bounce));
+                let row = ("Slows rolling", "", "rolling");
+                rows.number(ui, row, &mut shown.rolls, [0.0, 1.0], mixed(|c| c.rolls));
+                let row = ("Heavy", " t/m³", "weight");
+                rows.number(ui, row, &mut shown.heavy, HEAVY, mixed(|c| c.heavy));
+                widgets::sentence(ui, "Water is 1, wood 0.6, stone 2.5, iron 7.8.");
+            } else {
+                widgets::sentence(
+                    ui,
+                    "Its grip, bounce, weight and sounds are the material's (Project settings › Materials).",
+                );
+            }
             let mut on = !shown.off;
             rows.tick(
                 ui,
@@ -262,7 +270,9 @@ fn collider_card3(
             rows.ways(ui, ("Carries along", "carrying"), &mut shown.along, FASTEST);
             let more = "Whatever it meets, as ice is slippery to rubber too";
             let row = ("Its own grip and bounce count", more);
-            rows.tick(ui, row, &mut shown.wins, "grip");
+            if is_own {
+                rows.tick(ui, row, &mut shown.wins, "grip");
+            }
             fields::row(ui, "Layers", |ui| {
                 if fields::layers(ui, &mut shown.layers, layers) {
                     rows.step("layers");

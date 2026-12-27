@@ -967,7 +967,7 @@ impl Editor {
         };
         let per_unit = self.pixels.per_unit.max(1.0);
         let reach = self.pixels.resolution[0] as f32 / per_unit * self.game_sound().heard;
-        let listener = self.world.looking_at(0).unwrap_or(self.game_camera.centre);
+        let listener = self.world.ear().unwrap_or(self.game_camera.centre);
         let listed = self.console.lists_sounds();
         for (ask, when) in std::mem::take(&mut self.sounds.asked) {
             let (went, name, music) = match &ask {

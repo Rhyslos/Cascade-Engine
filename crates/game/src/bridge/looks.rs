@@ -595,6 +595,7 @@ impl Context {
                     at: placed.position,
                     on: Some(id),
                     from: None,
+                    away: None,
                     strong,
                 };
                 self.play_moment(&moment, play);

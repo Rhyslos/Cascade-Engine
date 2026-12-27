@@ -48,6 +48,13 @@ impl Lent3 {
         self.0.is_some()
     }
 
+    /// Has it be told everything again.
+    pub(crate) fn tell_again(&mut self) {
+        if let Some(bodies) = self.0.as_deref_mut() {
+            bodies.tell_again();
+        }
+    }
+
     /// The physics, if it's there.
     pub(crate) fn get(&self) -> Option<&Bodies3> {
         self.0.as_deref()
@@ -102,6 +109,8 @@ struct Known3 {
     key: Key,
     body: Body,
     from: Vec<From3>,
+    /// Which of those each of its parts is of.
+    of: Vec<u32>,
     /// Where it was as last told or written.
     placed: Place3,
     /// It's moved by its own rules.
@@ -413,16 +422,18 @@ impl Bodies3 {
                     by: stands.size,
                     at: own.at,
                     turn: own.turn,
-                    collider: collider.clone(),
+                    collider: world.materials.felt3(collider),
                 })
             })
             .collect()
     }
 
-    /// The parts made of `from`: those that can't be are left out.
-    fn parts_of(from: &[From3]) -> Vec<Part> {
+    /// The parts made of `from`, and which of them each is of: those that can't
+    /// be are left out.
+    fn parts_of(from: &[From3]) -> (Vec<Part>, Vec<u32>) {
         let mut parts = Vec::with_capacity(from.len());
-        for from in from {
+        let mut of = Vec::with_capacity(from.len());
+        for (n, from) in from.iter().enumerate() {
             let turn = turn_of(&from.turn);
             let solids = match &from.is {
                 As3::Shape(is) => solids_of(*is, from.size, from.by).unwrap_or_default(),
@@ -457,9 +468,10 @@ impl Bodies3 {
                 part.layers = u32::from(from.collider.layers);
                 part.weight = from.collider.heavy;
                 parts.push(part);
+                of.push(n as u32);
             }
         }
-        parts
+        (parts, of)
     }
 
     /// What a body born as `was` is called: as it was, if that's free, or the
@@ -653,7 +665,7 @@ impl Bodies3 {
             }
             self.forget(owner);
         }
-        let parts = Self::parts_of(&from);
+        let (parts, of) = Self::parts_of(&from);
         if parts.is_empty() {
             return;
         }
@@ -678,6 +690,7 @@ impl Bodies3 {
                 key,
                 body,
                 from,
+                of,
                 placed,
                 walks: None,
             },
@@ -748,6 +761,7 @@ impl Bodies3 {
                 key,
                 body,
                 from: Vec::new(),
+                of: Vec::new(),
                 placed: *place,
                 walks: Some(Walks3 {
                     walker,
@@ -954,6 +968,19 @@ impl Bodies3 {
         walker.stand(&mut self.space, key, &stands, seconds);
         let turned = spins.unwrap_or(0.0) * seconds * (180.0 / std::f32::consts::PI);
         Some((walked.feet.near().three(), turned, steps, came))
+    }
+
+    /// Whose the part `part` of the body `key` is, and the material it's made
+    /// of: empty for none.
+    pub(crate) fn made_of(&self, key: Key, part: u32) -> Option<(EntityId, &str)> {
+        let known = self.known.get(self.names.get(&key)?)?;
+        let from = known.from.get(*known.of.get(part as usize)? as usize)?;
+        Some((from.whose, &from.collider.material))
+    }
+
+    /// Has everything be told to the physics again.
+    pub(crate) fn tell_again(&mut self) {
+        self.fresh = true;
     }
 
     /// What the body of `id` weighs, in tonnes.
@@ -1177,7 +1204,25 @@ impl World {
                 .filter_map(both)
                 .map(|(a, b)| Happened::Touched(a, b)),
         );
+        for hit in &report.hits {
+            let sides = [(hit.a, hit.parts.0), (hit.b, hit.parts.1)];
+            let at = hit.at.near().three();
+            for (whose, material) in sides
+                .iter()
+                .filter_map(|(k, part)| bodies.made_of(*k, *part))
+            {
+                if !material.is_empty() {
+                    let at = self.heard_at3(at);
+                    self.feel_hit(material, whose, at, hit.speed);
+                }
+            }
+        }
+        self.note_sliding3(&bodies);
         happened.extend(report.hits.iter().filter_map(|hit| {
+            let made_of = |key, part| {
+                let found = bodies.made_of(key, part);
+                found.map_or(String::new(), |(_, material)| material.to_string())
+            };
             Some(Happened::Bumped3 {
                 a: name(&hit.a)?,
                 b: name(&hit.b)?,
@@ -1185,6 +1230,7 @@ impl World {
                 way: hit.way.three(),
                 speed: hit.speed,
                 knock: hit.knock,
+                made_of: [made_of(hit.a, hit.parts.0), made_of(hit.b, hit.parts.1)],
             })
         }));
         happened.append(&mut bodies.told);

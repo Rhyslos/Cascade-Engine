@@ -69,6 +69,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `limp.rs` | Bones gone limp, all of a skeleton's or some, each a body; staggering and getting up. |
 | `jiggle.rs` | Bones that jiggle by themselves: tails and hair. |
 | `carrying3.rs` | Holding things in a 3D level: carried, tossed and pulled to a place, and who goes through whom. |
+| `felt3.rs` | What a 3D level's things are made of, and where things are heard from the game's camera. |
 | `joints3.rs` | The Joint part in a 3D level: what it has of its own there, and the game's side of the 3D physics' joints. |
 | `joints.rs` | The Joint part: what holds a body to another or to a place, its limits, motor, spring and breaking, and the game's side of the physics' joints. |
 | `mover.rs` | Full movement: the same rules against real shapes, among bodies: slopes, steps, being carried, getting out of what moves into it. |

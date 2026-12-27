@@ -106,7 +106,13 @@ impl World {
                 continue;
             };
             // From the nearest of its zone, if it has one.
-            let at = match entity.zone.as_ref().map(|z| z.placed(&placed)) {
+            let in_3d = entity
+                .in3d
+                .is_some()
+                .then(|| self.heard_from3(id))
+                .flatten();
+            let zone = entity.zone.as_ref().filter(|_| in_3d.is_none());
+            let at = match zone.map(|z| z.placed(&placed)) {
                 Some(zone) if zone.contains(listener) => listener,
                 Some(_) => match entity.zone.as_ref().and_then(|z| z.area(&placed)) {
                     Some([low, high]) => [
@@ -115,7 +121,7 @@ impl World {
                     ],
                     None => placed.position,
                 },
-                None => placed.position,
+                None => in_3d.unwrap_or(placed.position),
             };
             let (dx, dy) = (at[0] - listener[0], at[1] - listener[1]);
             let reach = sound.reach.max(sound.full);
@@ -136,6 +142,9 @@ impl World {
     /// A place in `id`'s zone, by two chances from 0 to 1: where it stands
     /// when it has none.
     pub fn somewhere_in(&self, id: EntityId, chance: [f32; 2]) -> Option<[f32; 2]> {
+        if self.in3d(id).is_some() {
+            return self.heard_from3(id);
+        }
         let placed = self.world_transform(id)?;
         let zone = self.get(id)?.zone.as_ref();
         let Some([low, high]) = zone.and_then(|z| z.area(&placed)) else {

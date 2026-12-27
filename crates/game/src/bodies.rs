@@ -178,6 +178,8 @@ pub enum Happened {
         speed: f32,
         /// The weight it stopped times how fast.
         knock: f32,
+        /// The material of each, the first's first: empty for none.
+        made_of: [String; 2],
     },
     /// Its joint broke.
     Broke(EntityId),
@@ -1875,6 +1877,7 @@ impl World {
     /// Has the physics made anew from everything as it is, going on as it
     /// goes.
     pub(crate) fn forget_told(&mut self) {
+        self.bodies3.tell_again();
         let ids: Vec<EntityId> = self
             .iter()
             .filter(|(_, e)| e.collider.is_some() || e.body.is_some())

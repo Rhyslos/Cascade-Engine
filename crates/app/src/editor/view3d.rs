@@ -391,6 +391,20 @@ pub(super) fn kind_of(entity: &game::world::Entity) -> (Icon, &'static str) {
     }
 }
 
+/// How much a moment stretches the look of `id`: across, up and forward.
+fn stretched(world: &World, id: EntityId) -> V3 {
+    let felt = world.felt(id).map_or([1.0; 2], |felt| felt.stretch);
+    [felt[0], felt[1], felt[0]]
+}
+
+/// `colour` with the flash of a moment on `id` over it.
+fn flashed(world: &World, id: EntityId, colour: [f32; 3]) -> [f32; 3] {
+    match world.felt(id).and_then(|felt| felt.flash) {
+        Some([r, g, b, a]) => [0, 1, 2].map(|n| colour[n] + ([r, g, b][n] - colour[n]) * a),
+        None => colour,
+    }
+}
+
 impl Editor {
     /// Whether the project's game is in 3D.
     pub(super) fn in_3d(&self) -> bool {
@@ -510,12 +524,13 @@ impl Editor {
             .filter_map(|id| {
                 let model = world.in3d(id)?.model.as_ref()?;
                 let place = place_of(id)?;
-                let ways = place.turn.0.map(|way| way.map(|v| v * place.size));
+                let felt = stretched(world, id);
+                let ways = [0, 1, 2].map(|n| place.turn.0[n].map(|v| v * place.size * felt[n]));
                 let is_picked = is_picked(world, picked, id);
                 Some(models.parts(&model.file).iter().map(move |part| Solid {
                     mesh: *part,
                     stands: Stands { ways, at: place.at },
-                    tint: if plain { [0.5; 3] } else { [1.0; 3] },
+                    tint: flashed(world, id, if plain { [0.5; 3] } else { [1.0; 3] }),
                     shades: !model.no_shadow,
                     picked: is_picked,
                 }))
@@ -553,14 +568,15 @@ impl Editor {
                 let shape = world.in3d(id)?.shape.as_ref()?;
                 let place = place_of(id)?;
                 let which = Is3::ALL.iter().position(|is| *is == shape.is)?;
+                let felt = stretched(world, id);
+                let size = [0, 1, 2].map(|n| shape.size[n] * place.size * felt[n]);
                 Some(Solid {
                     mesh: drawn.shapes[which]?,
                     stands: Stands {
-                        ways: [0, 1, 2]
-                            .map(|n| place.turn.0[n].map(|v| v * shape.size[n] * place.size)),
+                        ways: [0, 1, 2].map(|n| place.turn.0[n].map(|v| v * size[n])),
                         at: place.at,
                     },
-                    tint: if plain { [0.5; 3] } else { shape.colour },
+                    tint: flashed(world, id, if plain { [0.5; 3] } else { shape.colour }),
                     shades: !shape.no_shadow,
                     picked: is_picked(world, picked, id),
                 })

@@ -239,7 +239,7 @@ impl Editor {
         let Some(library) = &self.library else {
             return;
         };
-        let listener = self.world.looking_at(0).unwrap_or(self.game_camera.centre);
+        let listener = self.world.ear().unwrap_or(self.game_camera.centre);
         self.placed_sounds.follow(
             &self.world,
             listener,
@@ -272,13 +272,10 @@ impl Editor {
         };
         self.sounds.follow(library);
         let now = ui.input(|i| i.time);
-        self.placed_sounds.follow(
-            &self.world,
-            self.camera.centre,
-            now,
-            &mut self.sounds,
-            library,
-        );
+        // In 3D it's heard from the game's camera.
+        let listener = self.world.ear3().unwrap_or(self.camera.centre);
+        self.placed_sounds
+            .follow(&self.world, listener, now, &mut self.sounds, library);
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_secs_f32(LISTEN_EVERY));
     }

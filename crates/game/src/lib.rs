@@ -34,6 +34,7 @@ pub mod drawing;
 #[cfg(test)]
 mod drawn_tests;
 pub mod effects;
+mod felt3;
 pub mod files;
 pub mod flow;
 pub mod grid;

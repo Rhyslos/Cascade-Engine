@@ -263,6 +263,19 @@ pub struct Hit {
     pub knock: f32,
 }
 
+/// One body going along what it presses on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Slide {
+    /// The lesser of the two.
+    pub a: Key,
+    /// The other.
+    pub b: Key,
+    /// Which part of each.
+    pub parts: (u32, u32),
+    /// How fast, a belt's own speed counted in.
+    pub speed: f32,
+}
+
 /// What happened in a step.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Report {
@@ -1016,6 +1029,39 @@ impl Space {
             .chain(others)
             .filter(|n| n.a == slot || n.b == slot)
             .collect()
+    }
+
+    /// Everything awake that goes along what it presses on, at least as fast as
+    /// `least`.
+    pub fn sliding(&self, least: f32) -> Vec<Slide> {
+        let mut found = Vec::new();
+        for near in self.near.iter().filter(|n| n.holds) {
+            let presses = near.pushes.out.iter().any(|out| *out > 0.0);
+            let (Some(a), Some(b)) = (self.kept(near.a), self.kept(near.b)) else {
+                continue;
+            };
+            let Some(point) = near.touch.points().first().filter(|_| presses) else {
+                continue;
+            };
+            let parts = (near.id.part_a, near.id.part_b);
+            let from = a.at.moved(a.parts[parts.0 as usize].from);
+            let at = from.moved(point.at);
+            let goes = |kept: &Kept, part: u32| {
+                let belt = kept.parts[part as usize].made.surface.along;
+                kept.moving + kept.spinning.cross(at.seen_from(kept.at)) + kept.turn.turn(belt)
+            };
+            let speed = goes(b, parts.1) - goes(a, parts.0);
+            let speed = (speed - near.touch.way * speed.dot(near.touch.way)).length();
+            if speed >= least {
+                found.push(Slide {
+                    a: near.id.a,
+                    b: near.id.b,
+                    parts,
+                    speed,
+                });
+            }
+        }
+        found
     }
 
     /// What a body touches.

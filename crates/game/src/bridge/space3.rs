@@ -9,7 +9,7 @@ use super::joints::{joint_of, keep as keep_joint};
 use crate::asking3::{Asked3, Hit3, Of3, Thrown3};
 use crate::body::HEAVIEST;
 use crate::body_calls3::Hits;
-use crate::in3d::{In3d, Place3, Turn3, V3};
+use crate::in3d::{In3d, Place3, Turn3, V3, along, length};
 use crate::joints::{Is, Joint};
 use crate::joints3::About;
 use crate::solid3::Going3;
@@ -50,6 +50,9 @@ const KEPT: &[&str] = &[
     "Flow",
     "SoundFile",
     "Sound",
+    "Material",
+    "Moment",
+    "Moments",
 ];
 
 /// What of an entity a 3D game keeps as it is.
@@ -151,6 +154,9 @@ const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes in
     float weight: 1;
     -- Its body's share of the world's gravity: 0 floats, under 0 rises.
     float gravity: 1;
+    -- What its collider is made of, as named in Project settings › Materials: its grip, bounce
+    -- and weight, and how it's heard. Nothing for its own numbers.
+    Material material: nothing;
     -- How well its collider grips: 0 is ice, 1 rubber.
     float grip: 0.6;
     -- How much of its speed something bounces off its collider with, from 0 to 1.
@@ -193,6 +199,8 @@ const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes in
     -- Pulls its body to a place in the world for this tick, as the mouse drags something: use it in
     -- update. Grip is where on it it's held: nothing for its middle.
     method pullTo(Vector3 place, Vector3 grip: nothing) { }
+    -- What it stands on is made of, or nothing: for footsteps.
+    method Material groundMaterial() { return nothing; }
     -- What its Trace meets first now, or nothing.
     method Hit trace() { return nothing; }
     -- The first thing on the line between two places, itself left out, or nothing.
@@ -246,6 +254,20 @@ const OF_CAMERA: &str = "    -- Where it is, in the world.
     method shake(float intensity, float seconds, Entity camera: nothing) { }
 ";
 
+/// What `Sound` has of its own in 3D.
+const OF_SOUND: &str = "    -- Plays a sound once at a place in the world.
+    method playAt(SoundFile sound, Vector3 at, float volume: 1) { }
+";
+
+/// What `Moments` has of its own in 3D.
+const OF_MOMENTS: &str =
+    "    -- Plays a moment at a place in the world. Strength 2 is twice as strong.
+    method play(Moment moment, Vector3 at, float strength: 1) { }
+    -- Plays a moment on an entity: it's what flashes and is squashed, and it's pushed
+    -- away from the place the hit came from, if there's one.
+    method playOn(Moment moment, Entity who, Vector3 from: nothing, float strength: 1) { }
+";
+
 /// The modules only a 3D game has.
 const OWN: &str = "-- What a joint is: what the two it joins can still do.
 export state JointKind = [Pin, Ball, Rod, Rope, Elastic, Slider, Weld, Wheel, Pull];
@@ -263,6 +285,8 @@ export module Bump {
     float speed: 0;
     -- How hard: the weight it stopped, times how fast.
     float strength: 0;
+    -- What the other is made of there, or nothing.
+    Material material: nothing;
 }
 
 -- What a line met: where, which way it faces there, and how far along; its `entity` is what
@@ -274,6 +298,8 @@ export module Hit {
     Vector3 normal: [0, 0, 0];
     -- How far along the line it is, in metres.
     float distance: 0;
+    -- What it's made of, or nothing.
+    Material material: nothing;
 }
 
 -- What's solid, asked from anywhere in the world. On some layers only, if they're given, and but for a list
@@ -358,6 +384,8 @@ pub(super) fn library(flat: &str) -> String {
                         "World" => OF_WORLD,
                         "Input" => OF_INPUT,
                         "Camera" => OF_CAMERA,
+                        "Sound" => OF_SOUND,
+                        "Moments" => OF_MOMENTS,
                         _ => "",
                     });
                     made.push_str("}\n");
@@ -374,7 +402,7 @@ pub(super) fn library(flat: &str) -> String {
             let stays = match module {
                 "Entity" => KEPT_OF_ENTITY.contains(&name),
                 "World" => !member.contains("Vector2") && !NOT_OF_WORLD.contains(&name),
-                "Sound" => !member.contains("Vector2"),
+                "Sound" | "Moments" => !member.contains("Vector2"),
                 "Input" => name != "pointer",
                 "Camera" => KEPT_OF_CAMERA.contains(&name),
                 _ => true,
@@ -477,6 +505,7 @@ local function met(found)
 		point = V.vector3(found[2], found[3], found[4]),
 		normal = V.vector3(found[5], found[6], found[7]),
 		distance = found[8],
+		material = E.option("Material", engine.material3(found[1])),
 	})
 end
 local function entities(numbers)
@@ -492,6 +521,7 @@ local function going(tool, from, to, layers, but, shape, size, turn)
 	local tx, ty, tz = needs(to, tool, PLACE)
 	return met(engine.sweep_of3({ fx, fy, fz, tx, ty, tz }, shape, size, { three(turn) }, asked_of(tool, layers, but)))
 end
+local MOMENTS = "moments, like `Moment.SwordHit`"
 local STRENGTH = "how hard, across, up and forward, like `[0, 5, 0]`"
 
 local get, set = {}, {}
@@ -514,6 +544,12 @@ for _, name in { "characterOn", "characterFlies", "areaOn", "bodyOn", "colliderO
 	set[name] = function(id, value)
 		check(engine.set_switch3(id, name, value == true))
 	end
+end
+get.material = function(id)
+	return E.option("Material", engine.material3(id))
+end
+set.material = function(id, value)
+	check(engine.set_material3(id, if value == nil then nil else V.option_path(value)))
 end
 get.traceTo = function(id)
 	local x, y, z = engine.trace_to3(id)
@@ -668,6 +704,9 @@ return {
 		steer = function(e, degrees)
 			check(engine.set_joint3(ids[e], "steers", degrees or 0, 0))
 		end,
+		groundMaterial = function(e)
+			return E.option("Material", engine.ground_material3(ids[e]))
+		end,
 		trace = function(e)
 			check(select(2, engine.switch3(ids[e], "traceOn")))
 			return met(engine.traced3(ids[e]))
@@ -782,6 +821,30 @@ return {
 				local tool = "Colliders.freePlace( … )"
 				local x, y, z = needs(near, tool, PLACE)
 				return v3(engine.free_place3({ x, y, z }, { needs(size, tool, SIZE) }, distance or 0, asked_of(tool, layers, but)))
+			end,
+		},
+		Sound = {
+			playAt = function(_, sound, at, volume)
+				local tool = "Sound.playAt( … )"
+				local x, y = engine.heard3(needs(at, tool, PLACE))
+				if volume ~= nil and volume < 0 then
+					V.stop(tool .. " was given a volume of " .. tostring(volume) .. ": 0 is silent, 1 as the file is, 2 twice as loud.")
+				end
+				engine.play_sound(E.named(sound, tool, "sounds, like `SoundFile.Shot`"), volume or 1, x, y)
+			end,
+		},
+		Moments = {
+			play = function(_, moment, at, strength)
+				local tool = "Moments.play( … )"
+				local x, y = engine.heard3(needs(at, tool, PLACE))
+				engine.play_moment(E.named(moment, tool, MOMENTS), x, y, strength or 1)
+			end,
+			playOn = function(_, moment, who, from, strength)
+				local tool = "Moments.playOn( … )"
+				if who == nil then
+					V.stop(tool .. " was given nothing for who: give it an entity, like `Moments.playOn(Moment.SwordHit, entity)`.")
+				end
+				engine.play_moment_on3(E.named(moment, tool, MOMENTS), ids[who], { three(from) }, strength or 1)
 			end,
 		},
 		Camera = {
@@ -1230,6 +1293,81 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         context(lua, |c| {
             let now = from_number(&c.world, id).and_then(|id| c.world.joint_now3(id));
             now.map_or(0.0, |now| wide(now.leans.to_degrees()))
+        })
+    });
+    call!(lua, engine, "material3", |lua, id: f64| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            c.world.material3(id).map(str::to_string)
+        })
+    });
+    call!(lua, engine, "set_material3", |lua,
+                                         (id, material): (
+        f64,
+        Option<String>
+    )| {
+        context(lua, |c| {
+            let has = |is: &In3d| is.collider.is_some();
+            let id = match with(c, id, ("entity.material", "Collider"), has) {
+                Ok(id) => id,
+                Err(why) => return Some(why),
+            };
+            let is = c.world.get_mut(id).and_then(|e| e.in3d.as_deref_mut());
+            if let Some(collider) = is.and_then(|is| is.collider.as_mut()) {
+                collider.material = material.unwrap_or_default();
+            }
+            None
+        })
+    });
+    call!(lua, engine, "ground_material3", |lua, id: f64| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            c.world.ground_material3(id)
+        })
+    });
+    call!(lua, engine, "heard3", |lua, (x, y, z): (f64, f64, f64)| {
+        let at = kept("A place", x, y, z)?;
+        context(lua, |c| {
+            let [x, y] = c.world.heard_at3(at);
+            (wide(x), wide(y))
+        })
+    });
+    call!(lua, engine, "play_moment_on3", |lua,
+                                           (
+        moment,
+        who,
+        from,
+        strong,
+    ): (
+        String,
+        f64,
+        Vec<f64>,
+        f64
+    )| {
+        let from = match from.is_empty() {
+            true => None,
+            false => Some(few("Moments.playOn", &from)?),
+        };
+        let strong = if strong.is_finite() {
+            strong as f32
+        } else {
+            0.0
+        };
+        context(lua, |c| {
+            let place = from_number(&c.world, who).and_then(|id| Some((id, c.world.place3(id)?)));
+            let Some((id, place)) = place else {
+                return;
+            };
+            let away = from.map(|from| along(place.at, from, -1.0));
+            let away = away.filter(|v| length(*v) > 1.0e-6);
+            let play = super::moments::Play {
+                at: c.world.heard_at3(place.at),
+                on: Some(id),
+                from: None,
+                away: away.map(|v| v.map(|w| w / length(v))),
+                strong,
+            };
+            c.play_moment(&moment, play);
         })
     });
     call!(lua, engine, "pointed3", |lua, (): ()| {

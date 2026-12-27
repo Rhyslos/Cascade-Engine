@@ -45,6 +45,7 @@ fn names() -> Names {
     Names {
         in_3d: true,
         tags: vec!["Crate".into()],
+        materials: vec!["Stone".into(), "Wood".into()],
         ..Names::default()
     }
 }
@@ -52,7 +53,7 @@ fn names() -> Names {
 /// Runs `code`, the inside of a module on `who`, for `ticks`: what it printed.
 fn run(world: &mut World, who: EntityId, code: &str, ticks: u64) -> String {
     let source = format!(
-        "import Entity, World, Camera, Colliders, Hit, Bump, JointKind, JointWay, Tag, Input, Action from \"game\";\n\nmodule Own {{\n{code}\n}}\nend\n"
+        "import Entity, World, Camera, Colliders, Hit, Bump, JointKind, JointWay, Material, Tag, Input, Action from \"game\";\n\nmodule Own {{\n{code}\n}}\nend\n"
     );
     let bridge = Bridge::cas_with_tables(
         &source,
@@ -632,4 +633,28 @@ fn the_sample_workshops_hero_picks_a_crate_up_and_throws_it() {
     }
     assert_eq!([held[10], held[60], held[100]], [None, Some(load), None]);
     assert!(world.place3(load).unwrap().at[2] > 4.0);
+}
+
+#[test]
+fn code_gives_a_material_and_hears_what_was_hit() {
+    let (mut world, id) = yard([0.0, 2.0, 0.0]);
+    let floor = world.iter().find(|(_, e)| e.name == "Floor").unwrap().0;
+    let is = world.get_mut(floor).unwrap().in3d.as_deref_mut().unwrap();
+    is.collider.as_mut().unwrap().material = "Stone".into();
+    let said = run(
+        &mut world,
+        id,
+        "    link entity.Bumped: bumped;
+    init {
+        print(entity.material);
+        entity.material: Material.Wood;
+        after 1 { print(entity.material, entity.groundMaterial()); }
+        print(Colliders.lineTrace([5, 1, 5], [5, -1, 5]).material);
+    }
+    method bumped(Entity other, Bump bump) { print(bump.material == Material.Stone); }",
+        80,
+    );
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(lines[..3], ["nothing", "Stone", "true"], "{said}");
+    assert_eq!(*lines.last().unwrap(), "Wood Stone", "{said}");
 }

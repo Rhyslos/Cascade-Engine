@@ -354,15 +354,24 @@ pub(crate) fn slide_loudness(speed: f32) -> f32 {
 const HEARD: [f32; 2] = [4.0, 16.0];
 
 impl World {
+    /// Where `id` is heard, in 2D or 3D.
+    pub(crate) fn heard_place(&self, id: EntityId) -> Option<[f32; 2]> {
+        if self.in3d(id).is_some() {
+            return self.heard_from3(id);
+        }
+        Some(self.world_transform(id)?.position)
+    }
+
     /// What's heard sliding from `listener`: each its sound's key, and how
     /// loud and from which side.
     pub fn sliding_heard(&self, listener: [f32; 2]) -> Vec<(String, crate::placed_sounds::Heard)> {
         let mut heard = Vec::new();
         for (id, (sound, loud)) in &self.sliding {
-            let Some(placed) = self.world_transform(*id) else {
+            let at = self.heard_place(*id);
+            let Some(at) = at else {
                 continue;
             };
-            let [dx, dy] = [0, 1].map(|n| placed.position[n] - listener[n]);
+            let [dx, dy] = [0, 1].map(|n| at[n] - listener[n]);
             let near = (HEARD[1] - dx.hypot(dy)) / (HEARD[1] - HEARD[0]);
             if near > 0.0 {
                 let one = crate::placed_sounds::Heard {
