@@ -747,7 +747,7 @@ fn a_ball_rolls_over_where_pieces_of_ground_meet_and_falls_where_its_dug() {
 
 #[test]
 fn even_cells_make_the_same_ground_as_their_triangles() {
-    let high = |x: i32, z: i32| 0.8 * mix(x as usize + 9, z as usize + 9, 5);
+    let high = |x: i32, z: i32| 0.8 * mix((x + 9) as usize, (z + 9) as usize, 5);
     let is_hole = |x: i32, z: i32| (x, z) == (3, 4) || (x, z) == (8, 2);
     let is_first = |x: i32, z: i32| (x + z) % 3 != 0;
     let corner = |x: i32, z: i32| v3(x as f32, high(x, z), z as f32);
