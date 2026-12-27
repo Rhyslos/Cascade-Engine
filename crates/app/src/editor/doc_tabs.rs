@@ -77,6 +77,17 @@ pub(super) enum Front {
     Flow,
 }
 
+impl Front {
+    /// Whether there's a list for the left slot: the level's for a level and its
+    /// game, or the page's own.
+    pub(super) fn has_a_list(self) -> bool {
+        !matches!(
+            self,
+            Self::Clips | Self::Translations | Self::Skeleton | Self::Code | Self::Table(_)
+        )
+    }
+}
+
 /// What a tab's menu asks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TabAct {
