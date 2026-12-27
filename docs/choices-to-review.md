@@ -1401,3 +1401,5 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Layers and "Never meets" on the 3D Collider card are the ones 2D has,** the project's own layers and tags, and game code's `entity.layers` and `onLayers` work the same. A 3D character has layers of its own, on its card. *Alternative:* groups that meet by a table in the project's settings.
 - **A copy in 3D keeps each part it changed by itself:** its shape or model, collider, body, character, area, sun and camera, so a copy with a new colour still takes a new weight from its file. *Alternative:* all of it as one part.
 - **"Carries along" on a 3D collider is along its own sides,** so a belt that's turned carries the way it's turned. *Alternative:* the world's ways.
+- **A zone in 3D is an area,** one that "Only notices", and every other area notices too: `Entered` and `Exited` come from water as from a doorway. They notice what moves (bodies and characters), not walls. *Alternative:* a Zone card of its own beside Area.
+- **An area's room may be a ball,** for a planet's pull or a circle round a camp, and it's felt only on its layers. *Alternative:* boxes alone.

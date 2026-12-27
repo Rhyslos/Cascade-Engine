@@ -4,7 +4,7 @@
 use crate::body::{Kept, KeptPart, Key, Kind, Surface};
 use crate::general;
 use crate::maths::{Bounds, M3, Place, V3, least, most};
-use crate::shapes::Shape;
+use crate::shapes::{Convex, Shape};
 use crate::space::Space;
 use crate::touching::{MARGIN, Touch, touch};
 
@@ -266,6 +266,40 @@ impl Space {
         }
         let of = |key: Key, at: Place| self.nearest_on(key, at).map(|n| n.far);
         Some(least(of(a, kb.at)?, of(b, ka.at)?))
+    }
+
+    /// Everything that may move and is at least partly in `shape`, turned by
+    /// `turn` with its middle at `at`.
+    pub fn moving_in(&self, shape: &Shape, turn: &M3, at: Place, among: &Among<'_>) -> Vec<Key> {
+        let solid = shape.solid();
+        let bounds = solid.bounds(at.near(), turn);
+        let mut found: Vec<Key> = Vec::new();
+        self.near_moving(&bounds, &mut |holds| {
+            let (kept, n) = self.held(holds);
+            let Some(kept) = kept.filter(|k| Self::is_among(k, n, among)) else {
+                return true;
+            };
+            if found.last() == Some(&kept.key) {
+                return true;
+            }
+            let part = &kept.parts[n];
+            let apart = kept.at.seen_from(at) + part.from;
+            let theirs = part.made.shape.solid();
+            let point = Shape::ball(DOT);
+            let is_in = |theirs: &dyn Convex| {
+                general::far_apart(solid, turn, theirs, &part.table, apart).0 < 0.0
+            };
+            // Its middle in it settles it for nearly all.
+            let is = !matches!(part.made.shape, Shape::Ground(_))
+                && (is_in(point.solid()) || is_in(theirs));
+            if is {
+                found.push(kept.key);
+            }
+            true
+        });
+        found.sort_unstable();
+        found.dedup();
+        found
     }
 
     /// Everything `shape`, turned by `turn` with its middle at `at`, touches or

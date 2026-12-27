@@ -54,7 +54,9 @@ const KEPT_OF_ENTITY: &[&str] = &[
     "Parted",
     "Rested",
     "Woke",
+    "Bumped",
     "Crushed",
+    "inside",
     "Landed",
     "HitWall",
     "Jumped",
@@ -87,7 +89,15 @@ const KEPT_OF_ENTITY: &[&str] = &[
 const NOT_OF_WORLD: &[&str] = &["tileMap", "setLight", "light", "setLook", "look", "visit"];
 
 /// What an entity in 3D has of its own.
-const OF_ENTITY: &str = "    -- Where it is, in metres, across, up and forward; relative to its parent, if it has one.
+const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes into it.
+    event Entered(Entity who);
+    -- Sent by an area as something goes out of it.
+    event Exited(Entity who);
+    -- Sent as it comes into an area.
+    event EnteredZone(Entity zone);
+    -- Sent as it goes out of an area.
+    event LeftZone(Entity zone);
+    -- Where it is, in metres, across, up and forward; relative to its parent, if it has one.
     Vector3 position: [0, 0, 0];
     -- How it's turned, in degrees about x, y and z; relative to its parent, if it has one.
     Rotation turn: [0, 0, 0];
@@ -172,6 +182,18 @@ export single module Camera {
     method Vector3 position() { return [0, 0, 0]; }
     -- How it's turned.
     method Rotation turn() { return [0, 0, 0]; }
+}
+
+-- How two things came together, as `Bumped` tells it.
+export module Bump {
+    -- Where they met, in the world.
+    Vector3 point: [0, 0, 0];
+    -- Which way what was bumped into faces there.
+    Vector3 normal: [0, 0, 0];
+    -- How fast they came together, in metres a second.
+    float speed: 0;
+    -- How hard: the weight it stopped, times how fast.
+    float strength: 0;
 }
 
 -- What a line met: where, which way it faces there, and how far along; its `entity` is what

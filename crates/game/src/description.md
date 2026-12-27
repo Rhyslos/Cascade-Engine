@@ -56,7 +56,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `body.rs` | The Body part: what makes an entity fall, stack, roll and be knocked about, and what's wrong with its settings. |
 | `bodies.rs` | The game's side of the physics (`crates/physics`): tells it about bodies, colliders and ground, steps it, and writes back where everything went and what happened. |
 | `solid3.rs` | The Collider and Body parts in a 3D level, and what's wrong with their settings. |
-| `areas3.rs` | An area in a 3D level: a room with water, wind, a gravity of its own, a pull or thick air in it. |
+| `areas3.rs` | An area in a 3D level: a room with water, wind, a gravity of its own, a pull or thick air in it, and who is inside it. |
 | `bodies3.rs` | The level's side of the 3D physics (`crates/physics3d`): tells it about bodies, colliders and what's in them, steps it, and writes back where everything went. |
 | `body_calls3.rs` | What game code asks of bodies and characters in a 3D level: speed, knocks, rest, what they touch and stand on. |
 | `body_ground.rs` | A tile map's edges traced as ground for bodies, so nothing trips where two tiles meet. |

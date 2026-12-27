@@ -4,9 +4,13 @@
 
 use crate::areas::{HARDEST, MOST, What};
 use crate::in3d::{Place3, SIZES, V3};
+use crate::kinds::Kind;
+use crate::world::{EntityId, World};
 use physics3d::areas::{Gravity, Pull, Room, Thick, Water, Wind};
-use physics3d::forces::Force;
-use physics3d::maths::{Place, V3 as Way, v3};
+use physics3d::asking::Among;
+use physics3d::forces::{Felt, Force, Who};
+use physics3d::maths::{Bounds, Place, V3 as Way};
+use physics3d::shapes::Shape;
 use serde::{Deserialize, Serialize};
 
 /// An area: a room standing on its entity's place, and what it does.
@@ -43,6 +47,12 @@ pub struct Area3 {
     /// The water's colour.
     #[serde(with = "crate::short")]
     pub colour: [f32; 3],
+    /// The layers it's felt on and notices, one bit each: what shares one.
+    #[serde(skip_serializing_if = "crate::solid3::is_first")]
+    pub layers: u16,
+    /// Its room is a ball as wide as it is, not a box. Water never is.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ball: bool,
     /// Switched off.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub off: bool,
@@ -69,6 +79,7 @@ impl Area3 {
             does,
             size: match does {
                 What::Water => [10.0, 3.0, 10.0],
+                What::Notices => [2.0; 3],
                 _ => [6.0, 6.0, 6.0],
             },
             way: match does {
@@ -80,13 +91,15 @@ impl Area3 {
                 What::Wind | What::Water => 1.0,
                 What::Pull => 30.0,
                 What::Slow => 3.0,
-                What::Gravity => 0.0,
+                What::Gravity | What::Notices => 0.0,
             },
             round: 0.0,
             reach: 0.0,
             adds: false,
             heavy: 1.0,
             colour: [0.16, 0.42, 0.55],
+            layers: 1,
+            ball: false,
             off: false,
         }
     }
@@ -96,17 +109,24 @@ impl Area3 {
         if self.off {
             return None;
         }
-        let [w, h, d] = self.size.map(|s| s * place.size);
-        let middle = Place::at(Way::of(place.point([0.0, 0.5 * self.size[1], 0.0])));
-        let half = v3(w, h, d) * 0.5;
+        let (middle, half) = self.room(place);
+        let high = 2.0 * half.y;
         let turn = crate::bodies3::turn_of(&place.turn);
-        let room = Room::Box {
-            at: middle,
-            turn,
-            half,
+        let room = if self.is_ball() {
+            Room::Ball {
+                at: middle,
+                round: half.x,
+            }
+        } else {
+            Room::Box {
+                at: middle,
+                turn,
+                half,
+            }
         };
         let way = Way::of(place.turn.turn(self.way));
-        Some(match self.does {
+        let does: Box<dyn Force> = match self.does {
+            What::Notices => return None,
             What::Wind => Box::new(Wind {
                 room,
                 goes: way,
@@ -133,9 +153,108 @@ impl Area3 {
                 heavy: self.heavy,
                 current: way,
                 thick: self.strength,
-                ..Water::new(room, f64::from(place.at[1] + h))
+                ..Water::new(room, f64::from(place.at[1] + high))
             }),
+        };
+        Some(if self.layers == 1 {
+            does
+        } else {
+            Box::new(OnLayers {
+                layers: u32::from(self.layers),
+                does,
+            })
         })
+    }
+
+    /// Whether its room is a ball.
+    pub fn is_ball(&self) -> bool {
+        self.ball && self.does != What::Water
+    }
+
+    /// The middle of its room, standing at `place`, and how far its sides are
+    /// from there.
+    pub(crate) fn room(&self, place: &Place3) -> (Place, Way) {
+        let [w, h, d] = self.size;
+        let size = if self.is_ball() { [w; 3] } else { [w, h, d] };
+        let middle = place.point([0.0, 0.5 * size[1], 0.0]);
+        (
+            Place::at(Way::of(middle)),
+            Way::of(size) * (0.5 * place.size),
+        )
+    }
+}
+
+impl World {
+    /// What's in each area of a 3D level, as (area, what's inside) pairs: what
+    /// falls, is moved by hand or walks, never the area's own family.
+    pub(crate) fn inside3(&mut self) -> Vec<(EntityId, EntityId)> {
+        let moves = [Kind::Body3, Kind::Character3];
+        if !self.has_any(Kind::Area3) || !moves.iter().any(|kind| self.has_any(*kind)) {
+            return Vec::new();
+        }
+        let mut found = Vec::new();
+        let all = self.having(Kind::Area3);
+        let bodies = self.lend_bodies3();
+        {
+            let world = &*self;
+            for id in all {
+                let area = world.in3d(id).and_then(|is| is.area.as_deref());
+                let area = area.filter(|area| !area.off && !world.hidden(id));
+                let Some((area, place)) = area.zip(world.place3(id)) else {
+                    continue;
+                };
+                let (middle, half) = area.room(&place);
+                let shape = if area.is_ball() {
+                    Shape::ball(half.x)
+                } else {
+                    Shape::a_box(2.0 * half.x, 2.0 * half.y, 2.0 * half.z)
+                };
+                let turn = crate::bodies3::turn_of(&place.turn).table();
+                let among = Among {
+                    layers: u32::from(area.layers),
+                    ..Among::default()
+                };
+                let keys = bodies.space().moving_in(&shape, &turn, middle, &among);
+                let names = keys.into_iter().filter_map(|key| bodies.name_of(key));
+                let others = names.filter(|who| !world.is_family(id, *who));
+                found.extend(others.map(|who| (id, who)));
+            }
+        }
+        self.take_bodies3(bodies);
+        found
+    }
+}
+
+/// A force felt only by what's on some layers.
+#[derive(Debug, Clone)]
+struct OnLayers {
+    layers: u32,
+    does: Box<dyn Force>,
+}
+
+impl Force for OnLayers {
+    fn reaches(&self) -> Option<Bounds> {
+        self.does.reaches()
+    }
+
+    fn felt(&self, who: &Who<'_>) -> Felt {
+        if who.parts().any(|(part, ..)| part.layers & self.layers != 0) {
+            self.does.felt(who)
+        } else {
+            Felt::default()
+        }
+    }
+
+    fn deep(&self, at: Place, now: f64) -> Option<f32> {
+        self.does.deep(at, now)
+    }
+
+    fn pulls(&self, at: Place, pull: Way) -> Way {
+        self.does.pulls(at, pull)
+    }
+
+    fn copy(&self) -> Box<dyn Force> {
+        Box::new(self.clone())
     }
 }
 

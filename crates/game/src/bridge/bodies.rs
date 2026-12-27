@@ -1112,12 +1112,29 @@ impl Context {
                 } => {
                     let bump = |other, normal: [f32; 2], made_of| Carried::Bump {
                         other,
-                        how: [at[0], at[1], normal[0], normal[1], speed, knock],
+                        how: vec![at[0], at[1], normal[0], normal[1], speed, knock],
                         made_of,
                     };
                     let [of_a, of_b] = made_of;
                     tell(a, "Bumped", bump(b, way.map(|v| -v), of_b));
                     tell(b, "Bumped", bump(a, way, of_a));
+                }
+                Happened::Bumped3 {
+                    a,
+                    b,
+                    at,
+                    way,
+                    speed,
+                    knock,
+                } => {
+                    let bump = |other, side: f32| Carried::Bump {
+                        other,
+                        how: [at, way.map(|v| v * side), [speed, knock, 0.0]].concat()[..8]
+                            .to_vec(),
+                        made_of: String::new(),
+                    };
+                    tell(a, "Bumped", bump(b, -1.0));
+                    tell(b, "Bumped", bump(a, 1.0));
                 }
                 Happened::Dropped { by, what } => tell(by, "Dropped", Carried::Entity(what)),
                 Happened::Broke(id) => tell(id, "JointBroke", Carried::Nothing),

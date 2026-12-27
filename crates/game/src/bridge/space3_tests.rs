@@ -1,4 +1,5 @@
 use super::*;
+use crate::areas3::Area3;
 use crate::bridge::{Bridge, Names, library_tagged};
 use crate::in3d::{Is3, Shape3};
 use crate::input::{Actions, Devices};
@@ -50,7 +51,7 @@ fn names() -> Names {
 /// Runs `code`, the inside of a module on `who`, for `ticks`: what it printed.
 fn run(world: &mut World, who: EntityId, code: &str, ticks: u64) -> String {
     let source = format!(
-        "import Entity, World, Camera, Colliders, Hit, Tag, Input, Action from \"game\";\n\nmodule Own {{\n{code}\n}}\nend\n"
+        "import Entity, World, Camera, Colliders, Hit, Bump, Tag, Input, Action from \"game\";\n\nmodule Own {{\n{code}\n}}\nend\n"
     );
     let bridge = Bridge::cas_with_tables(
         &source,
@@ -389,4 +390,38 @@ fn code_asks_by_layer_and_switches_what_it_can() {
         ],
         "{said}"
     );
+}
+
+#[test]
+fn an_area_tells_who_comes_in_and_a_bump_how_hard() {
+    let (mut world, _) = yard([0.0, 6.0, 0.0]);
+    let area = Area3 {
+        size: [4.0, 2.0, 4.0],
+        ball: true,
+        ..Area3::new(crate::areas::What::Notices)
+    };
+    let zone = In3d {
+        area: Some(Box::new(area)),
+        ..In3d::at([0.0, 1.0, 0.0])
+    };
+    let zone = add(&mut world, "Zone", zone);
+    let said = run(
+        &mut world,
+        zone,
+        "    link entity.Entered: came;
+    link entity.Exited: went;
+    method came(Entity who) {
+        print(\"in\", who.hasTag(Tag.Crate), entity.inside().count());
+        link who.Bumped: bumped;
+    }
+    method went(Entity who) { print(\"out\", entity.inside().count()); }
+    method bumped(Entity other, Bump how) {
+        print(how.speed > 9, how.normal.y.round(), how.strength > 5, how.point.y < 0.1);
+    }",
+        240,
+    );
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(lines[0], "in false 1", "{said}");
+    assert_eq!(lines[1], "true 1 true true", "{said}");
+    assert_eq!(*lines.last().unwrap(), "out 0", "{said}");
 }

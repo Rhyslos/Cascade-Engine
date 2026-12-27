@@ -2244,7 +2244,7 @@ impl Bridge {
                         made_of: of,
                     } => {
                         made_of = (!of.is_empty()).then_some(of.as_str());
-                        bump = Some(how.map(f64::from).to_vec());
+                        bump = Some(how.iter().copied().map(f64::from).collect::<Vec<f64>>());
                         (None, None, Some(to_number(*other)))
                     }
                 };

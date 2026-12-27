@@ -164,3 +164,43 @@ fn in_the_sample_pool_each_floats_as_deep_as_it_weighs() {
         }
     }
 }
+
+#[test]
+fn an_area_is_felt_and_notices_only_on_its_layers_and_in_its_ball() {
+    let mut world = first_level();
+    let lifts = Area3 {
+        size: [4.0; 3],
+        way: [0.0, 10.0, 0.0],
+        layers: 0b10,
+        ball: true,
+        ..Area3::new(What::Gravity)
+    };
+    let lifts = put(&mut world, "Lifts", area([0.0, 0.0, 0.0], lifts));
+    let ids = [
+        ([0.0, 1.0, 0.0], 0b10),
+        ([0.8, 1.0, 0.8], 1),
+        ([1.8, 0.0, 1.8], 0b10),
+    ]
+    .map(|(at, on)| {
+        let mut is = crate_of(1.0, at);
+        is.shape.as_mut().unwrap().size = [0.4; 3];
+        is.collider.as_mut().unwrap().layers = on | 0b1;
+        if on == 1 {
+            is.collider.as_mut().unwrap().layers = 1;
+        }
+        put(&mut world, "Crate", is)
+    });
+    let inside: Vec<_> = world.inside(16.0).into_iter().collect();
+    assert_eq!(
+        inside,
+        [(lifts, ids[0])],
+        "not in a corner, nor on another layer"
+    );
+    steps(&mut world, 0.4);
+    assert!(high(&world, ids[0]) > 1.4);
+    assert!(high(&world, ids[1]) < 0.2 && high(&world, ids[2]) < 0.02);
+    // Switched off, nobody's in it.
+    let is = world.get_mut(lifts).unwrap().in3d.as_deref_mut().unwrap();
+    is.area.as_mut().unwrap().off = true;
+    assert!(world.inside(16.0).is_empty());
+}

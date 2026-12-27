@@ -406,6 +406,9 @@ impl World {
     /// zone's own family; or another zone, for one that notices zones. Found through the grid of colliders, so each
     /// zone costs what's around it. A tile map's cells are measured at
     /// `per_unit` pixels a unit (they never count, but the grid is shared).
+    ///
+    /// In a 3D level, what may move and is partly in an area's room is inside
+    /// that area.
     pub fn inside(&mut self, per_unit: f32) -> BTreeSet<(EntityId, EntityId)> {
         let zones: Vec<(EntityId, Placed, Area, u16, bool)> = self
             .having(crate::kinds::Kind::Zone)
@@ -445,6 +448,7 @@ impl World {
                 }
             }
         }
+        inside.extend(self.inside3());
         inside.sort_unstable();
         inside.dedup();
         let inside: BTreeSet<(EntityId, EntityId)> = inside.into_iter().collect();
