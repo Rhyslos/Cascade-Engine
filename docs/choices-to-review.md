@@ -1362,3 +1362,10 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **What's in something with a Body is part of it,** if it has a Collider and no Body of its own: a table and its legs. *Alternative:* each falls by itself.
 - **A shape stands on its place, so a rolling ball's place goes round with it.** Its middle doesn't. Game code will be able to ask for the middle. *Alternative:* a ball's place being its middle, and new balls half in the floor.
 - **Rolling slows by itself a little more than in 2D** (0.05), so a ball stops within a big room. *Alternative:* 2D's 0.02.
+- **A model that needs files beside it comes into a folder of its own** with them in it, so two chairs' `wood.png` never meet. A `.glb` has everything in it and goes in as it is. *Alternative:* everything into one folder.
+- **A model dropped in the level stands on what's under the mouse,** by its lowest corner, whatever its file calls its middle. *Alternative:* its file's own middle there.
+- **What's dropped in the level lands on the grid's steps** along the ground, while the magnet is on. *Alternative:* right under the mouse.
+- **A model isn't solid until it's given a Collider,** and then as the box round it, until the ground of triangles is built. *Alternative:* solid as it's dropped.
+- **Models are shown with their colours, pictures, glow, holes and glass,** but not yet shine, roughness or bumps, and standing still: their animations come later. What isn't shown is said on its card, and a file it lacks in Problems too. *Alternative:* waiting until all of it can be shown.
+- **A model's size is as its file has it,** a unit a metre, and its card says how big that is. One that comes in far too big or small is set right with its Size. *Alternative:* guessing its scale.
+- **Double-clicking a model in the Library puts it in the level.** *Alternative:* a page to look at it on its own.

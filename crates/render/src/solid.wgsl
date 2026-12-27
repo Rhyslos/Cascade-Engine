@@ -37,6 +37,24 @@ struct World {
 @group(1) @binding(0) var shadow: texture_depth_2d;
 @group(1) @binding(1) var shadow_reader: sampler_comparison;
 
+struct Skin {
+    // Its colour as it's written, and how solid.
+    colour: vec4<f32>,
+    // The light it gives off, as it's written; and cut away where it's less
+    // solid than this.
+    glow: vec4<f32>,
+}
+
+@group(2) @binding(0) var<uniform> skin: Skin;
+@group(2) @binding(1) var picture: texture_2d<f32>;
+@group(2) @binding(2) var picture_reader: sampler;
+@group(2) @binding(3) var glowing: texture_2d<f32>;
+@group(2) @binding(4) var glow_reader: sampler;
+// The same for the sun's picture, which has no shadows to read.
+@group(1) @binding(0) var<uniform> cut_skin: Skin;
+@group(1) @binding(1) var cut_picture: texture_2d<f32>;
+@group(1) @binding(2) var cut_reader: sampler;
+
 struct Solid {
     @location(0) at: vec3<f32>,
     @location(1) out: vec3<f32>,
@@ -46,6 +64,7 @@ struct Solid {
     @location(5) z: vec3<f32>,
     @location(6) place: vec3<f32>,
     @location(7) tint: vec4<f32>,
+    @location(8) on: vec2<f32>,
 }
 
 struct Seen {
@@ -53,6 +72,7 @@ struct Seen {
     @location(0) at: vec3<f32>,
     @location(1) out: vec3<f32>,
     @location(2) colour: vec4<f32>,
+    @location(3) on: vec2<f32>,
 }
 
 fn placed(s: Solid) -> vec3<f32> {
@@ -67,6 +87,7 @@ fn vs_solid(s: Solid) -> Seen {
     let by = s.out / max(vec3(dot(s.x, s.x), dot(s.y, s.y), dot(s.z, s.z)), vec3(1.0e-12));
     o.out = s.x * by.x + s.y * by.y + s.z * by.z;
     o.colour = s.colour * s.tint;
+    o.on = s.on;
     o.clip = world.clip * vec4(o.at, 1.0);
     return o;
 }
@@ -74,6 +95,29 @@ fn vs_solid(s: Solid) -> Seen {
 @vertex
 fn vs_shadow(s: Solid) -> @builtin(position) vec4<f32> {
     return world.sun_clip * vec4(placed(s), 1.0);
+}
+
+struct InSun {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) solid: f32,
+    @location(1) on: vec2<f32>,
+}
+
+@vertex
+fn vs_cut_shadow(s: Solid) -> InSun {
+    var o: InSun;
+    o.clip = world.sun_clip * vec4(placed(s), 1.0);
+    o.solid = s.colour.a;
+    o.on = s.on;
+    return o;
+}
+
+@fragment
+fn fs_cut_shadow(s: InSun) {
+    let solid = textureSample(cut_picture, cut_reader, s.on).a * s.solid * cut_skin.colour.a;
+    if solid < cut_skin.glow.w {
+        discard;
+    }
 }
 
 @vertex
@@ -135,16 +179,16 @@ fn sunlit(at: vec3<f32>, out: vec3<f32>) -> f32 {
     return mix(lit / 9.0, 1.0, smoothstep(0.85, 1.0, edge));
 }
 
-@fragment
-fn fs_solid(s: Seen) -> @location(0) vec4<f32> {
-    let out = normalize(s.out);
+// How lit skin of `colour`, given as light, is at a place seen.
+fn seen_in_light(s: Seen, is_front: bool, colour: vec3<f32>, glow: vec3<f32>) -> vec3<f32> {
+    let out = normalize(s.out) * select(-1.0, 1.0, is_front);
     let facing = max(dot(out, world.sun_way.xyz), 0.0);
     var sun = 0.0;
     if facing > 0.0 {
         sun = facing * sunlit(s.at, out);
     }
     let round = mix(world.ground.rgb, light_of(mix(world.foot.rgb, world.top.rgb, 0.5)), out.y * 0.5 + 0.5);
-    let light = light_of(s.colour.rgb) * (world.sun.rgb * sun + round);
+    let light = colour * (world.sun.rgb * sun + round) + glow;
     var seen = shown(light);
     if world.fog.z > 0.0 {
         let by = s.at - world.eye.xyz;
@@ -152,7 +196,41 @@ fn fs_solid(s: Seen) -> @location(0) vec4<f32> {
         let thick = smoothstep(world.fog.x, world.fog.y, far);
         seen = mix(seen, sky(vec3(by.x, max(by.y, 0.0), by.z) / max(far, 1.0e-3)), thick);
     }
-    return vec4(seen, 1.0);
+    return seen;
+}
+
+// The colour of a skin there, as light, and how solid it is.
+fn worn(s: Seen) -> vec4<f32> {
+    let on = textureSample(picture, picture_reader, s.on);
+    return vec4(
+        on.rgb * light_of(s.colour.rgb) * light_of(skin.colour.rgb),
+        on.a * s.colour.a * skin.colour.a,
+    );
+}
+
+fn glow_of(s: Seen) -> vec3<f32> {
+    return light_of(skin.glow.rgb) * textureSample(glowing, glow_reader, s.on).rgb;
+}
+
+@fragment
+fn fs_solid(s: Seen, @builtin(front_facing) is_front: bool) -> @location(0) vec4<f32> {
+    return vec4(seen_in_light(s, is_front, worn(s).rgb, glow_of(s)), 1.0);
+}
+
+@fragment
+fn fs_cut(s: Seen, @builtin(front_facing) is_front: bool) -> @location(0) vec4<f32> {
+    let own = worn(s);
+    let glow = glow_of(s);
+    if own.a < skin.glow.w {
+        discard;
+    }
+    return vec4(seen_in_light(s, is_front, own.rgb, glow), 1.0);
+}
+
+@fragment
+fn fs_clear(s: Seen, @builtin(front_facing) is_front: bool) -> @location(0) vec4<f32> {
+    let own = worn(s);
+    return vec4(seen_in_light(s, is_front, own.rgb, glow_of(s)) * own.a, own.a);
 }
 
 struct All {

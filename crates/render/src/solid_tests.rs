@@ -15,7 +15,12 @@ pub(crate) fn box_mesh(colour: [u8; 4]) -> Mesh {
             for (i, j) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
                 let mut at = along(along(out.map(|n| n * 0.5), a, i), b, j);
                 at[1] += 0.5;
-                mesh.corners.push(Corner { at, out, colour });
+                mesh.corners.push(Corner {
+                    at,
+                    out,
+                    colour,
+                    on: [(i + 1.0) / 2.0, (j + 1.0) / 2.0],
+                });
             }
             mesh.triangles.push([first, first + 1, first + 2]);
             mesh.triangles.push([first, first + 2, first + 3]);
@@ -52,6 +57,7 @@ fn scene(eye: Eye) -> Scene {
         behind: None,
         grid: None,
         outline: ([0.36, 0.61, 1.0], 2.0),
+        plain: false,
     }
 }
 
@@ -115,7 +121,7 @@ fn a_box_is_drawn_where_its_seen_and_throws_its_shadow_away_from_the_sun() {
         return;
     };
     for without_a_card in [false, true] {
-        let mut solids = Solids::new(&device, without_a_card);
+        let mut solids = Solids::new(&device, &queue, without_a_card);
         let red = solids
             .add_mesh(&device, &queue, &box_mesh([230, 40, 40, 255]))
             .unwrap();
@@ -161,7 +167,7 @@ fn whats_nearer_is_in_front_whatever_the_order() {
     let Some((device, queue)) = gpu() else {
         return;
     };
-    let mut solids = Solids::new(&device, false);
+    let mut solids = Solids::new(&device, &queue, false);
     let red = solids
         .add_mesh(&device, &queue, &box_mesh([230, 30, 30, 255]))
         .unwrap();
@@ -198,7 +204,7 @@ fn whats_picked_has_a_line_round_it_and_the_grid_lies_on_the_floor() {
     let Some((device, queue)) = gpu() else {
         return;
     };
-    let mut solids = Solids::new(&device, false);
+    let mut solids = Solids::new(&device, &queue, false);
     let grey = solids
         .add_mesh(&device, &queue, &box_mesh([90, 90, 90, 255]))
         .unwrap();
@@ -232,11 +238,113 @@ fn whats_picked_has_a_line_round_it_and_the_grid_lies_on_the_floor() {
 }
 
 #[test]
+fn skins_show_their_pictures_and_holes_and_what_is_behind_them() {
+    let Some((device, queue)) = gpu() else {
+        return;
+    };
+    let mut solids = Solids::new(&device, &queue, false);
+    // Left half green and solid, right half nothing at all.
+    let pixels: Vec<u8> = (0..16)
+        .flat_map(|n| {
+            if n % 4 < 2 {
+                [20, 220, 20, 255]
+            } else {
+                [0; 4]
+            }
+        })
+        .collect();
+    let picture = Picture {
+        size: [4, 4],
+        pixels: &pixels,
+        is_sharp: true,
+        repeats: [false; 2],
+    };
+    let wears = |solids: &mut Solids, skin: &Skin<'_>| {
+        let skin = solids.add_skin(&device, &queue, skin);
+        let mesh = Mesh {
+            skin: Some(skin),
+            ..box_mesh([255; 4])
+        };
+        (solids.add_mesh(&device, &queue, &mesh).unwrap(), skin)
+    };
+    let (leaf, leaf_skin) = wears(
+        &mut solids,
+        &Skin {
+            picture: Some(picture),
+            cut: Some(0.5),
+            ..Skin::default()
+        },
+    );
+    let (glass, _) = wears(
+        &mut solids,
+        &Skin {
+            colour: [0.1, 0.1, 1.0, 0.5],
+            is_clear: true,
+            ..Skin::default()
+        },
+    );
+    let (lamp, _) = wears(
+        &mut solids,
+        &Skin {
+            colour: [0.0, 0.0, 0.0, 1.0],
+            glow: [1.0, 0.2, 0.0],
+            ..Skin::default()
+        },
+    );
+    let red = solids
+        .add_mesh(&device, &queue, &box_mesh([230, 30, 30, 255]))
+        .unwrap();
+    let target = Target::new(&device, SIZE);
+    let eye = Eye::looking([0.0, 0.5, -6.0], 0.0, 0.0, Width::Flat(3.0));
+    let far = solid(red, [0.0, -1.0, 3.0], [3.0, 3.0, 1.0]);
+    let look = |solids: &mut Solids, mesh| {
+        let near = solid(mesh, [0.0; 3], [1.0; 3]);
+        solids.draw(&device, &queue, &target, &scene(eye), &[near, far]);
+        let pixels = read(&device, &queue, &target);
+        // Forty pixels a unit: well inside either half.
+        [70.0, 90.0].map(|x| pixel(&pixels, [x, 60.0]))
+    };
+    let halves = look(&mut solids, leaf);
+    let is_green = |[r, g, _]: [i32; 3]| g > r + 60;
+    let is_red = |[r, g, _]: [i32; 3]| r > g + 60;
+    assert!(
+        halves.iter().any(|h| is_green(*h)) && halves.iter().any(|h| is_red(*h)),
+        "one half is the picture and the other what's behind: {halves:?}"
+    );
+    let [through, _] = look(&mut solids, glass);
+    assert!(
+        through[0] > 60 && through[2] > 60,
+        "red through blue: {through:?}"
+    );
+    let [glows, _] = look(&mut solids, lamp);
+    assert!(glows[0] > 150 && glows[2] < 90, "{glows:?}");
+    // With its skin gone it's plain.
+    solids.forget_skin(leaf_skin);
+    let [a, b] = look(&mut solids, leaf);
+    assert!(
+        (a[0] - a[1]).abs() < 40 && (a[0] - b[0]).abs() < 10,
+        "{a:?} {b:?}"
+    );
+}
+
+#[test]
+fn a_picture_made_smaller_keeps_its_colour_past_see_through_edges() {
+    let pixels = [[200, 100, 0, 255], [0; 4], [200, 100, 0, 255], [0; 4]].concat();
+    let made = smaller(&pixels, [2, 2]);
+    assert_eq!(made.len(), 4);
+    assert!(
+        made[0] > 190 && made[1] > 90 && (120..135).contains(&made[3]),
+        "{made:?}"
+    );
+    assert_eq!(smaller(&[9; 12], [3, 1]), [9; 4]);
+}
+
+#[test]
 fn a_shape_thats_broken_isnt_taken() {
     let Some((device, queue)) = gpu() else {
         return;
     };
-    let mut solids = Solids::new(&device, true);
+    let mut solids = Solids::new(&device, &queue, true);
     assert!(solids.add_mesh(&device, &queue, &Mesh::default()).is_none());
     let mut lost = box_mesh([255; 4]);
     lost.triangles.push([0, 1, 99]);
@@ -249,7 +357,7 @@ fn scale_5000_boxes_in_3d() {
     let Some((device, queue)) = gpu() else {
         return;
     };
-    let mut solids = Solids::new(&device, false);
+    let mut solids = Solids::new(&device, &queue, false);
     let mesh = solids
         .add_mesh(&device, &queue, &box_mesh([200; 4]))
         .unwrap();

@@ -1,0 +1,552 @@
+//! The project's 3D models, read as the level and the Library need them: on
+//! threads of their own while a level's worked on, at once for a game. And how
+//! they're put on the graphics card.
+
+use super::Editor;
+use crate::library::{AssetId, Entry, Library};
+use eframe::{egui, egui_wgpu};
+use game::in3d::Shells;
+use game::kinds::Kind;
+use game::world::World;
+use models::{Files, Limits, Model, Shell};
+use render::solid::{Corner, Mesh, MeshId, Picture, Skin, SkinId, Solids};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::{Duration, SystemTime};
+
+/// A model's picture in the Library, a side, in dots.
+const PICTURE: usize = 96;
+/// How many are read at a time while a level's worked on.
+const AT_ONCE: usize = 2;
+/// How soon it's looked again whether one's read.
+const AGAIN: Duration = Duration::from_millis(40);
+
+/// What's known of a model without looking at it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct About {
+    pub(super) triangles: usize,
+    pub(super) materials: usize,
+    pub(super) pictures: usize,
+    /// How wide, high and deep it is.
+    pub(super) measures: [f32; 3],
+    /// How far up its lowest corner is.
+    lowest: f32,
+    /// The files it needs that aren't there or can't be read, in words.
+    pub(super) missing: Vec<String>,
+    /// What it has that isn't shown, in words.
+    pub(super) left_out: Vec<String>,
+}
+
+/// What's wrong with a model.
+pub(super) enum ModelTrouble<'a> {
+    /// It can't be read, and why.
+    Wrong(&'a str),
+    /// It's shown without files it needs.
+    Missing(&'a [String]),
+}
+
+/// A model as it was read.
+struct Read {
+    shell: Arc<Shell>,
+    about: About,
+    picture: Option<egui::ColorImage>,
+    /// All of it, until it's on the graphics card.
+    whole: Option<Model>,
+    /// The files beside it that it asked for.
+    beside: Vec<String>,
+}
+
+/// A file's size and when it last changed: none where there's no file.
+type Stamp = Option<(u64, Option<SystemTime>)>;
+
+/// What's known of one model file.
+#[derive(Default)]
+struct Known {
+    /// The files it was read from as they were then, its own first.
+    from: Vec<(String, Stamp)>,
+    read: Option<Read>,
+    /// Counts how often it was read.
+    serial: u64,
+    wrong: Option<String>,
+    is_coming: bool,
+    /// Its files changed, or more of it is needed than was kept.
+    is_old: bool,
+    texture: Option<egui::TextureHandle>,
+}
+
+type Came = (AssetId, String, Stamp, Result<Read, String>);
+
+/// The project's model files.
+pub(super) struct ModelFiles {
+    known: HashMap<AssetId, Known>,
+    here: Sender<Came>,
+    coming: Receiver<Came>,
+    busy: usize,
+    /// The Library's revision they were last compared with.
+    revision: Option<u64>,
+    shells: Arc<Shells>,
+}
+
+impl Default for ModelFiles {
+    fn default() -> Self {
+        let (here, coming) = channel();
+        Self {
+            known: HashMap::new(),
+            here,
+            coming,
+            busy: 0,
+            revision: None,
+            shells: Arc::default(),
+        }
+    }
+}
+
+/// The files beside a model, noting which it asked for.
+struct Beside {
+    folder: PathBuf,
+    asked: RefCell<Vec<String>>,
+}
+
+impl Files for Beside {
+    fn read(&self, name: &str, most: u64) -> Option<Vec<u8>> {
+        use std::io::Read;
+        let mut asked = self.asked.borrow_mut();
+        if !asked.iter().any(|n| n == name) {
+            asked.push(name.to_string());
+        }
+        let path = name
+            .split('/')
+            .fold(self.folder.clone(), |at, p| at.join(p));
+        if !pack::is_file(&path) {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        let file = pack::open(&path).ok()?;
+        file.take(most).read_to_end(&mut bytes).ok()?;
+        Some(bytes)
+    }
+}
+
+/// Reads the model at `path`; with its `picture`, and `whole` to be drawn.
+fn read(path: &Path, picture: bool, whole: bool) -> Result<Read, String> {
+    let limits = Limits::default();
+    let most = usize::try_from(limits.file_bytes).unwrap_or(usize::MAX);
+    let bytes = crate::files::read_bytes(path, most)?;
+    let ending = path
+        .extension()
+        .map(|e| e.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let beside = Beside {
+        folder: path.parent().map(Path::to_path_buf).unwrap_or_default(),
+        asked: RefCell::default(),
+    };
+    let model = models::read(&bytes, &ending, &beside, &limits).map_err(|why| why.0)?;
+    let shell = Shell::of(&model);
+    let picture = picture.then(|| {
+        let dots = models::portrait(&model, &shell, PICTURE);
+        egui::ColorImage::from_rgba_unmultiplied([PICTURE; 2], &dots)
+    });
+    let [low, high] = model.bounds;
+    let used: BTreeSet<usize> = model.parts.iter().map(|part| part.material).collect();
+    Ok(Read {
+        about: About {
+            triangles: model.triangles(),
+            materials: used.len(),
+            pictures: model.pictures.len(),
+            measures: [0, 1, 2].map(|n| high[n] - low[n]),
+            lowest: low[1],
+            missing: model.missing.clone(),
+            left_out: model.left_out.clone(),
+        },
+        shell: Arc::new(shell),
+        picture,
+        whole: whole.then_some(model),
+        beside: beside.asked.into_inner(),
+    })
+}
+
+/// How the file at `path` in the Library is now.
+fn stamp_of(library: &Library, path: &str) -> Stamp {
+    library.at(path).map(|e| (e.size, e.modified))
+}
+
+/// `name`, beside the file at `path` in the Library, in it.
+fn beside(path: &str, name: &str) -> String {
+    match path.rsplit_once('/') {
+        Some((folder, _)) => format!("{folder}/{name}"),
+        None => name.to_string(),
+    }
+}
+
+impl ModelFiles {
+    /// Sets off reading the model `entry` if it isn't as it's needed: with its
+    /// `picture`, and `whole` to be drawn.
+    fn want(&mut self, library: &Library, entry: &Entry, picture: bool, whole: bool, most: usize) {
+        let Some(id) = entry.id else {
+            return;
+        };
+        let known = self.known.entry(id).or_default();
+        let enough = known.read.as_ref().is_some_and(|read| {
+            (!picture || read.picture.is_some() || known.texture.is_some())
+                && (!whole || read.whole.is_some())
+        });
+        let is_done = !known.is_old && (enough || known.wrong.is_some());
+        if is_done || known.is_coming || self.busy >= most {
+            return;
+        }
+        // What was wanted of it before is wanted still.
+        let picture = picture
+            || known.texture.is_some()
+            || known.read.as_ref().is_some_and(|r| r.picture.is_some());
+        known.is_coming = true;
+        self.busy += 1;
+        let (here, full) = (self.here.clone(), library.full_path(entry));
+        let (path, stamp) = (entry.path.clone(), Some((entry.size, entry.modified)));
+        std::thread::spawn(move || {
+            let came = std::panic::catch_unwind(|| read(&full, picture, whole))
+                .unwrap_or_else(|_| Err("it's damaged".to_string()));
+            let _ = here.send((id, path, stamp, came));
+        });
+    }
+
+    /// Takes in one that was read.
+    fn take(&mut self, library: &Library, (id, path, stamp, came): Came) {
+        self.busy = self.busy.saturating_sub(1);
+        let known = self.known.entry(id).or_default();
+        known.is_coming = false;
+        known.is_old = false;
+        known.from = vec![(path.clone(), stamp)];
+        let shells = Arc::make_mut(&mut self.shells);
+        match came {
+            Ok(read) => {
+                known.from.extend(read.beside.iter().map(|name| {
+                    let at = beside(&path, name);
+                    let stamp = stamp_of(library, &at);
+                    (at, stamp)
+                }));
+                known.serial += 1;
+                known.wrong = None;
+                known.texture = None;
+                shells.insert(id.as_str().to_string(), read.shell.clone());
+                known.read = Some(read);
+            }
+            Err(why) => {
+                known.wrong = Some(why);
+                known.read = None;
+                known.texture = None;
+                shells.remove(id.as_str());
+            }
+        }
+    }
+
+    /// Takes in what's been read since, and notices files that changed.
+    fn catch_up(&mut self, library: &Library) {
+        while let Ok(came) = self.coming.try_recv() {
+            self.take(library, came);
+        }
+        if self.revision == Some(library.revision()) {
+            return;
+        }
+        self.revision = Some(library.revision());
+        let gone: Vec<AssetId> = self
+            .known
+            .iter()
+            .filter(|(id, known)| library.get(id).is_none() && !known.is_coming)
+            .map(|(id, _)| *id)
+            .collect();
+        if !gone.is_empty() {
+            let shells = Arc::make_mut(&mut self.shells);
+            for id in gone {
+                self.known.remove(&id);
+                shells.remove(id.as_str());
+            }
+        }
+        for (id, known) in &mut self.known {
+            let is_there = |path: &str| library.get(id).is_some_and(|e| e.path == path);
+            known.is_old |= !known.from.first().is_some_and(|(path, _)| is_there(path))
+                || known
+                    .from
+                    .iter()
+                    .any(|(path, stamp)| stamp_of(library, path) != *stamp);
+        }
+    }
+
+    /// Waits until each of `files` is read, or can't be.
+    fn wait_for(&mut self, library: &Library, files: &BTreeSet<&str>, whole: bool) {
+        self.catch_up(library);
+        let entries: Vec<&Entry> = files
+            .iter()
+            .filter_map(|file| library.get(&AssetId::parse(file)?))
+            .collect();
+        loop {
+            let mut left = false;
+            for entry in &entries {
+                let Some(id) = entry.id else { continue };
+                let has = |known: &Known| known.read.is_some() || known.wrong.is_some();
+                if !self.known.get(&id).is_some_and(has) {
+                    left = true;
+                    self.want(library, entry, false, whole, usize::MAX);
+                }
+            }
+            if !left {
+                return;
+            }
+            let Ok(came) = self.coming.recv() else {
+                return;
+            };
+            self.take(library, came);
+        }
+    }
+
+    /// What's known of the model `file`.
+    pub(super) fn about(&self, file: &str) -> Option<&About> {
+        let read = self.known.get(&AssetId::parse(file)?)?.read.as_ref()?;
+        Some(&read.about)
+    }
+
+    /// How far up the lowest corner of the model `file` is.
+    pub(super) fn lowest(&self, file: &str) -> Option<f32> {
+        self.about(file).map(|about| about.lowest)
+    }
+
+    /// Why the model `file` can't be read, if it can't.
+    pub(super) fn wrong(&self, file: &str) -> Option<&str> {
+        self.known.get(&AssetId::parse(file)?)?.wrong.as_deref()
+    }
+
+    /// What's wrong with those that were read: why one can't be, or what it
+    /// needs that isn't there.
+    pub(super) fn troubles(&self) -> impl Iterator<Item = (AssetId, ModelTrouble<'_>)> {
+        self.known.iter().filter_map(|(id, known)| {
+            if let Some(why) = &known.wrong {
+                return Some((*id, ModelTrouble::Wrong(why)));
+            }
+            let missing = &known.read.as_ref()?.about.missing;
+            (!missing.is_empty()).then_some((*id, ModelTrouble::Missing(missing)))
+        })
+    }
+}
+
+/// The models `world` shows.
+fn shown_in(world: &World) -> BTreeSet<&str> {
+    world
+        .having(Kind::Model3)
+        .into_iter()
+        .filter_map(|id| Some(world.in3d(id)?.model.as_ref()?.file.as_str()))
+        .collect()
+}
+
+/// The models on the graphics card.
+#[derive(Debug, Default)]
+pub(super) struct OnCard {
+    models: BTreeMap<AssetId, Worn>,
+}
+
+/// One of them: its parts, and how they look.
+#[derive(Debug)]
+struct Worn {
+    serial: u64,
+    parts: Vec<MeshId>,
+    skins: Vec<SkinId>,
+}
+
+impl OnCard {
+    /// The parts of the model `file`, to draw.
+    pub(super) fn parts(&self, file: &str) -> &[MeshId] {
+        let known = AssetId::parse(file).and_then(|id| self.models.get(&id));
+        known.map_or(&[], |worn| &worn.parts)
+    }
+
+    fn forget(&mut self, solids: &mut Solids, id: &AssetId) {
+        if let Some(worn) = self.models.remove(id) {
+            worn.parts.into_iter().for_each(|m| solids.forget(m));
+            worn.skins.into_iter().for_each(|s| solids.forget_skin(s));
+        }
+    }
+
+    /// Lets go of those `world` doesn't show.
+    pub(super) fn keep_only(&mut self, solids: &mut Solids, world: &World) {
+        let shown: BTreeSet<AssetId> = shown_in(world)
+            .into_iter()
+            .filter_map(AssetId::parse)
+            .collect();
+        let gone: Vec<AssetId> = self.models.keys().copied().collect();
+        for id in gone.iter().filter(|id| !shown.contains(id)) {
+            self.forget(solids, id);
+        }
+    }
+}
+
+/// Puts `model` on the graphics card.
+fn put(gpu: &egui_wgpu::RenderState, solids: &mut Solids, model: &Model, serial: u64) -> Worn {
+    let (device, queue) = (&gpu.device, &gpu.queue);
+    let picture = |n: Option<usize>| {
+        let picture = model.pictures.get(n?)?;
+        Some(Picture {
+            size: picture.size,
+            pixels: &picture.pixels,
+            is_sharp: picture.is_sharp,
+            repeats: picture.repeats,
+        })
+    };
+    let skins: Vec<SkinId> = model
+        .materials
+        .iter()
+        .map(|material| {
+            let skin = Skin {
+                colour: material.colour,
+                picture: picture(material.picture),
+                glow: material.glow,
+                glow_picture: picture(material.glow_picture),
+                cut: material.cut,
+                is_clear: material.is_clear,
+                both_sides: material.both_sides,
+            };
+            solids.add_skin(device, queue, &skin)
+        })
+        .collect();
+    let parts = model.parts.iter().filter_map(|part| {
+        let corners = part.corners.iter().map(|c| Corner {
+            at: c.at,
+            out: c.out,
+            colour: c.colour,
+            on: c.on,
+        });
+        let mesh = Mesh {
+            corners: corners.collect(),
+            triangles: part.triangles.clone(),
+            skin: skins.get(part.material).copied(),
+        };
+        solids.add_mesh(device, queue, &mesh)
+    });
+    Worn {
+        serial,
+        parts: parts.collect(),
+        skins,
+    }
+}
+
+impl Editor {
+    /// Keeps the level's models as their files are: read on threads of their
+    /// own, and shown as they come.
+    pub(super) fn keep_models(&mut self, ctx: &egui::Context) {
+        let Some(library) = &self.library else {
+            return;
+        };
+        self.models.catch_up(library);
+        for file in shown_in(&self.world) {
+            if let Some(entry) = AssetId::parse(file).and_then(|id| library.get(&id)) {
+                let on_card = entry.id.is_some_and(|id| self.is_on_card(&id));
+                self.models.want(library, entry, false, !on_card, AT_ONCE);
+            }
+        }
+        if self.models.busy > 0 {
+            ctx.request_repaint_after(AGAIN);
+        }
+        self.world.set_shells(&self.models.shells);
+    }
+
+    /// Whether the model `id` is on the graphics card as its file is.
+    fn is_on_card(&self, id: &AssetId) -> bool {
+        let there = self.drawn3.as_ref().and_then(|d| d.models.models.get(id));
+        let now = self.models.known.get(id).map(|k| k.serial);
+        let is_old = self.models.known.get(id).is_some_and(|k| k.is_old);
+        !is_old && there.is_some_and(|worn| Some(worn.serial) == now)
+    }
+
+    /// Reads the models a game's level shows that aren't read yet, before it
+    /// goes on: what's solid is solid from the start.
+    pub(super) fn give_models_now(&mut self) {
+        let Some(library) = &self.library else {
+            return;
+        };
+        let shown = shown_in(&self.world);
+        let missing = |file: &&str| {
+            !self.world.shells().contains_key(*file) && self.models.wrong(file).is_none()
+        };
+        if shown.iter().any(missing) {
+            let whole = self.renderer.is_some();
+            self.models.wait_for(library, &shown, whole);
+        }
+        self.world.set_shells(&self.models.shells);
+    }
+
+    /// Lets go of the models on the graphics card that the level, a new one,
+    /// doesn't show.
+    pub(super) fn forget_models_elsewhere(&mut self) {
+        if let Some(drawn) = &mut self.drawn3 {
+            drawn.keep_models_of(&self.world);
+        }
+    }
+
+    /// Puts the level's models that were read since on the graphics card;
+    /// whether any was.
+    pub(super) fn put_models(
+        models: &mut ModelFiles,
+        world: &World,
+        gpu: &egui_wgpu::RenderState,
+        solids: &mut Solids,
+        on_card: &mut OnCard,
+    ) -> bool {
+        let mut any = false;
+        for id in shown_in(world).into_iter().filter_map(AssetId::parse) {
+            let Some(known) = models.known.get_mut(&id) else {
+                continue;
+            };
+            let has = on_card.models.get(&id).map(|worn| worn.serial);
+            if known.read.is_none() && known.wrong.is_some() && has.is_some() {
+                on_card.forget(solids, &id);
+                any = true;
+            }
+            let Some(whole) = known.read.as_mut().and_then(|read| read.whole.take()) else {
+                continue;
+            };
+            if has != Some(known.serial) {
+                on_card.forget(solids, &id);
+                on_card
+                    .models
+                    .insert(id, put(gpu, solids, &whole, known.serial));
+                any = true;
+            }
+        }
+        any
+    }
+
+    /// The picture of the model `entry` in the Library: none until it's read.
+    pub(super) fn model_picture(
+        &mut self,
+        ctx: &egui::Context,
+        entry: &Entry,
+    ) -> Option<egui::TextureId> {
+        let library = self.library.as_ref()?;
+        self.models.catch_up(library);
+        self.models.want(library, entry, true, false, AT_ONCE);
+        if self.models.busy > 0 {
+            ctx.request_repaint_after(AGAIN);
+        }
+        let known = self.models.known.get_mut(&entry.id?)?;
+        if known.texture.is_none() {
+            let picture = known.read.as_mut()?.picture.take()?;
+            let name = format!("model {}", entry.path);
+            let smooth = egui::TextureOptions::LINEAR;
+            known.texture = Some(ctx.load_texture(name, picture, smooth));
+        }
+        known.texture.as_ref().map(egui::TextureHandle::id)
+    }
+
+    /// The project's models, as their ID and the name people see.
+    pub(super) fn model_choices(&self) -> Vec<(String, String)> {
+        let entries = self.library.iter().flat_map(|library| library.entries());
+        entries
+            .filter(|e| e.kind == crate::library::Kind::Model)
+            .filter_map(|e| Some((e.id.as_ref()?.as_str().to_string(), e.stem().to_string())))
+            .collect()
+    }
+}
+
+#[cfg(test)]
+#[path = "model_files_tests.rs"]
+mod tests;

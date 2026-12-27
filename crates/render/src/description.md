@@ -22,6 +22,6 @@ Draws a level into a picture off screen: sprites seen through a camera, or solid
 | `eye.rs` | Seeing in 3D: from where, which way, how wide, and the line under a pixel. |
 | `lights.rs`, `lights.wgsl` | Lights added up and laid over the dark. |
 | `pixels.rs` | The game's pixels: its resolution, and how its picture fits a screen. |
-| `solid.rs`, `solid.wgsl` | Drawing in 3D: shapes in the light of a sun, shadows, sky, fog, the grid, and the line round what's picked. |
+| `solid.rs`, `solid.wgsl` | Drawing in 3D: shapes and their skins (pictures, holes, glass, glow) in the light of a sun, shadows, sky, fog, the grid, and the line round what's picked. |
 | `sprite.wgsl` | The graphics card's program for a sprite. |
 | `tests.rs` | The crate's tests, some drawing on the graphics card. |

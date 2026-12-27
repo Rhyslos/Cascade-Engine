@@ -26,6 +26,17 @@ enum Says {
     Code,
 }
 
+/// The places in the Library of the files the model `entry` needs beside it.
+fn of_model(library: &Library, entry: &Entry) -> Vec<String> {
+    let folder = entry.path.rsplit_once('/').map(|(folder, _)| folder);
+    let at = |name: &str| match folder {
+        Some(folder) => format!("{folder}/{name}"),
+        None => name.to_string(),
+    };
+    let needs = crate::model_needs::of(&library.full_path(entry));
+    needs.iter().map(|name| at(name)).collect()
+}
+
 fn says(kind: Kind) -> Option<Says> {
     match kind {
         Kind::Level
@@ -41,6 +52,8 @@ fn says(kind: Kind) -> Option<Says> {
         Kind::Code | Kind::Flow | Kind::Table | Kind::Screen | Kind::Conversation | Kind::Lines => {
             Some(Says::Code)
         }
+        // A model's own are found apart.
+        Kind::Model | Kind::ModelPart => None,
         Kind::Picture | Kind::Sound | Kind::Font | Kind::Folder | Kind::Project | Kind::Other => {
             None
         }
@@ -160,6 +173,12 @@ impl Uses {
                     scope.spawn(move || {
                         let one = |n: &usize| {
                             let entry = &entries[*n];
+                            if entry.kind == Kind::Model {
+                                return of_model(library, entry)
+                                    .iter()
+                                    .filter_map(|at| named.places.get(at.as_str()).copied())
+                                    .collect();
+                            }
                             let Some(says) = says(entry.kind) else {
                                 return Vec::new();
                             };
@@ -199,6 +218,17 @@ impl Uses {
         // The level it starts in is there only if it's one of those chosen.
         always.retain(|n| entries[*n].kind != Kind::Level);
         Self { of, always }
+    }
+
+    /// For each file, whether a model needs it.
+    pub(crate) fn by_models(&self, entries: &[Entry]) -> Vec<bool> {
+        let mut by = vec![false; self.of.len()];
+        for (uses, entry) in self.of.iter().zip(entries) {
+            if entry.kind == Kind::Model {
+                uses.iter().for_each(|used| by[*used] = true);
+            }
+        }
+        by
     }
 
     /// The files reached from those numbered `from`, whether each is: but no

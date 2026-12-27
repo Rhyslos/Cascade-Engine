@@ -213,6 +213,19 @@ pub(crate) fn in_level<'c>(
                 ),
             );
         }
+        if let Some(model) = entity.in3d.as_deref().and_then(|is| is.model.as_ref())
+            && library
+                .and_then(|l| l.get(&AssetId::parse(&model.file)?))
+                .is_none()
+        {
+            problem(
+                Weight::Error,
+                format!(
+                    "{}'s model is missing: choose another on its Model card, or bring the file back",
+                    entity.name
+                ),
+            );
+        }
         if let Some(playing) = entity.look.as_ref().and_then(|l| l.clips.as_ref()) {
             let file = library.and_then(|l| l.get(&AssetId::parse(&playing.file)?));
             match (file, clips_of(&playing.file)) {
@@ -722,6 +735,9 @@ pub(crate) fn file_problems(
             | Kind::Project
             | Kind::Font
             | Kind::Lines
+            // Models are read apart (`model_files.rs`), and say so there.
+            | Kind::Model
+            | Kind::ModelPart
             | Kind::Other => {}
         }
     }
@@ -1127,6 +1143,7 @@ impl super::Editor {
                     }),
             );
         }
+        found.extend(self.model_problems());
         if !self.rules.full_movement {
             found.extend(legacy_among_bodies(&self.world));
         }
@@ -1155,6 +1172,35 @@ impl super::Editor {
         found.sort_by_key(|p| p.weight);
         self.problems = found;
         self.watch_links();
+    }
+
+    /// The models that can't be read, and those shown without a part of them.
+    pub(super) fn model_problems(&self) -> Vec<Problem> {
+        let Some(library) = &self.library else {
+            return Vec::new();
+        };
+        use super::model_files::ModelTrouble;
+        let troubles = self.models.troubles();
+        let mut found: Vec<Problem> = troubles
+            .filter_map(|(id, trouble)| {
+                let entry = library.get(&id)?;
+                let (weight, what) = match trouble {
+                    ModelTrouble::Wrong(why) => (Weight::Error, format!("can't be shown. {why}")),
+                    ModelTrouble::Missing(parts) => (
+                        Weight::Warning,
+                        format!("is shown without some of it. {}", parts.join(" ")),
+                    ),
+                };
+                Some(Problem {
+                    weight,
+                    words: format!("{} {what}", entry.name()),
+                    place: entry.name().to_string(),
+                    cause: Cause::File(entry.path.clone()),
+                })
+            })
+            .collect();
+        found.sort_by(|a, b| a.place.cmp(&b.place));
+        found
     }
 
     /// How many errors and warnings there are.

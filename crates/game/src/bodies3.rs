@@ -270,12 +270,22 @@ impl Bodies3 {
             .filter(|id| Self::owner(world, *id) == owner && !world.hidden(*id))
             .filter_map(|id| {
                 let (is, stands) = world.in3d(id).zip(world.place3(id))?;
-                let (shape, collider) = is.shape.as_ref().zip(is.collider.as_ref())?;
-                let own = straight.inside(&stands);
+                let collider = is.collider.as_ref()?;
+                let mut own = straight.inside(&stands);
+                // A model is solid as the box round it.
+                let (is, size) = match &is.shape {
+                    Some(shape) => (shape.is, shape.size),
+                    None => {
+                        let [low, high] = world.shell(id)?.bounds();
+                        let foot = [(low[0] + high[0]) / 2.0, low[1], (low[2] + high[2]) / 2.0];
+                        own.at = own.point(foot);
+                        (Is3::Box, [0, 1, 2].map(|n| high[n] - low[n]))
+                    }
+                };
                 Some(From3 {
                     whose: id,
-                    is: shape.is,
-                    size: shape.size,
+                    is,
+                    size,
                     by: stands.size,
                     at: own.at,
                     turn: own.turn,

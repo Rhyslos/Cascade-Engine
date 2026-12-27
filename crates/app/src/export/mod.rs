@@ -60,6 +60,8 @@ struct Chosen<'a> {
     /// Its pictures, each with a number the same for those seen in the same
     /// levels.
     pictures: Vec<(&'a Entry, u64)>,
+    /// Its pictures that go in as they are: a model's.
+    whole: Vec<&'a Entry>,
     /// The files left out as nothing uses them.
     unused: Vec<String>,
 }
@@ -95,14 +97,17 @@ impl Ready {
         let uses = uses::Uses::of(&self.project, &self.library);
         let needed = uses.needed(&levels, entries);
         let seen_with = uses.seen_with(&levels, entries);
+        let by_models = uses.by_models(entries);
         let mut chosen = Chosen {
             files: Vec::new(),
             pictures: Vec::new(),
+            whole: Vec::new(),
             unused: Vec::new(),
         };
         for (n, entry) in entries.iter().enumerate() {
             let is_level = entry.kind == Kind::Level;
             let is_out = !contents::is_shipped(entry.kind)
+                || (entry.kind == Kind::ModelPart && !needed[n])
                 || (is_level && !levels.contains(&n))
                 || self.library.full_path(entry).starts_with(&made_before)
                 || settings::is_in(&entry.path, &settings.never)
@@ -118,7 +123,11 @@ impl Ready {
             }
             chosen.files.push(entry);
             if entry.kind == Kind::Picture {
-                chosen.pictures.push((entry, seen_with[n]));
+                if by_models[n] {
+                    chosen.whole.push(entry);
+                } else {
+                    chosen.pictures.push((entry, seen_with[n]));
+                }
             }
         }
         Ok(chosen)
@@ -196,6 +205,7 @@ pub(crate) fn write_pack(
         .iter()
         .copied()
         .filter(|entry| entry.kind != Kind::Picture)
+        .chain(chosen.whole.iter().copied())
         .collect();
     let file = |entry: &&Entry| contents::file(library, entry, settings);
     for stored in in_order(&others, file) {

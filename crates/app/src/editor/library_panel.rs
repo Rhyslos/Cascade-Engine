@@ -40,6 +40,18 @@ pub(super) struct Dragged {
     pub(super) path: String,
 }
 
+impl Dragged {
+    /// The file `entry`, dragged.
+    fn of(entry: &Entry) -> Self {
+        Self {
+            id: entry.id,
+            name: entry.stem().to_string(),
+            kind: entry.kind,
+            path: entry.path.clone(),
+        }
+    }
+}
+
 /// What the Library remembers between frames.
 #[derive(Default)]
 pub(super) struct LibraryPanel {
@@ -198,6 +210,7 @@ impl Editor {
         self.recoloured.clear();
         self.clips_files.clear();
         self.skeleton_files.clear();
+        self.models = super::model_files::ModelFiles::default();
         self.sights_stamp += 1;
         self.clips_page = None;
         self.skeleton_page = None;
@@ -373,6 +386,7 @@ impl Editor {
             ui.new_child(egui::UiBuilder::new().max_rect(grid.shrink2(vec2(size::ROW_PAD, 0.0))));
         right.set_clip_rect(grid);
         let mut opened: Option<Entry> = None;
+        let mut placed: Option<Entry> = None;
         let mut make_clips: Option<String> = None;
         let mut sheet: Option<String> = None;
         let mut sprite: Option<String> = None;
@@ -397,6 +411,7 @@ impl Editor {
                         let outcome = self.tile(ui, entry);
                         match outcome {
                             TileOutcome::Open => opened = Some(entry.clone()),
+                            TileOutcome::Place => placed = Some(entry.clone()),
                             TileOutcome::MakeClips => make_clips = Some(entry.path.clone()),
                             TileOutcome::Sheet => sheet = Some(entry.path.clone()),
                             TileOutcome::Sprite => sprite = Some(entry.path.clone()),
@@ -477,6 +492,10 @@ impl Editor {
         }
         if let Some((path, name)) = renamed {
             self.rename_file(&path, &name);
+        }
+        if let Some(entry) = placed {
+            let place = self.new_place3();
+            self.place_model(&Dragged::of(&entry), place);
         }
         if let Some(entry) = opened {
             self.open_entry(&entry);
@@ -665,7 +684,12 @@ impl Editor {
             Kind::Sound => self.play_sound_file(&entry.path),
             Kind::MadeSound => self.open_sound(&entry.path),
             Kind::Moment => self.open_moment(&entry.path),
-            Kind::Project | Kind::Font | Kind::Lines | Kind::Other => {
+            Kind::Model
+            | Kind::ModelPart
+            | Kind::Project
+            | Kind::Font
+            | Kind::Lines
+            | Kind::Other => {
                 // Shown in the Library, picked.
                 self.library_panel.folder = entry
                     .path
@@ -690,18 +714,26 @@ impl Editor {
         let picked = self.library_panel.picked.as_deref() == Some(entry.path.as_str());
         let square = Rect::from_min_size(rect.min, vec2(size::LIBRARY_TILE, size::LIBRARY_TILE));
         widgets::tile_back(ui, square, picked, response.hovered());
-        let thumbnail = entry
-            .kind
-            .is_picture()
-            .then(|| self.thumbnail(ui.ctx(), entry))
-            .flatten();
+        let is_model = entry.kind == Kind::Model;
+        let thumbnail = if is_model {
+            self.model_picture(ui.ctx(), entry).map(|t| (t, [1, 1]))
+        } else {
+            let is_picture = entry.kind.is_picture();
+            is_picture
+                .then(|| self.thumbnail(ui.ctx(), entry))
+                .flatten()
+        };
         match thumbnail {
             Some((texture, [w, h])) => {
                 let room = square.shrink(size::GAP);
                 let fit = (room.width() / w as f32).min(room.height() / h as f32);
                 let shown = Rect::from_center_size(room.center(), vec2(w as f32, h as f32) * fit);
                 egui::Image::new((texture, shown.size()))
-                    .texture_options(egui::TextureOptions::NEAREST)
+                    .texture_options(if is_model {
+                        egui::TextureOptions::LINEAR
+                    } else {
+                        egui::TextureOptions::NEAREST
+                    })
                     .paint_at(ui, shown);
             }
             None => {
@@ -724,6 +756,11 @@ impl Editor {
         let renaming =
             matches!(&self.library_panel.renaming, Some((path, ..)) if *path == entry.path);
         let mut outcome = TileOutcome::Nothing;
+        // A model has no page: it goes in the level.
+        let opens = || match is_model {
+            true => TileOutcome::Place,
+            false => TileOutcome::Open,
+        };
         if renaming {
             if let Some((_, typed, first)) = &mut self.library_panel.renaming {
                 let field = name_row.expand2(vec2(2.0, 2.0));
@@ -785,18 +822,10 @@ impl Editor {
             }
         }
         if response.double_clicked() {
-            outcome = TileOutcome::Open;
+            outcome = opens();
         }
         if response.drag_started_by(egui::PointerButton::Primary) {
-            egui::DragAndDrop::set_payload(
-                ui.ctx(),
-                Dragged {
-                    id: entry.id,
-                    name: entry.stem().to_string(),
-                    kind: entry.kind,
-                    path: entry.path.clone(),
-                },
-            );
+            egui::DragAndDrop::set_payload(ui.ctx(), Dragged::of(entry));
         }
         // A folder takes what's dragged onto it.
         if entry.kind == Kind::Folder
@@ -836,13 +865,14 @@ impl Editor {
                 Kind::Sound => Some("Play the sound"),
                 Kind::MadeSound => Some("Open the sound"),
                 Kind::Moment => Some("Open the moment"),
-                Kind::Project | Kind::Font | Kind::Lines | Kind::Other => None,
+                Kind::Model => Some("Place it in the level"),
+                Kind::ModelPart | Kind::Project | Kind::Font | Kind::Lines | Kind::Other => None,
                 Kind::Conversation => Some("Open the conversation"),
             };
             if let Some(open) = open
                 && widgets::menu_row(ui, open, "").clicked()
             {
-                outcome = TileOutcome::Open;
+                outcome = opens();
                 ui.close();
             }
             if entry.kind == Kind::Sound
@@ -1162,7 +1192,8 @@ pub(super) fn kind_colour(kind: Kind) -> egui::Color32 {
         Kind::Flow => colour::KIND_FLOW,
         Kind::Project => colour::ACCENT,
         Kind::Conversation => colour::KIND_CONVERSATION,
-        Kind::Font | Kind::Lines | Kind::Other => colour::TEXT_META,
+        Kind::Model => colour::KIND_MODEL,
+        Kind::Font | Kind::Lines | Kind::ModelPart | Kind::Other => colour::TEXT_META,
     }
 }
 
@@ -1186,7 +1217,8 @@ pub(super) fn kind_icon(kind: Kind) -> Icon {
         Kind::Project => Icon::Properties,
         Kind::Conversation => Icon::Talk,
         Kind::Sheet => Icon::TileMap,
-        Kind::Picture | Kind::Font | Kind::Lines | Kind::Other => Icon::TextFile,
+        Kind::Model => Icon::Cube,
+        Kind::Picture | Kind::Font | Kind::Lines | Kind::ModelPart | Kind::Other => Icon::TextFile,
     }
 }
 
@@ -1194,6 +1226,8 @@ pub(super) fn kind_icon(kind: Kind) -> Icon {
 enum TileOutcome {
     Nothing,
     Open,
+    /// Put the model in the level.
+    Place,
     MakeClips,
     /// Make a sprite sheet of the picture.
     Sheet,

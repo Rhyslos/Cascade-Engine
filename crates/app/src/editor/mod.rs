@@ -81,6 +81,7 @@ mod look_card;
 mod looking_back;
 mod looks_rows;
 mod materials;
+mod model_files;
 mod opening;
 mod paint_drawer;
 mod palettes;
@@ -294,6 +295,8 @@ pub(crate) struct Editor {
     over_handle3: Option<handles3d::Handle3>,
     /// What a 3D level is drawn with, once one has been.
     drawn3: Option<view3d::Drawn3>,
+    /// The project's 3D models, as they were read.
+    models: model_files::ModelFiles,
     /// The camera the Game tab sees through while playing: the game's own,
     /// at the game's size, apart from the level's view, which stays free
     /// to edit with.
@@ -693,6 +696,7 @@ impl Editor {
             camera: Camera::default(),
             look3: view3d::Look3::default(),
             drawn3: None,
+            models: model_files::ModelFiles::default(),
             dragged3: None,
             over_handle3: None,
             game_camera: Camera::default(),

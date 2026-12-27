@@ -1,0 +1,19 @@
+[package]
+name = "models"
+description = "3D models read from glTF and OBJ files, within limits"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64.workspace = true
+gltf.workspace = true
+image.workspace = true
+percent-encoding.workspace = true
+
+[lints]
+workspace = true

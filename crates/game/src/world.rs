@@ -397,6 +397,8 @@ pub struct World {
     /// How gravity pulls bodies: units a second each second, across and up.
     /// Never saved with a level: the project's settings give it.
     pub(crate) gravity: Gravity,
+    /// The triangles of the project's models, for what shows one. Never saved.
+    pub(crate) shells: std::sync::Arc<crate::in3d::Shells>,
     /// The project's materials.
     pub(crate) materials: crate::materials::Materials,
     /// The hits of materials being felt.

@@ -113,15 +113,25 @@ impl Editor {
             picked,
             holding: false,
         };
-        let weighs = now
-            .shape
-            .as_ref()
-            .zip(now.collider.as_ref())
-            .map(|(shape, _)| {
-                let [w, h, d] = shape.size.map(|s| s * now.size);
-                shape.is.share() * w * h * d
+        // Of what it's solid as: its shape, or the box round its model.
+        let as_a_box = || {
+            let about = self.models.about(&now.model.as_ref()?.file)?;
+            Some((1.0, about.measures))
+        };
+        let solid = now.shape.as_ref().map(|s| (s.is.share(), s.size));
+        let solid = solid.or_else(as_a_box);
+        let weighs = solid
+            .filter(|_| now.collider.is_some())
+            .map(|(share, size)| {
+                let [w, h, d] = size.map(|s| s * now.size);
+                share * w * h * d
             });
-        collider_card3(ui, world, &mut rows, &mut now.collider, now.shape.is_some());
+        let is = match (&now.shape, &now.model) {
+            (Some(_), _) => SolidAs::Shape,
+            (None, Some(_)) => SolidAs::BoxRoundModel,
+            (None, None) => SolidAs::Nothing,
+        };
+        collider_card3(ui, world, &mut rows, &mut now.collider, is);
         let own = weighs
             .zip(now.collider.as_ref())
             .map(|(room, c)| room * c.heavy);
@@ -130,12 +140,20 @@ impl Editor {
     }
 }
 
+/// What something's solid as.
+#[derive(Clone, Copy, PartialEq)]
+enum SolidAs {
+    Nothing,
+    Shape,
+    BoxRoundModel,
+}
+
 fn collider_card3(
     ui: &mut egui::Ui,
     world: &World,
     rows: &mut Rows<'_>,
     collider: &mut Option<Collider3>,
-    has_shape: bool,
+    is: SolidAs,
 ) {
     let picked = rows.picked;
     let Some(shown) = collider else {
@@ -152,7 +170,7 @@ fn collider_card3(
             }
         },
         |ui| {
-            if !has_shape {
+            if is == SolidAs::Nothing {
                 widgets::sentence(ui, "It's solid once it has a shape: + Component adds one.");
                 return;
             }
@@ -174,6 +192,9 @@ fn collider_card3(
             let row = ("Heavy", " t/m³", "weight");
             rows.number(ui, row, &mut shown.heavy, HEAVY, mixed(|c| c.heavy));
             widgets::sentence(ui, "Water is 1, wood 0.6, stone 2.5, iron 7.8.");
+            if is == SolidAs::BoxRoundModel {
+                widgets::sentence(ui, "A model is solid as the box round it.");
+            }
         },
     );
     if remove.get() {
