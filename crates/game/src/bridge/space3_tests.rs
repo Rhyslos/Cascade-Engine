@@ -328,3 +328,26 @@ fn code_asks_whats_where_and_sets_off_a_blast() {
         "{said}"
     );
 }
+
+#[test]
+fn code_makes_a_character_fly() {
+    let mut world = World::default();
+    let hero = In3d {
+        character: Some(Box::default()),
+        ..In3d::at([0.0, 2.0, 0.0])
+    };
+    let id = add(&mut world, "Hero", hero);
+    let said = run(
+        &mut world,
+        id,
+        "    init {
+        print(entity.characterFlies, entity.isCrouching());
+        entity.characterFlies = true;
+    }",
+        30,
+    );
+    assert_eq!(said.trim(), "false false");
+    let is = world.in3d(id).unwrap();
+    assert!(is.character.as_ref().unwrap().flies);
+    assert_eq!(is.position, [0.0, 2.0, 0.0], "nothing pulls it down");
+}

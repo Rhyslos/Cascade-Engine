@@ -228,11 +228,12 @@ fn character_rows(
     keys(ui, rows, actions, ("Jump", false), &mut c.jump);
     keys(ui, rows, actions, ("Crouch", false), &mut c.crouch);
     let said = format!(
-        "Goes the way the camera looks with {}, and jumps with {}. It pushes things up to {} along level ground, and swims in water over its chest: {} rises, and it dives the way the camera looks.",
+        "Goes the way the camera looks with {}, and jumps with {}. It pushes things up to {} along level ground, and swims in water over its chest: {} rises, {} sinks, and it dives the way the camera looks.",
         c.moves,
         c.jump,
         weight_words(c.pushes),
-        c.jump
+        c.jump,
+        c.crouch
     );
     widgets::sentence(ui, &said);
 }

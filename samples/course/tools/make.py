@@ -146,6 +146,14 @@ block("Roof", [-14.0, 2.1, 4.5], [5.0, 0.2, 3.0], WOOD)
 for x in (-16.4, -11.6):
     block("RoofPost" + ("A" if x < -14 else "B"), [x, 0.0, 4.5], [0.2, 2.1, 0.2], WOOD)
 
+# Too low to walk under: he crouches.
+block("LowRoof", [14.0, 1.15, -2.0], [2.4, 0.2, 4.5], WOOD)
+for x in (12.9, 15.1):
+    block("LowWall" + ("A" if x < 14 else "B"), [x, 0.0, -2.0], [0.2, 1.15, 4.5], STONE)
+# A block that goes to and fro, and presses him on the wall it meets.
+moved("Presser", [18.0, 0.02, -6.0], [0.8, 2.5, 2.0], DARK, module("Lift", "up = 0.0, across = 3.2, seconds = 3.0"))
+block("PressWall", [22.2, 0.0, -6.0], [0.8, 2.5, 3.0], STONE)
+
 group("Pool")
 # The pool: a slope into it, a bank to climb out on, and things afloat.
 entity(
