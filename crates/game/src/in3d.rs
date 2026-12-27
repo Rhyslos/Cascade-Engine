@@ -3,6 +3,7 @@
 //! them; a turn is in degrees, made as Cas's `Rotation` makes one: about z,
 //! then x, then y. Its 2D place isn't used.
 
+use crate::solid3::{Body3, Collider3, body_problem, collider_problem};
 use crate::world::{EntityId, World};
 use physics::maths::{angle_of, sine_and_cosine};
 use serde::{Deserialize, Serialize};
@@ -130,6 +131,15 @@ impl Turn3 {
         .tidied()
     }
 
+    /// `share` of the way from it to `other`.
+    pub fn towards(&self, other: &Self, share: f32) -> Self {
+        Self([0, 1, 2].map(|n| {
+            let kept = self.0[n].map(|v| v * (1.0 - share));
+            along(kept, other.0[n], share)
+        }))
+        .tidied()
+    }
+
     /// Its three ways made one unit long and square to each other again.
     fn tidied(self) -> Self {
         let [_, u, f] = self.0;
@@ -221,7 +231,7 @@ pub enum Is3 {
 }
 
 /// How many steps stairs have.
-const STEPS: u32 = 6;
+pub(crate) const STEPS: u32 = 6;
 /// How many sides a cylinder has, and a ball round its middle.
 const ROUND: u32 = 32;
 
@@ -285,6 +295,19 @@ impl Is3 {
             Self::Cylinder => "Cylinder",
             Self::Ramp => "Ramp",
             Self::Stairs => "Stairs",
+        }
+    }
+
+    /// How much of the box round it it fills.
+    pub fn share(self) -> f32 {
+        use std::f32::consts::{FRAC_PI_4, FRAC_PI_6};
+        match self {
+            Self::Box => 1.0,
+            Self::Ball => FRAC_PI_6,
+            Self::Cylinder => FRAC_PI_4,
+            Self::Ramp => 0.5,
+            // Each step whole from the ground up.
+            Self::Stairs => 0.5 + 0.5 / STEPS as f32,
         }
     }
 
@@ -494,6 +517,12 @@ pub struct In3d {
     /// Its shape, if it has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shape: Option<Shape3>,
+    /// Its shape is solid.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub collider: Option<Collider3>,
+    /// It falls, or is moved by hand.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<Body3>,
     /// It's the sun and the sky.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sun: Option<Sun3>,
@@ -524,6 +553,8 @@ impl In3d {
             turn: [0.0; 3],
             size: 1.0,
             shape: None,
+            collider: None,
+            body: None,
             sun: None,
             camera: None,
         }
@@ -561,13 +592,23 @@ impl In3d {
     /// All but its place as `other` has it.
     pub fn take_parts_of(&mut self, other: &Self) {
         self.shape.clone_from(&other.shape);
+        self.collider.clone_from(&other.collider);
+        self.body.clone_from(&other.body);
         self.sun.clone_from(&other.sun);
         self.camera.clone_from(&other.camera);
     }
 
     /// Whether the two are alike but for their places.
     pub fn is_like(&self, other: &Self) -> bool {
-        self.shape == other.shape && self.sun == other.sun && self.camera == other.camera
+        let kept = |is: &Self| Self {
+            sun: is.sun.clone(),
+            camera: is.camera.clone(),
+            shape: is.shape.clone(),
+            collider: is.collider.clone(),
+            body: is.body.clone(),
+            ..Self::default()
+        };
+        kept(self) == kept(other)
     }
 }
 
@@ -597,6 +638,7 @@ pub fn first_level() -> World {
                 colour: FLOOR,
                 ..Shape3::default()
             }),
+            collider: Some(Collider3::default()),
             ..In3d::at([0.0, -0.5, 0.0])
         },
     );
@@ -642,6 +684,12 @@ pub fn problem(is: &In3d) -> Option<String> {
         if !shares(&shape.colour) {
             return Some("its shape's colour is three numbers from 0 to 1".into());
         }
+    }
+    if let Some(why) = is.collider.as_ref().and_then(collider_problem) {
+        return Some(why);
+    }
+    if let Some(why) = is.body.as_ref().and_then(body_problem) {
+        return Some(why);
     }
     if let Some(sun) = &is.sun {
         if ![sun.colour, sun.sky, sun.foot].iter().all(shares) {

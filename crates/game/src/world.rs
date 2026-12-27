@@ -386,6 +386,9 @@ pub struct World {
     /// The physics, while anything in the world needs it (`bodies.rs`).
     /// Never copied with the world.
     pub(crate) bodies: crate::bodies::Lent,
+    /// The 3D physics, while anything in a 3D level has a body. Never copied
+    /// with the world.
+    pub(crate) bodies3: crate::bodies3::Lent3,
     /// What the physics is told, while the last seconds of play are kept
     /// (`recorder.rs`). Never copied with the world.
     pub(crate) recording: crate::recorder::Recording,
@@ -884,6 +887,7 @@ impl World {
         self.kinds_mut().mark(slot);
         self.changed.mark(slot);
         self.bodies.mark(slot as u32);
+        self.bodies3.mark(slot as u32);
         self.areas.mark(slot as u32);
         self.recording.mark(slot as u32);
     }
@@ -1211,6 +1215,7 @@ impl World {
                 }
                 self.kinds.get_mut().mark(at.index as usize);
                 self.bodies.mark(at.index);
+                self.bodies3.mark(at.index);
                 self.areas.mark(at.index);
                 self.recording.mark(at.index);
                 going.extend(entity.children);

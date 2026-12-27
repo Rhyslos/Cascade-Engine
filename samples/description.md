@@ -10,3 +10,4 @@ Small games made with Cascade's own tools, as anyone would make them: each is a 
 | `town/` | A village green to walk, and two people to talk to through the dialogue box. Conversations with branches, choices (one locked until you carry seeds), conditions and effects in game code, portraits, and lines in English and Norsk. |
 | `farm/` | A farming game: a farm to dig, plant and water, and a town with villagers who keep a timetable, a shop with its hours, a dark mine of ten floors to dig and fight through, and a year of seasons and weather, played through. The light follows the clock, each place has its tune, and every morning is a saved game to load. |
 | `yard/` | A yard to play in, with everything the physics does: crates, a seesaw, a hanging bridge, water, wind, a cart, bombs, breaking bricks, an axe, and a hero who falls down limp. |
+| `wall/` | A 3D level: a heavy ball flies into a wall of 84 bricks, a log rolls off a ramp, and barrels stand by. |

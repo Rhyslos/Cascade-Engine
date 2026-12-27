@@ -31,6 +31,8 @@ pub struct Touch {
     pub way: V3,
     points: [Point; MOST_POINTS],
     count: u32,
+    /// How round each one's skin is there, besides its shape's own rounding.
+    pub(crate) bends: [f32; 2],
 }
 
 impl Touch {
@@ -43,6 +45,7 @@ impl Touch {
             name: 0,
         }; MOST_POINTS],
         count: 0,
+        bends: [0.0; 2],
     };
 
     /// At one point.
@@ -56,6 +59,12 @@ impl Touch {
     /// Pushing `way`, at no point yet.
     pub(crate) fn along(way: V3) -> Self {
         Self { way, ..Self::NONE }
+    }
+
+    /// With how round each one's skin is there.
+    pub(crate) fn bent(mut self, bends: [f32; 2]) -> Self {
+        self.bends = bends;
+        self
     }
 
     /// One point more, if there's room.
@@ -86,6 +95,7 @@ impl Touch {
     /// The same told from the second's side, `apart` from the first.
     pub(crate) fn turned_round(mut self, apart: V3) -> Self {
         self.way = -self.way;
+        self.bends.reverse();
         for p in &mut self.points[..self.count as usize] {
             p.at -= apart;
         }

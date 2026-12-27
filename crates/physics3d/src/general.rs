@@ -184,6 +184,9 @@ fn nearest(two: &Two<'_>, first: V3) -> Result<Between, [Corner; 4]> {
     let mut count = 1;
     let mut shares = [1.0, 0.0, 0.0, 0.0];
     let mut at = corners[0].at;
+    // Whether nothing's nearer than what was found: round things may still be
+    // getting nearer when the looks run out.
+    let mut is_sure = false;
     for _ in 0..MOST_LOOKS {
         let far = at.length_squared();
         if far < 1.0e-12 {
@@ -193,6 +196,7 @@ fn nearest(two: &Two<'_>, first: V3) -> Result<Between, [Corner; 4]> {
         let gains = far - at.dot(next.at);
         let had = corners[..count].iter().any(|c| c.at == next.at);
         if had || gains <= 1.0e-6 * far {
+            is_sure = true;
             break;
         }
         let (mut more, mut held) = (corners, count + 1);
@@ -208,7 +212,8 @@ fn nearest(two: &Two<'_>, first: V3) -> Result<Between, [Corner; 4]> {
         (corners, count, at, shares) = (more, held, nearer, parts);
     }
     let (way, far) = at.direction();
-    if far < 1.0e-6 {
+    let is_past = || two.nearest_along(way).at.dot(way) <= 0.0;
+    if far < 1.0e-6 || (!is_sure && is_past()) {
         return Err(filled(two, corners, count));
     }
     let sum = |on: fn(&Corner) -> V3| {
@@ -268,7 +273,9 @@ fn filled(two: &Two<'_>, mut corners: [Corner; 4], mut count: usize) -> [Corner;
 /// The way out of two shapes well into each other: from inside, the nearest
 /// side of all their differences, found by growing the four corners outwards.
 fn way_out(two: &Two<'_>, corners: [Corner; 4]) -> Option<Between> {
-    const MOST_FLATS: usize = 96;
+    const MOST_FLATS: usize = 128;
+    // Two round things go on giving a little more for long.
+    const MOST_GROWN: usize = 48;
     let mut points: Vec<Corner> = corners.to_vec();
     let middle = points.iter().fold(V3::ZERO, |s, p| s + p.at) * 0.25;
     // Each flat's corners, the way out of it and how far out it is.
@@ -288,17 +295,22 @@ fn way_out(two: &Two<'_>, corners: [Corner; 4]) -> Option<Between> {
     for three in [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]] {
         flats.extend(flat(&points, three));
     }
+    // The shortest way out there really is, of those looked along.
     let mut best = None;
-    for _ in 0..MOST_LOOKS {
+    let mut shortest = f32::INFINITY;
+    for _ in 0..MOST_GROWN {
         let near = flats
             .iter()
             .enumerate()
             .min_by(|a, b| a.1.2.total_cmp(&b.1.2))
             .map(|(n, f)| (n, *f))?;
         let (_, (three, out, far)) = near;
-        best = Some((three, out, far));
         // The farthest that way: the corner nearest along the other.
         let next = two.nearest_along(-out);
+        let long = next.at.dot(out);
+        if long <= shortest {
+            (best, shortest) = (Some((three, out, far)), long);
+        }
         if next.at.dot(out) - far < 1.0e-4 || flats.len() > MOST_FLATS {
             break;
         }
@@ -487,6 +499,7 @@ pub fn touch(a: &dyn Convex, turn_a: &M3, b: &dyn Convex, turn_b: &M3, apart: V3
     let side_b = side_b.stood(apart, turn_b);
     let (round_a, round_b) = (a.round(), b.round());
     let round = round_a + round_b;
+    let bends = [side_a.bends, side_b.bends];
     // A flat side is pushed along rather than a way a hair off it.
     let near = |side: &Side, sign: f32| {
         let out = side.out * sign;
@@ -509,14 +522,22 @@ pub fn touch(a: &dyn Convex, turn_a: &M3, b: &dyn Convex, turn_b: &M3, apart: V3
         None => edges_along(&side_a, &side_b, found.way, round_a, round),
     };
     if !lies.is_none() {
-        return lies;
+        return lies.bent(bends);
     }
     // One point: between the nearest places, measured on them as they are.
     let from = turn_a.turn(a.farthest(turn_a.back(found.way)));
     let level = from.dot(found.way) + round_a;
     let middle = (found.on_a + found.on_b) * 0.5;
     let at = middle + found.way * (level + 0.5 * gap - middle.dot(found.way));
-    Touch::at_one(found.way, Point { at, gap, name: 1 })
+    // The way out may be told by a corner that's nowhere near the other shape:
+    // where they touch is where both are.
+    let (low, high) = {
+        let (a, b) = (a.bounds(V3::ZERO, turn_a), b.bounds(apart, turn_b));
+        let room = V3::of([MARGIN + gap.abs(); 3]);
+        (a.low.most(b.low) - room, a.high.least(b.high) + room)
+    };
+    let at = at.most(low).least(high);
+    Touch::at_one(found.way, Point { at, gap, name: 1 }).bent(bends)
 }
 
 /// Two edges lying nearly along each other, as a pill's on a pill or a sharp

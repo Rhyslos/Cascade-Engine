@@ -1,0 +1,518 @@
+//! Bodies in a 3D level: before each tick's step the 3D physics is told what
+//! was added, changed and moved, and after it the level is told where
+//! everything went (`crates/physics3d` works it all out).
+//!
+//! What has a Body falls, or is moved or still as it's set, made of its own
+//! shape and those of what's in it that have a Collider. Any other shape with
+//! a Collider stands still.
+
+use crate::bodies::Happened;
+use crate::body::Moves;
+use crate::in3d::{In3d, Is3, Place3, Turn3};
+use crate::kinds::Kind;
+use crate::solid3::{Body3, Collider3, Going3};
+use crate::world::{EntityId, World};
+use physics3d::body::{Body, Key, Kind as Goes, Part};
+use physics3d::maths::{M3, Place, Turn, V3, v3};
+use physics3d::shapes::{Shape, Unfit};
+use physics3d::solids::{Barrel, Egg, Sided};
+use physics3d::space::{Settings, Space};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+/// The first number of what has no Body: those that have are numbered from 1,
+/// so what falls goes before what it falls on.
+const FIRM: Key = 1 << 48;
+
+/// The 3D physics of a level, if it's needed: never copied with the world, but
+/// made anew.
+#[derive(Debug, Default)]
+pub(crate) struct Lent3(Option<Box<Bodies3>>);
+
+impl Clone for Lent3 {
+    fn clone(&self) -> Self {
+        Self(None)
+    }
+}
+
+impl Lent3 {
+    /// The entity in `slot` changed in some way.
+    pub(crate) fn mark(&mut self, slot: u32) {
+        if let Some(bodies) = &mut self.0 {
+            bodies.changed.insert(slot);
+        }
+    }
+}
+
+/// What one part of a body is made from: whose shape, how big, and where it is
+/// from the body's place.
+#[derive(Debug, Clone, PartialEq)]
+struct From3 {
+    whose: EntityId,
+    is: Is3,
+    size: [f32; 3],
+    by: f32,
+    at: [f32; 3],
+    turn: Turn3,
+    collider: Collider3,
+}
+
+/// An entity's body as the physics knows it.
+#[derive(Debug, Clone)]
+struct Known3 {
+    key: Key,
+    body: Body,
+    from: Vec<From3>,
+    /// Where it was as last told or written.
+    placed: Place3,
+}
+
+/// The 3D physics of a level, and which entity is which body.
+#[derive(Debug, Clone)]
+struct Bodies3 {
+    space: Space,
+    known: BTreeMap<EntityId, Known3>,
+    names: BTreeMap<Key, EntityId>,
+    /// Whose body what's in each slot is part of.
+    part_of: BTreeMap<u32, EntityId>,
+    /// The slots changed since the last step.
+    changed: BTreeSet<u32>,
+    /// Everything's to be looked at: it's new.
+    fresh: bool,
+    next_loose: Key,
+    next_firm: Key,
+}
+
+fn v(of: [f32; 3]) -> V3 {
+    V3::of(of)
+}
+
+/// How `turn` is in the physics, and back.
+fn turn_of(turn: &Turn3) -> Turn {
+    Turn::to_ways(turn.0.map(v))
+}
+
+fn turned(turn: Turn) -> Turn3 {
+    let M3 { ways } = turn.table();
+    Turn3(ways.map(V3::three))
+}
+
+/// The solids a shape is made of, `by` times its size: each and where its
+/// middle is from the shape's place.
+fn solids_of(is: Is3, size: [f32; 3], by: f32) -> Result<Vec<(Shape, V3)>, Unfit> {
+    // Never so thin that nothing can lie on it.
+    let [w, h, d] = size.map(|s| (s * by).max(0.01));
+    let up = v3(0.0, 0.5 * h, 0.0);
+    let one = |shape: Shape, at: V3| Ok(vec![(shape, at)]);
+    match is {
+        Is3::Box => one(Shape::a_box(w, h, d), up),
+        Is3::Ball if w == h && h == d => one(Shape::ball(0.5 * w), up),
+        Is3::Ball => one(Shape::Other(Arc::new(Egg::new(v3(w, h, d) * 0.5)?)), up),
+        Is3::Cylinder if w == d => one(Shape::Other(Arc::new(Barrel::new(0.5 * h, 0.5 * w)?)), up),
+        Is3::Cylinder => {
+            const ROUND: u16 = 24;
+            let mut corners = Vec::new();
+            for high in [0.0, h] {
+                for n in 0..ROUND {
+                    let turn = std::f64::consts::TAU * f64::from(n) / f64::from(ROUND);
+                    let (s, c) = physics::maths::sine_and_cosine(turn);
+                    corners.push(v3(0.5 * w * c as f32, high, 0.5 * d * s as f32));
+                }
+            }
+            let mut sides: Vec<Vec<u16>> =
+                vec![(0..ROUND).collect(), (ROUND..2 * ROUND).rev().collect()];
+            for n in 0..ROUND {
+                let next = (n + 1) % ROUND;
+                sides.push(vec![n, n + ROUND, next + ROUND, next]);
+            }
+            one(
+                Shape::Other(Arc::new(Sided::new(corners, sides)?)),
+                V3::ZERO,
+            )
+        }
+        Is3::Ramp => {
+            let (w, d) = (0.5 * w, 0.5 * d);
+            let corners = vec![
+                v3(-w, 0.0, -d),
+                v3(w, 0.0, -d),
+                v3(w, 0.0, d),
+                v3(-w, 0.0, d),
+                v3(-w, h, d),
+                v3(w, h, d),
+            ];
+            let sides = vec![
+                vec![0, 1, 2, 3],
+                vec![0, 4, 5, 1],
+                vec![3, 2, 5, 4],
+                vec![0, 3, 4],
+                vec![1, 5, 2],
+            ];
+            one(
+                Shape::Other(Arc::new(Sided::new(corners, sides)?)),
+                V3::ZERO,
+            )
+        }
+        Is3::Stairs => {
+            // Each step whole from the ground up, so nothing falls between.
+            let steps = crate::in3d::STEPS as f32;
+            Ok((0..crate::in3d::STEPS)
+                .map(|n| {
+                    let high = h * (n + 1) as f32 / steps;
+                    let deep = d / steps;
+                    let along = (n as f32 + 0.5) * deep - 0.5 * d;
+                    (Shape::a_box(w, high, deep), v3(0.0, 0.5 * high, along))
+                })
+                .collect())
+        }
+    }
+}
+
+/// `body`'s settings as the physics has them, standing at `place`.
+fn made_body(body: Option<&Body3>, place: &Place3) -> Body {
+    let stands = Body {
+        kind: Goes::Still,
+        place: Place::at(v(place.at)),
+        turn: turn_of(&place.turn),
+        ..Body::default()
+    };
+    let Some(body) = body else {
+        return stands;
+    };
+    let going = body.going.unwrap_or(Going3 {
+        moving: body.sets_off,
+        ..Going3::default()
+    });
+    Body {
+        kind: match body.moves {
+            Moves::Falls => Goes::Falls,
+            Moves::ByHand => Goes::Moved,
+            Moves::Still => Goes::Still,
+        },
+        moving: v(going.moving),
+        spinning: v(going.spinning),
+        weight: body.weight,
+        gravity: body.gravity,
+        slows: body.slows,
+        spin_slows: body.spin_slows,
+        locks: body.locks,
+        turn_locks: body.turn_locks,
+        fast: body.fast,
+        ..stands
+    }
+}
+
+/// Whether two bodies are set alike, wherever they are and however they go.
+fn is_alike(a: &Body, b: &Body) -> bool {
+    let bare = |body: &Body| Body {
+        place: Place::default(),
+        turn: Turn::NONE,
+        moving: V3::ZERO,
+        spinning: V3::ZERO,
+        ..body.clone()
+    };
+    bare(a) == bare(b)
+}
+
+impl Bodies3 {
+    fn new(gravity: V3) -> Self {
+        Self {
+            space: Space::new(Settings {
+                gravity,
+                ..Settings::default()
+            }),
+            known: BTreeMap::new(),
+            names: BTreeMap::new(),
+            part_of: BTreeMap::new(),
+            changed: BTreeSet::new(),
+            fresh: true,
+            next_loose: 1,
+            next_firm: FIRM,
+        }
+    }
+
+    /// Whose body `id`'s collider is part of: the nearest with a Body, itself
+    /// or what it's in, or itself.
+    fn owner(world: &World, id: EntityId) -> EntityId {
+        let mut at = Some(id);
+        while let Some(now) = at {
+            if world.in3d(now).is_some_and(|is| is.body.is_some()) {
+                return now;
+            }
+            at = world.get(now).and_then(|e| e.parent());
+        }
+        id
+    }
+
+    /// `id` and all that's in it.
+    fn branch(world: &World, id: EntityId) -> Vec<EntityId> {
+        let mut found = vec![id];
+        let mut next = 0;
+        while let Some(at) = found.get(next).copied() {
+            next += 1;
+            found.extend(world.get(at).map(|e| e.children()).unwrap_or_default());
+        }
+        found
+    }
+
+    /// What `owner`'s body, standing at `place`, is made from.
+    fn made_from(world: &World, owner: EntityId, place: &Place3) -> Vec<From3> {
+        let has_body = world.in3d(owner).is_some_and(|is| is.body.is_some());
+        let of = if has_body {
+            Self::branch(world, owner)
+        } else {
+            vec![owner]
+        };
+        let straight = Place3 {
+            size: 1.0,
+            ..*place
+        };
+        of.into_iter()
+            .filter(|id| Self::owner(world, *id) == owner && !world.hidden(*id))
+            .filter_map(|id| {
+                let (is, stands) = world.in3d(id).zip(world.place3(id))?;
+                let (shape, collider) = is.shape.as_ref().zip(is.collider.as_ref())?;
+                let own = straight.inside(&stands);
+                Some(From3 {
+                    whose: id,
+                    is: shape.is,
+                    size: shape.size,
+                    by: stands.size,
+                    at: own.at,
+                    turn: own.turn,
+                    collider: collider.clone(),
+                })
+            })
+            .collect()
+    }
+
+    /// The parts made of `from`: those that can't be are left out.
+    fn parts_of(from: &[From3]) -> Vec<Part> {
+        let mut parts = Vec::with_capacity(from.len());
+        for from in from {
+            let turn = turn_of(&from.turn);
+            for (solid, at) in solids_of(from.is, from.size, from.by).unwrap_or_default() {
+                let mut part = Part::new(solid);
+                part.at = v(from.at) + turn.turn(at);
+                part.turn = turn;
+                part.surface.grip = from.collider.grip;
+                part.surface.bounce = from.collider.bounce;
+                part.surface.rolls = from.collider.rolls;
+                part.weight = from.collider.heavy;
+                parts.push(part);
+            }
+        }
+        parts
+    }
+
+    /// Takes `owner`'s body out, if it's in.
+    fn forget(&mut self, owner: EntityId) {
+        let Some(known) = self.known.remove(&owner) else {
+            return;
+        };
+        self.space.remove(known.key);
+        self.names.remove(&known.key);
+        self.part_of.remove(&(owner.slot() as u32));
+        for from in known.from {
+            self.part_of.remove(&(from.whose.slot() as u32));
+        }
+    }
+
+    /// Tells the physics of what's changed since it was last told.
+    fn follow(&mut self, world: &World) {
+        let mut owners: BTreeSet<EntityId> = BTreeSet::new();
+        let mut slots = std::mem::take(&mut self.changed);
+        if std::mem::take(&mut self.fresh) {
+            for kind in [Kind::Collider3, Kind::Body3] {
+                let all = world.having(kind);
+                slots.extend(all.into_iter().map(|id| id.slot() as u32));
+            }
+        }
+        for slot in slots {
+            // Whose it was, and whose it is.
+            owners.extend(self.part_of.get(&slot));
+            let Some(id) = world.at_slot(slot as usize) else {
+                continue;
+            };
+            for id in Self::branch(world, id) {
+                owners.extend(self.part_of.get(&(id.slot() as u32)));
+                owners.insert(Self::owner(world, id));
+            }
+        }
+        for owner in owners {
+            self.tell(world, owner);
+        }
+    }
+
+    /// Tells the physics how `owner`'s body is now.
+    fn tell(&mut self, world: &World, owner: EntityId) {
+        let is = world.in3d(owner).filter(|_| !world.hidden(owner));
+        let Some((is, place)) = is.zip(world.place3(owner)) else {
+            self.forget(owner);
+            return;
+        };
+        let from = Self::made_from(world, owner, &place);
+        let body = made_body(is.body.as_ref(), &place);
+        if let Some(known) = self.known.get_mut(&owner) {
+            if known.from == from && is_alike(&known.body, &body) {
+                if known.placed != place {
+                    known.placed = place;
+                    if body.kind == Goes::Moved {
+                        self.space.glide(known.key, body.place, body.turn);
+                    } else {
+                        self.space.place(known.key, body.place, body.turn);
+                    }
+                }
+                return;
+            }
+            self.forget(owner);
+        }
+        let parts = Self::parts_of(&from);
+        if parts.is_empty() {
+            return;
+        }
+        let next = if is.body.is_some() {
+            &mut self.next_loose
+        } else {
+            &mut self.next_firm
+        };
+        let key = *next;
+        if self.space.put(key, body.clone(), parts).is_err() {
+            return;
+        }
+        *next += 1;
+        self.names.insert(key, owner);
+        self.part_of.insert(owner.slot() as u32, owner);
+        for from in &from {
+            self.part_of.insert(from.whose.slot() as u32, owner);
+        }
+        let placed = place;
+        self.known.insert(
+            owner,
+            Known3 {
+                key,
+                body,
+                from,
+                placed,
+            },
+        );
+    }
+
+    /// Writes where everything went back to the level: what moved.
+    fn write(&mut self, world: &mut World, slept: &[Key]) -> Vec<EntityId> {
+        let mut keys: Vec<Key> = self.space.awake().collect();
+        keys.extend(slept);
+        // What something's in goes before it.
+        let deep = |id: EntityId| {
+            let mut deep = 0;
+            let mut at = world.get(id).and_then(|e| e.parent());
+            while let Some(now) = at {
+                deep += 1;
+                at = world.get(now).and_then(|e| e.parent());
+            }
+            deep
+        };
+        let mut all: Vec<(usize, Key, EntityId)> = keys
+            .into_iter()
+            .filter_map(|key| {
+                let id = *self.names.get(&key)?;
+                Some((deep(id), key, id))
+            })
+            .collect();
+        all.sort_unstable();
+        let mut moved = Vec::with_capacity(all.len());
+        for (_, key, id) in all {
+            let (Some(state), Some(known)) = (self.space.state(key), self.known.get_mut(&id))
+            else {
+                continue;
+            };
+            if known.body.kind != Goes::Falls {
+                continue;
+            }
+            let place = Place3 {
+                at: state.place.near().three(),
+                turn: turned(state.turn),
+                size: known.placed.size,
+            };
+            let going = Going3 {
+                moving: state.moving.three(),
+                spinning: state.spinning.three(),
+                asleep: !state.awake,
+            };
+            world.put3(id, &place);
+            if let Some(body) = world
+                .get_mut(id)
+                .and_then(|e| e.in3d.as_deref_mut()?.body.as_mut())
+            {
+                body.going = Some(going);
+            }
+            // As the level tells it, so it's only told again if something else
+            // moves it.
+            known.placed = world.place3(id).unwrap_or(place);
+            moved.push(id);
+        }
+        moved
+    }
+}
+
+impl World {
+    /// How gravity pulls bodies in 3D: metres a second each second, across, up
+    /// and forward.
+    pub fn gravity3(&self) -> [f32; 3] {
+        GRAVITY3
+    }
+
+    /// Moves every body of a 3D level on by `seconds`: what moved, and what
+    /// happened.
+    pub(crate) fn step_bodies3(&mut self, seconds: f32) -> (Vec<EntityId>, Vec<Happened>) {
+        if !self.has_any(Kind::Body3) {
+            self.bodies3 = Lent3(None);
+            return (Vec::new(), Vec::new());
+        }
+        let gravity = v(self.gravity3());
+        let mut bodies = self
+            .bodies3
+            .0
+            .take()
+            .unwrap_or_else(|| Box::new(Bodies3::new(gravity)));
+        bodies.follow(self);
+        let report = bodies.space.step(seconds).clone();
+        let moved = bodies.write(self, &report.slept);
+        let name = |key: &Key| bodies.names.get(key).copied();
+        let both = |(a, b): &(Key, Key)| Some((name(a)?, name(b)?));
+        let mut happened = Vec::new();
+        happened.extend(
+            report
+                .ended
+                .iter()
+                .filter_map(both)
+                .map(|(a, b)| Happened::Parted(a, b)),
+        );
+        happened.extend(
+            report
+                .began
+                .iter()
+                .filter_map(both)
+                .map(|(a, b)| Happened::Touched(a, b)),
+        );
+        happened.extend(report.slept.iter().filter_map(name).map(Happened::Rested));
+        happened.extend(report.woke.iter().filter_map(name).map(Happened::Woke));
+        happened.extend(report.lost.iter().filter_map(name).map(Happened::Lost));
+        self.bodies3 = Lent3(Some(bodies));
+        (moved, happened)
+    }
+
+    /// Why `is` can't be solid as it is, if it can't: its card says so.
+    pub fn solid_problem(is: &In3d) -> Option<String> {
+        let shape = is.shape.as_ref()?;
+        solids_of(shape.is, shape.size, is.size)
+            .err()
+            .map(|why| why.to_string())
+    }
+}
+
+/// How gravity pulls in 3D as made: twice the real thing, as games have it.
+const GRAVITY3: [f32; 3] = [0.0, -20.0, 0.0];
+
+#[cfg(test)]
+#[path = "bodies3_tests.rs"]
+mod tests;

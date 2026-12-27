@@ -3,6 +3,8 @@
 //! to where they are, for smoothness. What's drawn is up to a tick late, and
 //! the game itself knows nothing of it.
 
+use game::in3d::{Place3, along, dot, length};
+use game::kinds::Kind;
 use game::world::{EntityId, World};
 use render::Sprite;
 use rustc_hash::FxHashMap;
@@ -15,10 +17,16 @@ const JUMP: f32 = 3.0;
 /// either: which way round it went can't be told.
 const SPUN: f32 = 2.5;
 
+/// In 3D, going further than this in a tick, in metres, is a move to another
+/// place.
+const JUMP_3D: f32 = 7.0;
+
 /// Where things were a tick ago, and how they were turned.
 #[derive(Debug, Default)]
 pub(super) struct Between {
     was: FxHashMap<EntityId, ([f32; 2], f32)>,
+    /// The same for shapes and cameras in a 3D level.
+    was3: FxHashMap<EntityId, Place3>,
     camera: Option<[f32; 2]>,
     /// How far back the camera is drawn.
     camera_by: [f32; 2],
@@ -31,6 +39,7 @@ impl Between {
     /// Everything stays where it is.
     pub(super) fn clear(&mut self) {
         self.was.clear();
+        self.was3.clear();
         self.camera = None;
         self.camera_by = [0.0; 2];
         self.back = 0.0;
@@ -45,6 +54,33 @@ impl Between {
             Some((*id, (placed.position, placed.rotation)))
         }));
         self.camera = Some(camera);
+        self.was3.clear();
+        for kind in [Kind::Shape3, Kind::Camera3] {
+            let all = world.having(kind).into_iter();
+            self.was3
+                .extend(all.filter_map(|id| Some((id, world.place3(id)?))));
+        }
+    }
+
+    /// Where `id` of a 3D level is drawn, on its way.
+    pub(super) fn place3(&self, world: &World, id: EntityId) -> Option<Place3> {
+        let now = world.place3(id)?;
+        let was = self.was3.get(&id).filter(|_| self.back > 0.0);
+        let Some(was) = was.filter(|was| **was != now) else {
+            return Some(now);
+        };
+        let by = along(was.at, now.at, -1.0);
+        // The same way still, near enough, for each of its own ways.
+        let cos = SPUN.cos();
+        let turns = was.turn.0.iter().zip(now.turn.0);
+        if length(by) > JUMP_3D || turns.into_iter().any(|(a, b)| dot(*a, b) < cos) {
+            return Some(now);
+        }
+        Some(Place3 {
+            at: along(now.at, by, self.back),
+            turn: now.turn.towards(&was.turn, self.back),
+            size: now.size,
+        })
     }
 
     /// A frame is drawn `share` of the way from the last tick to the next,
@@ -172,6 +208,34 @@ mod tests {
         assert_eq!(between.late(0.1), 0.05);
         between.clear();
         assert_eq!(between.shift(&world, walks), [0.0; 2]);
+    }
+
+    #[test]
+    fn in_3d_things_are_drawn_on_their_way_too() {
+        use game::in3d::{In3d, Shape3, Turn3};
+        let mut world = World::default();
+        let id = world.spawn("Crate", Transform::default());
+        world.get_mut(id).unwrap().in3d = Some(Box::new(In3d {
+            shape: Some(Shape3::default()),
+            ..In3d::at([1.0, 2.0, 3.0])
+        }));
+        let mut between = Between::default();
+        between.note(&world, &[], [0.0; 2]);
+        let put = |world: &mut World, at: [f32; 3], up: f32| {
+            let place = Place3 {
+                at,
+                turn: Turn3::from_degrees([0.0, up, 0.0]),
+                size: 1.0,
+            };
+            world.put3(id, &place);
+        };
+        put(&mut world, [2.0, 2.0, 3.0], 20.0);
+        between.draw_at(0.25, [0.0; 2]);
+        let drawn = between.place3(&world, id).unwrap();
+        assert!((drawn.at[0] - 1.25).abs() < 1.0e-5, "{drawn:?}");
+        assert!((drawn.turn.degrees()[1] - 5.0).abs() < 0.1, "{drawn:?}");
+        put(&mut world, [30.0, 2.0, 3.0], 20.0);
+        assert_eq!(between.place3(&world, id), world.place3(id), "it jumped");
     }
 
     #[test]

@@ -16,6 +16,7 @@
 | `lib.rs` | What the crate offers. |
 | `maths.rs` | Places kept finely, ways, turns, tables, and boxes. |
 | `shapes.rs` | Balls, pills, boxes, and any other solid that answers `Convex`: how big and heavy each is, where its middle is and how hard it is to turn. |
+| `solids.rs` | A barrel, an egg and one with flat sides all round, each only answering `Convex`. |
 | `spinning.rs` | Carrying a spin on, so long things tumble as real ones do. |
 | `touching.rs` | Where two shapes touch: which way, and at up to four named points. The quick ways for balls and pills. |
 | `boxes.rs` | Where two boxes touch. |
