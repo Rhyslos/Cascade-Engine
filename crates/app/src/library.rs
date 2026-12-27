@@ -118,6 +118,9 @@ pub(crate) enum Kind {
     Effect,
     /// A moment (`.cmoment`): what makes a hit felt, played by name.
     Moment,
+    /// A material (`.cmaterial`): how what's made of it looks, feels and
+    /// sounds, worn by its ID and named by code.
+    Material,
     /// A sound file (`.wav` or `.ogg`): one recording.
     Sound,
     /// A sound people make from recordings, or from a few numbers
@@ -164,6 +167,7 @@ impl Kind {
             e if e == game::skeletons::EXTENSION => Self::Skeleton,
             e if e == game::effects::EXTENSION => Self::Effect,
             e if e == game::moments::EXTENSION => Self::Moment,
+            e if e == game::material_files::EXTENSION => Self::Material,
             "cas" => Self::Code,
             e if e == game::flow::EXTENSION => Self::Flow,
             "wav" | "ogg" => Self::Sound,
@@ -193,6 +197,7 @@ impl Kind {
                 | Self::Skeleton
                 | Self::Effect
                 | Self::Moment
+                | Self::Material
                 | Self::Sound
                 | Self::MadeSound
                 | Self::Sheet
@@ -236,6 +241,7 @@ impl Kind {
             Self::Skeleton => "Skeleton",
             Self::Effect => "Effect",
             Self::Moment => "Moment",
+            Self::Material => "Material",
             Self::Sound => "Sound file",
             Self::MadeSound => "Sound",
             Self::Project => "Project",

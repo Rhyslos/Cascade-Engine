@@ -23,6 +23,7 @@ pub(crate) const SLIDES: [f32; 2] = [0.6, 6.0];
 #[serde(deny_unknown_fields, default)]
 pub struct Material {
     /// Its name, one game code can use.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub name: String,
     /// How well it grips: 0 is ice, 1 rubber.
     #[serde(with = "crate::short")]
@@ -149,22 +150,55 @@ pub fn material_problem(material: &Material) -> Option<String> {
 
 /// The project's materials, by name.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct Materials(Arc<BTreeMap<String, Arc<Material>>>);
+pub struct Materials(Arc<BTreeMap<String, Arc<Material>>>, Arc<Files>);
+
+/// The names of those that are files of their own, by the files' keys, and the
+/// other way round.
+#[derive(Debug, Default, PartialEq)]
+struct Files {
+    names: BTreeMap<String, String>,
+    keys: BTreeMap<String, String>,
+}
 
 impl Materials {
     /// `materials` by their names; one with numbers it can't have is left
     /// out.
     pub fn new(materials: &[Material]) -> Self {
         let fine = materials.iter().filter(|m| material_problem(m).is_none());
-        Self(Arc::new(
-            fine.map(|m| (m.name.clone(), Arc::new(m.clone())))
-                .collect(),
-        ))
+        let named = fine.map(|m| (m.name.clone(), Arc::new(m.clone())));
+        Self(Arc::new(named.collect()), Arc::default())
     }
 
-    /// The one called `name`.
+    /// `materials` and, in place of any called the same, those that are `files`
+    /// of their own, each with its file's key.
+    pub fn with_files(materials: &[Material], files: &[(String, Material)]) -> Self {
+        let of_files = files.iter().map(|(_, m)| m);
+        let all: Vec<Material> = materials.iter().chain(of_files).cloned().collect();
+        let names = files.iter().map(|(key, m)| (key.clone(), m.name.clone()));
+        let keys = files.iter().map(|(key, m)| (m.name.clone(), key.clone()));
+        Self(
+            Self::new(&all).0,
+            Arc::new(Files {
+                names: names.collect(),
+                keys: keys.collect(),
+            }),
+        )
+    }
+
+    /// The one called `name`, or whose file's key that is.
     pub fn get(&self, name: &str) -> Option<&Arc<Material>> {
-        self.0.get(name)
+        self.0.get(self.called(name))
+    }
+
+    /// What the one with the key `named` is called: `named` itself if that's
+    /// no file's key.
+    pub fn called<'a>(&'a self, named: &'a str) -> &'a str {
+        self.1.names.get(named).map_or(named, String::as_str)
+    }
+
+    /// The key of the file of the one called `name`, if it's a file.
+    pub fn key_of(&self, name: &str) -> Option<&str> {
+        self.1.keys.get(name).map(String::as_str)
     }
 
     /// Whether any is heard sliding.

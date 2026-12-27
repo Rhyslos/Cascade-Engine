@@ -1516,15 +1516,12 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         Option<String>
     )| {
         context(lua, |c| {
-            let has = |is: &In3d| is.collider.is_some();
-            let id = match with(c, id, ("entity.material", "Collider"), has) {
+            let has = |is: &In3d| is.collider.is_some() || is.shape.is_some();
+            let id = match with(c, id, ("entity.material", "Shape"), has) {
                 Ok(id) => id,
                 Err(why) => return Some(why),
             };
-            let is = c.world.get_mut(id).and_then(|e| e.in3d.as_deref_mut());
-            if let Some(collider) = is.and_then(|is| is.collider.as_mut()) {
-                collider.material = material.unwrap_or_default();
-            }
+            c.world.set_material3(id, &material.unwrap_or_default());
             None
         })
     });

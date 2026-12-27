@@ -50,6 +50,9 @@ struct Skin {
     // How rough and how much like metal it is, how far its bumps lean, and 1
     // if the picture of the first two says where little light gets too.
     feel: vec4<f32>,
+    // How many units wide one picture lies on it, whatever its size: 0 to lie
+    // as the shape says.
+    laid: vec4<f32>,
 }
 
 @group(2) @binding(0) var<uniform> skin: Skin;
@@ -88,6 +91,10 @@ struct Seen {
     @location(3) on: vec2<f32>,
     // 1 for what isn't drawn in the dry rooms.
     @location(4) stays_out: f32,
+    // Its place in the shape, as big as the shape is, and the way its side is
+    // turned there.
+    @location(5) own: vec3<f32>,
+    @location(6) own_out: vec3<f32>,
 }
 
 fn placed(s: Solid) -> vec3<f32> {
@@ -104,6 +111,9 @@ fn vs_solid(s: Solid) -> Seen {
     o.colour = s.colour * vec4(s.tint.rgb, 1.0);
     o.stays_out = s.tint.a;
     o.on = s.on;
+    let size = vec3(length(s.x), length(s.y), length(s.z));
+    o.own = s.at * size;
+    o.own_out = s.out / max(size, vec3(1.0e-6));
     o.clip = world.clip * vec4(o.at, 1.0);
     return o;
 }
@@ -195,29 +205,95 @@ fn sunlit(at: vec3<f32>, out: vec3<f32>) -> f32 {
     return mix(lit / 9.0, 1.0, smoothstep(0.85, 1.0, edge));
 }
 
-// The side of something turned `out`, as its bumps lean there.
-fn leaning(s: Seen, out: vec3<f32>) -> vec3<f32> {
+// Where on the pictures a place is, and how that changes from dot to dot.
+struct On {
+    at: vec2<f32>,
+    by_x: vec2<f32>,
+    by_y: vec2<f32>,
+}
+
+// What the pictures say of a place, all but its colour as numbers.
+struct Worn {
+    colour: vec4<f32>,
+    glow: vec3<f32>,
+    // How open to the light, how rough and how much like metal.
+    feel: vec3<f32>,
+    // The way its bumps lean there, in the world.
+    out: vec3<f32>,
+}
+
+fn read_there(on: On, at_x: vec3<f32>, at_y: vec3<f32>, out: vec3<f32>) -> Worn {
+    var w: Worn;
+    w.colour = textureSampleGrad(picture, picture_reader, on.at, on.by_x, on.by_y);
+    w.glow = textureSampleGrad(glowing, glow_reader, on.at, on.by_x, on.by_y).rgb;
+    w.feel = textureSampleGrad(feeling, feel_reader, on.at, on.by_x, on.by_y).rgb;
+    w.out = out;
     if skin.feel.z <= 0.0 {
-        return out;
+        return w;
     }
-    let lean = textureSample(bumps, bump_reader, s.on).xyz * 2.0 - 1.0;
+    let lean = textureSampleGrad(bumps, bump_reader, on.at, on.by_x, on.by_y).xyz * 2.0 - 1.0;
     // The ways the picture goes across and down on it, from how both change
     // from dot to dot.
-    let p1 = dpdx(s.at);
-    let p2 = dpdy(s.at);
-    let u1 = dpdx(s.on);
-    let u2 = dpdy(s.on);
-    let a = cross(p2, out);
-    let b = cross(out, p1);
-    let hand = select(-1.0, 1.0, dot(p1, a) > 0.0);
-    let across = (a * u1.x + b * u2.x) * hand;
-    let down = (a * u1.y + b * u2.y) * hand;
+    let a = cross(at_y, out);
+    let b = cross(out, at_x);
+    let hand = select(-1.0, 1.0, dot(at_x, a) > 0.0);
+    let across = (a * on.by_x.x + b * on.by_y.x) * hand;
+    let down = (a * on.by_x.y + b * on.by_y.y) * hand;
     let long = max(dot(across, across), dot(down, down));
-    if long <= 0.0 {
-        return out;
+    if long > 0.0 {
+        let by = skin.feel.z / sqrt(long);
+        w.out = normalize(out * max(lean.z, 0.05) + across * lean.x * by - down * lean.y * by);
     }
-    let by = skin.feel.z / sqrt(long);
-    return normalize(out * max(lean.z, 0.05) + across * lean.x * by - down * lean.y * by);
+    return w;
+}
+
+// What the skin's like there, its side being turned `out`: laid as the shape
+// says, or straight onto each of its sides.
+fn worn(s: Seen, out: vec3<f32>) -> Worn {
+    let at_x = dpdx(s.at);
+    let at_y = dpdy(s.at);
+    var w: Worn;
+    if skin.laid.x <= 0.0 {
+        w = read_there(On(s.on, dpdx(s.on), dpdy(s.on)), at_x, at_y, out);
+    } else {
+        let p = s.own / skin.laid.x;
+        let p_x = dpdx(p);
+        let p_y = dpdy(p);
+        // Which side a place is on, blended where it's between two.
+        var share = pow(abs(normalize(s.own_out)), vec3(8.0));
+        share = max(share / (share.x + share.y + share.z) - 0.02, vec3(0.0));
+        share /= share.x + share.y + share.z;
+        let to = select(vec3(-1.0), vec3(1.0), s.own_out > vec3(0.0));
+        w.colour = vec4(0.0);
+        w.glow = vec3(0.0);
+        w.feel = vec3(0.0);
+        w.out = vec3(0.0);
+        for (var side = 0; side < 3; side++) {
+            if share[side] <= 0.0 {
+                continue;
+            }
+            var on: On;
+            if side == 0 {
+                let turn = vec2(to.x, -1.0);
+                on = On(p.zy * turn, p_x.zy * turn, p_y.zy * turn);
+            } else if side == 1 {
+                let turn = vec2(1.0, -to.y);
+                on = On(p.xz * turn, p_x.xz * turn, p_y.xz * turn);
+            } else {
+                let turn = vec2(-to.z, -1.0);
+                on = On(p.xy * turn, p_x.xy * turn, p_y.xy * turn);
+            }
+            let one = read_there(on, at_x, at_y, out);
+            w.colour += one.colour * share[side];
+            w.glow += one.glow * share[side];
+            w.feel += one.feel * share[side];
+            w.out += one.out * share[side];
+        }
+        w.out = normalize(w.out);
+    }
+    w.colour *= vec4(light_of(s.colour.rgb) * light_of(skin.colour.rgb), s.colour.a * skin.colour.a);
+    w.glow *= light_of(skin.glow.rgb);
+    return w;
 }
 
 // The light from all round, seen in something `rough` that way.
@@ -229,11 +305,17 @@ fn mirrored(way: vec3<f32>, rough: f32) -> vec3<f32> {
     return mix(world.ground.rgb, mix(clear, blurred, rough), over);
 }
 
-// How lit skin of `colour`, given as light, is at a place seen.
-fn seen_in_light(s: Seen, is_front: bool, colour: vec3<f32>, glow: vec3<f32>) -> vec3<f32> {
-    let flat_out = normalize(s.out) * select(-1.0, 1.0, is_front);
-    let out = leaning(s, flat_out);
-    let feel = textureSample(feeling, feel_reader, s.on).rgb;
+// The way the side seen there is turned.
+fn faced(s: Seen, is_front: bool) -> vec3<f32> {
+    return normalize(s.out) * select(-1.0, 1.0, is_front);
+}
+
+// How lit a skin that's like `w` is at a place seen, whose side is turned
+// `flat_out`.
+fn seen_in_light(s: Seen, w: Worn, flat_out: vec3<f32>) -> vec3<f32> {
+    let colour = w.colour.rgb;
+    let out = w.out;
+    let feel = w.feel;
     let open = mix(1.0, feel.r, skin.feel.w);
     let metal = skin.feel.y * feel.b;
     // Bumps too fine to see one by one make it rougher, not sparkle.
@@ -270,7 +352,7 @@ fn seen_in_light(s: Seen, is_front: bool, colour: vec3<f32>, glow: vec3<f32>) ->
     let sends = back * (-1.04 * edge + r.z) + max(1.04 * edge + r.w, 0.0);
     let light = (scatters + shine) * world.sun.rgb * sun
         + (scatters * round + sends * mirrored(reflect(-to_eye, out), rough)) * open
-        + glow;
+        + w.glow;
     var seen = shown(light);
     if world.fog.z > 0.0 {
         let by = s.at - world.eye.xyz;
@@ -281,38 +363,28 @@ fn seen_in_light(s: Seen, is_front: bool, colour: vec3<f32>, glow: vec3<f32>) ->
     return seen;
 }
 
-// The colour of a skin there, as light, and how solid it is.
-fn worn(s: Seen) -> vec4<f32> {
-    let on = textureSample(picture, picture_reader, s.on);
-    return vec4(
-        on.rgb * light_of(s.colour.rgb) * light_of(skin.colour.rgb),
-        on.a * s.colour.a * skin.colour.a,
-    );
-}
-
-fn glow_of(s: Seen) -> vec3<f32> {
-    return light_of(skin.glow.rgb) * textureSample(glowing, glow_reader, s.on).rgb;
-}
-
 @fragment
 fn fs_solid(s: Seen, @builtin(front_facing) is_front: bool) -> @location(0) vec4<f32> {
-    return vec4(seen_in_light(s, is_front, worn(s).rgb, glow_of(s)), 1.0);
+    let out = faced(s, is_front);
+    return vec4(seen_in_light(s, worn(s, out), out), 1.0);
 }
 
 @fragment
 fn fs_cut(s: Seen, @builtin(front_facing) is_front: bool) -> @location(0) vec4<f32> {
-    let own = worn(s);
-    let glow = glow_of(s);
-    if own.a < skin.glow.w {
+    let out = faced(s, is_front);
+    let own = worn(s, out);
+    let seen = seen_in_light(s, own, out);
+    if own.colour.a < skin.glow.w {
         discard;
     }
-    return vec4(seen_in_light(s, is_front, own.rgb, glow), 1.0);
+    return vec4(seen, 1.0);
 }
 
 @fragment
 fn fs_clear(s: Seen, @builtin(front_facing) is_front: bool) -> @location(0) vec4<f32> {
-    let own = worn(s);
-    let seen = vec4(seen_in_light(s, is_front, own.rgb, glow_of(s)) * own.a, own.a);
+    let out = faced(s, is_front);
+    let own = worn(s, out);
+    let seen = vec4(seen_in_light(s, own, out) * own.colour.a, own.colour.a);
     if s.stays_out > 0.5 && is_in_dry(s.at) {
         discard;
     }

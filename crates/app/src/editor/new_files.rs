@@ -28,6 +28,7 @@ pub(super) enum NewFile {
     Sound,
     /// A moment.
     Moment,
+    Material,
     TileMap,
     Code,
     Flow,
@@ -41,7 +42,7 @@ pub(super) enum NewFile {
 
 impl NewFile {
     /// In the New menu's order.
-    pub(super) const ALL: [Self; 14] = [
+    pub(super) const ALL: [Self; 15] = [
         Self::Folder,
         Self::Level,
         Self::Entity,
@@ -53,6 +54,7 @@ impl NewFile {
         Self::Effect,
         Self::Sound,
         Self::Moment,
+        Self::Material,
         Self::TileMap,
         Self::Code,
         Self::Flow,
@@ -72,6 +74,7 @@ impl NewFile {
             Self::Effect => "effect",
             Self::Sound => "sound",
             Self::Moment => "moment",
+            Self::Material => "material",
             Self::TileMap => "tile map",
             Self::Code => "code file",
             Self::Flow => "flow",
@@ -92,6 +95,7 @@ impl NewFile {
             Self::Effect => Kind::Effect,
             Self::Sound => Kind::MadeSound,
             Self::Moment => Kind::Moment,
+            Self::Material => Kind::Material,
             Self::TileMap => Kind::TileMap,
             Self::Code => Kind::Code,
             Self::Flow => Kind::Flow,
@@ -112,6 +116,7 @@ impl NewFile {
             Self::Effect => game::effects::EXTENSION,
             Self::Sound => sound::recipe::EXTENSION,
             Self::Moment => game::moments::EXTENSION,
+            Self::Material => game::material_files::EXTENSION,
             Self::TileMap => game::tiles::EXTENSION,
             Self::Code => "cas",
             Self::Flow => game::flow::EXTENSION,
@@ -133,6 +138,7 @@ impl NewFile {
             Self::Effect => "Effect",
             Self::Sound => "Coin",
             Self::Moment => "Hit",
+            Self::Material => "Material",
             Self::TileMap => "Ground",
             Self::Code => "Code",
             Self::Flow => "Flow",
@@ -303,6 +309,7 @@ impl Editor {
             Kind::Level => &["levels"],
             Kind::Picture => &["art", "pictures", "images", "sprites"],
             Kind::Moment => &["moments", "effects"],
+            Kind::Material => &["materials"],
             Kind::Sound | Kind::MadeSound => &["sounds", "audio", "sound"],
             Kind::Font => &["fonts"],
             Kind::Model => &["models", "meshes"],
@@ -573,6 +580,7 @@ impl Editor {
             NewFile::Effect => self.new_effect_file(stem),
             NewFile::Sound => self.new_sound_file(stem),
             NewFile::Moment => self.new_moment_file(stem),
+            NewFile::Material => self.new_material_file(stem),
             NewFile::TileMap => self.new_tile_map_file_named(stem),
             NewFile::Code | NewFile::Flow => {
                 let made = if new == NewFile::Flow {

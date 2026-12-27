@@ -47,6 +47,7 @@ fn says(kind: Kind) -> Option<Says> {
         | Kind::Skeleton
         | Kind::Effect
         | Kind::Moment
+        | Kind::Material
         | Kind::MadeSound
         | Kind::Sheet => Some(Says::Data),
         Kind::Code | Kind::Flow | Kind::Table | Kind::Screen | Kind::Conversation | Kind::Lines => {

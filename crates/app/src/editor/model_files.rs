@@ -433,6 +433,7 @@ fn put(gpu: &egui_wgpu::RenderState, solids: &mut Solids, model: &Model, serial:
                 has_dark: material.has_dark,
                 bump_picture: picture(material.bump_picture),
                 bumps: material.bumps,
+                laid: None,
                 cut: material.cut,
                 is_clear: material.is_clear,
                 both_sides: material.both_sides,

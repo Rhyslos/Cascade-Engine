@@ -88,7 +88,7 @@ fn ground_rows(
     rows: &mut Rows<'_>,
     ground: &mut Ground3,
     brush: &mut GroundBrush,
-    materials: &[String],
+    materials: &[(String, String)],
 ) {
     fields::row(ui, "Brush", |ui| {
         let mut at = BRUSHES.iter().position(|b| b.0 == brush.does).unwrap_or(0);
@@ -167,7 +167,7 @@ fn ground_rows(
     brush.earth = chosen as u8;
     let material = &mut ground.earths[chosen].material;
     let own = "The collider's";
-    if super::materials::material_row(ui, material, materials, own) {
+    if super::materials::made_of_row(ui, material, materials, own) {
         rows.step("ground");
     }
     fields::group_heading(ui, "Size");
@@ -234,7 +234,7 @@ impl Editor {
         picked: &Picked,
         now: &mut In3d,
     ) -> bool {
-        let materials = self.material_names();
+        let materials = self.made_of_choices();
         let has_body = now.body.is_some();
         let Some(ground) = now.ground.as_deref_mut() else {
             return false;

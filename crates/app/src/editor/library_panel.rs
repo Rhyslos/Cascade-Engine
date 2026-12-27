@@ -42,7 +42,7 @@ pub(super) struct Dragged {
 
 impl Dragged {
     /// The file `entry`, dragged.
-    fn of(entry: &Entry) -> Self {
+    pub(super) fn of(entry: &Entry) -> Self {
         Self {
             id: entry.id,
             name: entry.stem().to_string(),
@@ -221,6 +221,7 @@ impl Editor {
         self.placed_sounds.leave(&mut self.sounds);
         self.sounds.leave_project();
         self.moment_page = super::moment_page::MomentPage::default();
+        self.material_page = super::material_page::MaterialPage::default();
         self.in_front = Front::Level;
         self.tables.clear();
         self.flows.clear();
@@ -684,6 +685,7 @@ impl Editor {
             Kind::Sound => self.play_sound_file(&entry.path),
             Kind::MadeSound => self.open_sound(&entry.path),
             Kind::Moment => self.open_moment(&entry.path),
+            Kind::Material => self.open_material_file(&entry.path),
             Kind::Model
             | Kind::ModelPart
             | Kind::Project
@@ -715,8 +717,11 @@ impl Editor {
         let square = Rect::from_min_size(rect.min, vec2(size::LIBRARY_TILE, size::LIBRARY_TILE));
         widgets::tile_back(ui, square, picked, response.hovered());
         let is_model = entry.kind == Kind::Model;
+        let is_material = entry.kind == Kind::Material;
         let thumbnail = if is_model {
             self.model_picture(ui.ctx(), entry).map(|t| (t, [1, 1]))
+        } else if is_material {
+            self.material_ball(entry).map(|t| (t, [1, 1]))
         } else {
             let is_picture = entry.kind.is_picture();
             is_picture
@@ -729,7 +734,7 @@ impl Editor {
                 let fit = (room.width() / w as f32).min(room.height() / h as f32);
                 let shown = Rect::from_center_size(room.center(), vec2(w as f32, h as f32) * fit);
                 egui::Image::new((texture, shown.size()))
-                    .texture_options(if is_model {
+                    .texture_options(if is_model || is_material {
                         egui::TextureOptions::LINEAR
                     } else {
                         egui::TextureOptions::NEAREST
@@ -865,6 +870,7 @@ impl Editor {
                 Kind::Sound => Some("Play the sound"),
                 Kind::MadeSound => Some("Open the sound"),
                 Kind::Moment => Some("Open the moment"),
+                Kind::Material => Some("Open the material"),
                 Kind::Model => Some("Place it in the level"),
                 Kind::ModelPart | Kind::Project | Kind::Font | Kind::Lines | Kind::Other => None,
                 Kind::Conversation => Some("Open the conversation"),
@@ -1188,6 +1194,7 @@ pub(super) fn kind_colour(kind: Kind) -> egui::Color32 {
         Kind::Sound => colour::SUCCESS,
         Kind::MadeSound => colour::KIND_SOUND,
         Kind::Moment => colour::KIND_MOMENT,
+        Kind::Material => colour::KIND_MATERIAL,
         Kind::Code => colour::KIND_CODE,
         Kind::Flow => colour::KIND_FLOW,
         Kind::Project => colour::ACCENT,
@@ -1212,6 +1219,7 @@ pub(super) fn kind_icon(kind: Kind) -> Icon {
         Kind::Effect => Icon::Sparkle,
         Kind::Sound | Kind::MadeSound => Icon::Sound,
         Kind::Moment => Icon::Moment,
+        Kind::Material => Icon::Ball,
         Kind::Code => Icon::CodeFile,
         Kind::Flow => Icon::Flow,
         Kind::Project => Icon::Properties,

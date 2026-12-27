@@ -61,6 +61,9 @@ pub(super) fn carried3(own: &In3d, before: &In3d, after: &In3d, dragged: bool) -
             if after.no_shadow != before.no_shadow {
                 own.no_shadow = after.no_shadow;
             }
+            if after.material != before.material {
+                own.material.clone_from(&after.material);
+            }
         }
         (own @ None, None, Some(after)) => *own = Some(after.clone()),
         (own, Some(_), None) => *own = None,
@@ -408,6 +411,7 @@ impl Editor {
         });
         let mixed_edges = all.windows(2).any(|w| w[0].rounded != w[1].rounded);
         let mixed_colour = all.windows(2).any(|w| w[0].colour != w[1].colour);
+        let materials = self.material_file_choices();
         let pending = &mut self.pending;
         let Some(shape) = &mut now.shape else {
             return false;
@@ -467,6 +471,12 @@ impl Editor {
                         ui,
                         "With Size, drag its corners, or a dot between two for a new one. A double click takes one away.",
                     );
+                }
+                let mut wears = shape.material.clone();
+                super::materials::file_row(ui, "Material", &mut wears, &materials);
+                if shape.material != wears {
+                    shape.wear(&wears);
+                    pending.step = Some(picked.change("material"));
                 }
                 fields::row(ui, "Colour", |ui| {
                     holding |= colour_field(
@@ -836,6 +846,28 @@ impl Editor {
         let step = format!("Place {name}");
         self.commit(&step);
         self.selection.only(id);
+        self.message = Some(step);
+    }
+
+    /// Has the shape of `onto` wear the material `dragged` onto it.
+    pub(super) fn drop_material(
+        &mut self,
+        dragged: &super::library_panel::Dragged,
+        onto: Option<EntityId>,
+    ) {
+        let shape = onto
+            .and_then(|id| self.world.get_mut(id))
+            .and_then(|e| Some((e.name.clone(), e.in3d.as_mut()?.shape.as_mut()?)));
+        let Some((id, (name, shape))) = dragged.id.as_ref().zip(shape) else {
+            self.message = Some(format!(
+                "Let {} go on a shape, for that to wear it",
+                dragged.name
+            ));
+            return;
+        };
+        shape.wear(id.as_str());
+        let step = format!("Make {name} of {}", dragged.name);
+        self.commit(&step);
         self.message = Some(step);
     }
 

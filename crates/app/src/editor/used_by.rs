@@ -117,6 +117,7 @@ fn text_files(library: &Library, path: &str) -> Vec<(String, std::path::PathBuf)
                             | Kind::Clips
                             | Kind::Conversation
                             | Kind::Moment
+                            | Kind::Material
                     ))
         })
         .map(|e| (e.path.clone(), library.full_path(e)))

@@ -374,7 +374,7 @@ impl Editor {
         }
         let ids = self.selection.ids().to_vec();
         self.world.set_gravity(self.rules.gravity);
-        let materials = game::materials::Materials::new(self.project_materials());
+        let materials = self.materials_now();
         self.world.set_materials(materials);
         let (moved, rested) = settle(&mut self.world, &ids, self.pixels.per_unit);
         let said = match moved {

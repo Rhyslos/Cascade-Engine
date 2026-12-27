@@ -198,6 +198,7 @@ impl Editor {
     pub(crate) fn alone_frame(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) -> Going {
         self.keep_screen_fonts(ui.ctx());
         self.keep_drawing();
+        self.keep_materials(ui.ctx(), gpu);
         self.keep_sounds();
         self.keep_rumbling(ui.input(|i| i.focused));
         let room = self.console_over(ui);

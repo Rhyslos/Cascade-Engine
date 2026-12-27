@@ -368,3 +368,24 @@ fn a_drawn_shape_is_as_big_as_its_drawn_and_says_when_it_crosses_itself() {
     is.shape.as_mut().unwrap().points = bow.to_vec();
     assert!(problem(&is).unwrap().contains("crosses itself"));
 }
+
+#[test]
+fn every_corner_of_a_known_shape_is_turned_the_way_its_sides_are() {
+    for is in Is3::ALL {
+        let known = is.known();
+        for each in &known.each {
+            let [a, b, c] = [0, 1, 2].map(|n| known.corners[each[n] as usize]);
+            let way = |n: usize| {
+                let [u, v] = [(n + 1) % 3, (n + 2) % 3];
+                (b.0[u] - a.0[u]) * (c.0[v] - a.0[v]) - (b.0[v] - a.0[v]) * (c.0[u] - a.0[u])
+            };
+            let way = [0, 1, 2].map(way);
+            for (at, out) in [a, b, c] {
+                let long = out.iter().map(|v| v * v).sum::<f32>();
+                assert!((long - 1.0).abs() < 1e-3, "{is:?} at {at:?}: {out:?}");
+                let along: f32 = (0..3).map(|n| way[n] * out[n]).sum();
+                assert!(along > 0.0, "{is:?} at {at:?}: {out:?} by {way:?}");
+            }
+        }
+    }
+}

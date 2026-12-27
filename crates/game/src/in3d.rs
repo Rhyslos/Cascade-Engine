@@ -542,9 +542,12 @@ pub struct Shape3 {
     /// width and depth: from -0.5 to 0.5.
     #[serde(with = "crate::short", skip_serializing_if = "Vec::is_empty")]
     pub points: Vec<[f32; 2]>,
-    /// Its colour.
+    /// Its colour, multiplied with its material's.
     #[serde(with = "crate::short")]
     pub colour: [f32; 3],
+    /// The material it wears, by its file's key: empty for only its colour.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub material: String,
     /// It throws no shadow.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_shadow: bool,
@@ -558,6 +561,7 @@ impl Default for Shape3 {
             rounded: 0.0,
             points: Vec::new(),
             colour: [0.55; 3],
+            material: String::new(),
             no_shadow: false,
         }
     }
@@ -596,6 +600,16 @@ impl Shape3 {
     pub fn corners(&self) -> Vec<[f32; 2]> {
         let [w, _, d] = self.size;
         self.drawn().iter().map(|[x, z]| [x * w, z * d]).collect()
+    }
+
+    /// Has it wear the material whose file's key is `material`, empty for none.
+    /// The colour it was made in, which would only darken it, goes with that.
+    pub fn wear(&mut self, material: &str) {
+        let made = Self::default().colour;
+        if self.material.is_empty() && !material.is_empty() && self.colour == made {
+            self.colour = [1.0; 3];
+        }
+        self.material = material.to_string();
     }
 
     /// Has it be drawn through `corners`, in units: as wide and deep as they
