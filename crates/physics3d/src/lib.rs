@@ -29,4 +29,5 @@ pub mod space;
 pub mod spinning;
 pub mod touching;
 mod tree;
+pub mod walker;
 pub mod wrapping;

@@ -563,7 +563,7 @@ impl Ground {
             }
             let is_own = three.is_level || three.judge(way) != Goes::Keep;
             let out = if is_own { three.out } else { way };
-            if by.dot(out) < 0.0 {
+            if by.dot(out) < -crate::asking::GRAZES * by.length() {
                 first = Some((share, out, three.surface));
             }
         });
