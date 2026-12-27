@@ -263,3 +263,45 @@ fn damaged_files_never_crash_it_or_ask_for_the_earth() {
         }
     }
 }
+
+#[test]
+fn a_line_meets_what_looking_at_every_triangle_says() {
+    let mut n = 5u64;
+    let mut next = |most: f32| {
+        n ^= n << 13;
+        n ^= n >> 7;
+        n ^= n << 17;
+        (n >> 40) as f32 / 16_777_216.0 * 2.0 * most - most
+    };
+    let mut three = |most: f32| [next(most), next(most), next(most)];
+    let all: Vec<[V3; 3]> = (0..3_000)
+        .map(|_| {
+            let at = three(20.0);
+            [at, three(1.5), three(1.5)].map(|v| {
+                if v == at {
+                    at
+                } else {
+                    [at[0] + v[0], at[1] + v[1], at[2] + v[2]]
+                }
+            })
+        })
+        .collect();
+    let shell = Shell::new(all.clone());
+    assert_eq!(shell.triangles().len(), 3_000);
+    let mut met = 0;
+    for turn in 0..2_000 {
+        let (from, mut way) = (three(30.0), three(1.0));
+        if turn % 5 == 0 {
+            way[1] = 0.0;
+        }
+        let slow = all
+            .iter()
+            .filter_map(|t| Shell::new(vec![*t]).meets(from, way))
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let quick = shell.meets(from, way);
+        assert_eq!(quick.map(|q| q.0), slow.map(|s| s.0));
+        met += usize::from(quick.is_some());
+    }
+    assert!(met > 100, "{met}");
+    assert_eq!(Shell::default().meets([0.0; 3], [0.0, 0.0, 1.0]), None);
+}

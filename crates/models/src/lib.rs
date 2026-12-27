@@ -14,9 +14,11 @@ mod gltf_file;
 mod model;
 mod obj_file;
 mod pictures;
+mod shell;
 
 pub use beside::{Files, Folder, NoFiles};
 pub use model::{Corner, Limits, Material, Model, Part, Picture, Trouble};
+pub use shell::Shell;
 
 /// The endings of the files that are models.
 pub const EXTENSIONS: [&str; 3] = ["glb", "gltf", "obj"];
