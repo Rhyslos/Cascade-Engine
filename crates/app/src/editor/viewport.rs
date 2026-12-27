@@ -114,20 +114,21 @@ impl Editor {
         // The game moves on first, its camera following what it follows;
         // only then is that camera borrowed to draw through.
         self.run(ui);
-        if self.in_3d() {
-            self.game_view3(ui, gpu);
-            return;
-        }
-        std::mem::swap(&mut self.camera, &mut self.game_camera);
-        self.camera.zoom = self.world.zoom();
-        // Drawn on the way from the last tick to the next, if asked to be:
-        // the camera too, so all else is seen through it where it's drawn.
+        // Drawn on the way from the last tick to the next, if asked to be.
         let on_the_way = self.game.is_some() && !self.clock.paused && self.graphics().between_ticks;
         let share = if on_the_way {
             self.clock.between()
         } else {
             1.0
         };
+        if self.in_3d() {
+            self.between.draw_at(share, self.camera.centre);
+            self.game_view3(ui, gpu);
+            return;
+        }
+        std::mem::swap(&mut self.camera, &mut self.game_camera);
+        self.camera.zoom = self.world.zoom();
+        // The camera too, so all else is seen through it where it's drawn.
         let is = self.camera.centre;
         self.between.draw_at(share, is);
         let by = self.between.camera_by();

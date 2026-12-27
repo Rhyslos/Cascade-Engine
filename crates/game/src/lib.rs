@@ -9,6 +9,7 @@
 pub mod areas;
 pub mod asking;
 pub mod bodies;
+mod bodies3;
 pub mod body;
 pub mod body_calls;
 mod body_ground;
@@ -70,6 +71,7 @@ pub mod shaped;
 pub mod shapes;
 pub mod short;
 pub mod skeletons;
+pub mod solid3;
 pub mod starting;
 pub mod strands;
 pub mod tables;

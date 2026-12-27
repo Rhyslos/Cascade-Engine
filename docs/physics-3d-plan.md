@@ -84,7 +84,7 @@ One pull request each. The hours are by the clock, worked out from how 2D went (
 1. ✅ **Numbers, shapes and weight.** Places, turns, how hard things are to turn, spin; ball, pill and box. *Ends when:* a flying plank, pole and coin keep their spin for a minute.
 2. ✅ **Where they touch.** *Ends when:* it agrees with a slow, sure way on 100,000 pairs.
 3. ✅ **Falling and stacking,** with grip, rolling, bounce, locks and sleep. *Ends when:* a column of 20 stands; a brick wall of 40 by 15 stays within a centimetre; a hundred times the weight on one box sinks it under a centimetre; a log rolls downhill at its true pace; things of 10 cm stack ten high; something tilted and locked stays so.
-4. ⬜ **In the game, the least of it.** Things in a 3D level fall, moved by code or still, with a card each, and Play shows it. This is the bench: scenes are levels. **The project lead throws a ball at the wall.**
+4. ✅ **In the game, the least of it.** Things in a 3D level fall, moved by code or still, with a card each, and Play shows it. This is the bench: scenes are levels. **The project lead throws a ball at the wall.**
 5. ⬜ **What pushes things:** gravity of a place, wind, thick air, a pull, a blast, and water. *Ends when:* a thing half as heavy as water floats half under within 3%, and rests; a plank turned on edge lies down; a flat board sinks slower than one on edge; a new kind of push is added in a test without touching the crate.
 
 ### Milestone 2: the riskiest things (9 to 14 h)

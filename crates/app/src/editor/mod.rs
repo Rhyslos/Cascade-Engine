@@ -121,6 +121,7 @@ mod sheet_page;
 mod sheet_panel;
 mod skeleton_page;
 mod snapping;
+mod solid_cards3d;
 mod sound_card;
 mod sound_page;
 mod sound_settings;

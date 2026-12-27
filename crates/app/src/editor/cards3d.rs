@@ -12,6 +12,7 @@ use crate::ui::widgets;
 use eframe::egui;
 use game::in3d::{self, Camera3, In3d, Is3, Shape3, Sun3, V3};
 use game::kinds::Kind;
+use game::solid3::{Body3, Collider3};
 use game::world::{EntityId, Transform, World};
 
 /// The axes, with the letter before each number.
@@ -65,6 +66,29 @@ pub(super) fn carried3(own: &In3d, before: &In3d, after: &In3d, dragged: bool) -
         (own, Some(_), None) => *own = None,
         _ => {}
     }
+    match (&mut now.collider, &before.collider, &after.collider) {
+        (Some(own), Some(before), Some(after)) => {
+            for (own, before, after) in [
+                (&mut own.grip, before.grip, after.grip),
+                (&mut own.bounce, before.bounce, after.bounce),
+                (&mut own.rolls, before.rolls, after.rolls),
+                (&mut own.heavy, before.heavy, after.heavy),
+            ] {
+                if after != before {
+                    *own = after;
+                }
+            }
+        }
+        (own @ None, None, Some(after)) => *own = Some(after.clone()),
+        (own, Some(_), None) => *own = None,
+        _ => {}
+    }
+    match (&mut now.body, &before.body, &after.body) {
+        (Some(own), Some(before), Some(after)) => carry_body(own, before, after),
+        (own @ None, None, Some(after)) => *own = Some(after.clone()),
+        (own, Some(_), None) => *own = None,
+        _ => {}
+    }
     if after.sun != before.sun {
         now.sun.clone_from(&after.sun);
     }
@@ -72,6 +96,18 @@ pub(super) fn carried3(own: &In3d, before: &In3d, after: &In3d, dragged: bool) -
         now.camera.clone_from(&after.camera);
     }
     now
+}
+
+/// `own` with what changed from `before` to `after`.
+fn carry_body(own: &mut Body3, before: &Body3, after: &Body3) {
+    macro_rules! carry {
+        ($($field:ident)+) => { $(
+            if after.$field != before.$field {
+                own.$field = after.$field;
+            }
+        )+ };
+    }
+    carry!(moves weight gravity slows spin_slows sets_off locks turn_locks fast);
 }
 
 /// The level's sun, if it has one.
@@ -104,6 +140,7 @@ impl Editor {
         }
         let (mut holding, dragged) = self.place_card3(ui, &picked, &mut after);
         holding |= self.shape_card3(ui, &picked, &mut after);
+        holding |= self.solid_cards3(ui, &picked, &mut after);
         if !picked.many() {
             holding |= self.sun_card3(ui, &picked, &mut after);
             holding |= self.camera_card3(ui, id, &picked, &mut after);
@@ -154,6 +191,8 @@ impl Editor {
         };
         let can = [
             ("Shape", after.shape.is_none()),
+            ("Collider", after.collider.is_none()),
+            ("Body", after.body.is_none()),
             (
                 "Sun and sky",
                 !picked.many() && after.sun.is_none() && sun_of(&self.world).is_none(),
@@ -185,6 +224,11 @@ impl Editor {
                         ui.close();
                         match name {
                             "Shape" => after.shape = Some(Shape3::default()),
+                            "Collider" => after.collider = Some(Collider3::default()),
+                            "Body" => {
+                                after.body = Some(Body3::default());
+                                after.collider.get_or_insert_default();
+                            }
                             "Sun and sky" => after.sun = Some(Sun3::default()),
                             "Camera" => after.camera = Some(Camera3::default()),
                             _ => {
@@ -568,6 +612,7 @@ impl Editor {
         };
         let made = In3d {
             shape: Some(shape),
+            collider: Some(Collider3::default()),
             ..In3d::at(self.new_place3())
         };
         self.add3(is.name(), "Add a shape", made);

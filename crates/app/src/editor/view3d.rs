@@ -390,7 +390,7 @@ impl Editor {
             .filter(|id| !self.world.hidden(*id))
             .find_map(|id| {
                 let angle = self.world.in3d(id)?.camera.as_ref()?.angle;
-                Some((self.world.place3(id)?, angle))
+                Some((self.between.place3(&self.world, id)?, angle))
             });
         let Some((place, angle)) = camera else {
             ui.painter().rect_filled(area, 0.0, Color32::BLACK);
@@ -436,7 +436,11 @@ impl Editor {
             .filter(|id| !world.hidden(*id))
             .filter_map(|id| {
                 let shape = world.in3d(id)?.shape.as_ref()?;
-                let place = world.place3(id)?;
+                let place = if edit {
+                    world.place3(id)?
+                } else {
+                    self.between.place3(world, id)?
+                };
                 let which = Is3::ALL.iter().position(|is| *is == shape.is)?;
                 Some(Solid {
                     mesh: drawn.shapes[which]?,
