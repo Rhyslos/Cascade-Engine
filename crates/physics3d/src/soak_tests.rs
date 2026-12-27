@@ -1,12 +1,23 @@
 use crate::body::{Body, Kind, Part};
 use crate::maths::{Place, Turn, V3, v3};
 use crate::shapes::Shape;
+use crate::shapes::tests::ramp;
+use crate::solids::Barrel;
 use crate::space::{Settings, Space};
 use crate::touching::tests::Thrown;
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 fn any_part(r: &mut Thrown) -> Part {
-    let shape = match r.below(3) {
+    let shape = match r.below(5) {
+        3 => Shape::Other(Arc::new(
+            Barrel::new(r.from(0.05, 1.0), r.from(0.05, 0.8)).unwrap(),
+        )),
+        4 => Shape::Other(Arc::new(ramp(
+            r.from(0.1, 2.0),
+            r.from(0.1, 2.0),
+            r.from(0.1, 2.0),
+        ))),
         0 => Shape::ball(r.from(0.1, 0.8)),
         1 => Shape::Pill {
             half: r.from(0.05, 1.0),

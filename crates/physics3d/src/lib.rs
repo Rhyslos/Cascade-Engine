@@ -18,6 +18,7 @@ pub mod general;
 mod lanes;
 pub mod maths;
 pub mod shapes;
+pub mod solids;
 mod solver;
 pub mod space;
 pub mod spinning;

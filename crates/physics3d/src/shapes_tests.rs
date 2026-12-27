@@ -1,4 +1,5 @@
 use super::*;
+use crate::solids::{Barrel, Egg, Sided};
 
 /// The least of a cone standing on its flat end: a shape from outside.
 #[derive(Debug)]
@@ -76,7 +77,53 @@ fn all() -> Vec<Shape> {
             high: 2.0,
             round: 0.8,
         })),
+        Shape::Other(Arc::new(Barrel::new(0.6, 0.5).unwrap())),
+        Shape::Other(Arc::new(Egg::new(v3(0.5, 0.3, 0.9)).unwrap())),
+        Shape::Other(Arc::new(ramp(1.0, 0.8, 1.5))),
     ]
+}
+
+/// A ramp going up forwards, round the middle of its foot.
+pub(crate) fn ramp(wide: f32, high: f32, deep: f32) -> Sided {
+    let (w, d) = (0.5 * wide, 0.5 * deep);
+    let corners = vec![
+        v3(-w, 0.0, -d),
+        v3(w, 0.0, -d),
+        v3(w, 0.0, d),
+        v3(-w, 0.0, d),
+        v3(-w, high, d),
+        v3(w, high, d),
+    ];
+    let sides = vec![
+        vec![0, 1, 2, 3],
+        vec![0, 4, 5, 1],
+        vec![3, 2, 5, 4],
+        vec![0, 3, 4],
+        vec![1, 5, 2],
+    ];
+    Sided::new(corners, sides).unwrap()
+}
+
+#[test]
+fn a_solid_that_wont_do_says_why() {
+    let corners = |bend: f32| {
+        vec![
+            v3(0.0, 0.0, 0.0),
+            v3(1.0, 0.0, 0.0),
+            v3(0.0, 1.0, 0.0),
+            v3(0.0, 0.0, 1.0),
+            v3(bend, bend, bend),
+        ]
+    };
+    let sides = vec![vec![0, 2, 1], vec![0, 3, 2], vec![0, 1, 3], vec![1, 2, 3]];
+    let why = |c, s| Sided::new(c, s).unwrap_err().to_string();
+    assert!(Sided::new(corners(0.1), sides.clone()).is_ok());
+    assert!(why(corners(0.8), sides.clone()).contains("inwards"));
+    assert!(why(corners(0.1), vec![vec![0, 9, 1]; 4]).contains("corners"));
+    assert!(why(corners(0.1), vec![vec![0, 1, 1]; 4]).contains("no size"));
+    let turned = sides.iter().map(|s| s.iter().rev().copied().collect());
+    assert!(Sided::new(corners(0.1), turned.collect()).is_err());
+    assert!(Barrel::new(0.0, 1.0).is_err() && Egg::new(V3::ZERO).is_err());
 }
 
 #[test]
@@ -91,7 +138,8 @@ fn every_shape_weighs_what_its_skin_holds() {
             told.size,
             skin.size
         );
-        assert!(skin.middle.length() < 0.02, "{shape:?}: {:?}", skin.middle);
+        let off = (skin.middle - told.middle).length();
+        assert!(off < 0.02, "{shape:?}: {:?}", skin.middle);
         for n in 0..3 {
             let share = skin.hard.0[n] / told.hard.0[n];
             assert!((share - 1.0).abs() < 0.08, "{shape:?} about {n}: {share}");
