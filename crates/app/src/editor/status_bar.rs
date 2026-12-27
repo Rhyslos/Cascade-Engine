@@ -36,11 +36,12 @@ impl Editor {
         let mut right =
             inner.right() - widgets::width_of(ui, &version, text::mono()) - size::STATUS_GAP;
         // Worded as the tool bar's Snap is.
+        let kind = if self.in_3d() { "3D" } else { "2D" };
         let snap = match self.snapping.snap {
             snapping::Snap::Grid => format!("Snap: Grid · {} px", self.snapping.grid),
             other => format!("Snap: {}", other.name()),
         };
-        for (n, words) in [format!("{} · 2D", self.level_name()), snap]
+        for (n, words) in [format!("{} · {kind}", self.level_name()), snap]
             .into_iter()
             .enumerate()
         {

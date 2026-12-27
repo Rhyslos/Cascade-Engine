@@ -149,6 +149,9 @@ impl Editor {
         ribbon::part_name(row, "Grid");
         ribbon::check_row(row, "Show", &mut self.snapping.show_grid)
             .on_hover_text("Show the grid over the level, faintly (kept in the project)");
+        if self.in_3d() {
+            return;
+        }
         let number = Number::whole(GRID_RANGE.0, GRID_RANGE.1).unit(" px");
         fields::number_box(
             row,

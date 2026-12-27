@@ -41,6 +41,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `doc_tabs.rs` | The tabs over the middle, for levels and pages alike, and what's in front. |
 | `unsaved.rs` | Asking before changes are lost, and saving the page in front. |
 | `viewport.rs` | The level drawn in the middle: its camera, clicks and what's drawn over it. |
+| `view3d.rs` | A 3D level's view: flying, going round, picking, its compass, pills and markers, and the game seen through its camera. |
 | `view_pills.rs` | The pills along the view's top: the zoom, Show, and the game's state. |
 | `selection.rs` | What's picked, and picking, moving, duplicating and deleting. |
 | `transform_tools.rs` | Moving, turning and sizing what's picked with handles in the view. |
@@ -52,6 +53,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `properties.rs` | Properties: which cards show for what's picked, and the Transform card. |
 | `component_menu.rs` | Properties' top row: what's picked, + Component and + Code. Open it to offer a new part. |
 | `look_card.rs` | The Look card, and choosing pictures, pieces and clips. |
+| `cards3d.rs` | Properties in a 3D level: Place, Shape, Sky and light, and Camera; and adding new things there. |
 | `camera_card.rs` | The Camera and Parallax cards. |
 | `body_card.rs` | The Body card: how an entity falls and is pushed about, and giving it a body with a shape. |
 | `collider_card.rs` | The Collider and Zone cards. |

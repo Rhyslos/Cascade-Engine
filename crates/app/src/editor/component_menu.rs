@@ -76,14 +76,8 @@ pub(super) fn name_row(
         } else {
             Icon::Empty
         };
-        let (spot, _) =
-            ui.allocate_exact_size(vec2(size::ROW_ICON, size::ROW_ICON), egui::Sense::hover());
-        crate::ui::icons::icon(ui.painter(), spot, icon, colour::ACCENT);
-        let named = widgets::label(ui, &title, text::card_name(), colour::TEXT_EMPHASIS)
-            .interact(egui::Sense::click())
-            .on_hover_text("Double-click to rename");
         // A double-click renames it, in its Level row.
-        if named.double_clicked() && !many {
+        if named(ui, icon, &title).double_clicked() && !many {
             ui.data_mut(|d| d.insert_temp(egui::Id::new(RENAME_ASKED), picked.ids[0]));
         }
         let kind = if has_camera {
@@ -150,20 +144,7 @@ pub(super) fn name_row(
             };
             let can_room = !many && !has_room;
             // Right to left: + Code at the edge, + Component before it.
-            if adding.can_code {
-                match code_button(
-                    ui,
-                    &adding.offered,
-                    adding.built_in_for.as_deref(),
-                    "+ Code",
-                ) {
-                    CodeAsk::Nothing => {}
-                    CodeAsk::Put(module) => adding.code = Some(module),
-                    CodeAsk::New => adding.new_code = Some(NewFile::Code),
-                    CodeAsk::NewFlow => adding.new_code = Some(NewFile::Flow),
-                    CodeAsk::BuiltIn => adding.built_in = true,
-                }
-            }
+            ask_for_code(ui, adding);
             let component = ui.add_enabled_ui(
                 lacks_look
                     || can_collide
@@ -241,6 +222,36 @@ pub(super) fn name_row(
         });
     });
     add_look
+}
+
+/// What's picked, as Properties' top says it: its icon and its name, which a
+/// double-click renames.
+pub(super) fn named(ui: &mut egui::Ui, icon: Icon, title: &str) -> egui::Response {
+    let (spot, _) =
+        ui.allocate_exact_size(vec2(size::ROW_ICON, size::ROW_ICON), egui::Sense::hover());
+    crate::ui::icons::icon(ui.painter(), spot, icon, colour::ACCENT);
+    widgets::label(ui, title, text::card_name(), colour::TEXT_EMPHASIS)
+        .interact(egui::Sense::click())
+        .on_hover_text("Double-click to rename")
+}
+
+/// + Code, where code can go: what's asked for goes in `adding`.
+pub(super) fn ask_for_code(ui: &mut egui::Ui, adding: &mut Adding) {
+    if !adding.can_code {
+        return;
+    }
+    match code_button(
+        ui,
+        &adding.offered,
+        adding.built_in_for.as_deref(),
+        "+ Code",
+    ) {
+        CodeAsk::Nothing => {}
+        CodeAsk::Put(module) => adding.code = Some(module),
+        CodeAsk::New => adding.new_code = Some(NewFile::Code),
+        CodeAsk::NewFlow => adding.new_code = Some(NewFile::Flow),
+        CodeAsk::BuiltIn => adding.built_in = true,
+    }
 }
 
 /// What + Code's menu asked for.

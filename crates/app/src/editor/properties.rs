@@ -132,21 +132,25 @@ impl Editor {
             let palettes = &p.file.palettes;
             palettes.iter().map(|p| p.name.clone()).collect()
         });
-        let kept = entity_cards(
-            ui,
-            &mut self.world,
-            &mut self.pending,
-            &ids,
-            &Choices {
-                pictures: &pictures,
-                thumbs: &thumbs,
-                pieces: &pieces,
-                clips_files: &clips_files,
-                clips: clips.as_ref(),
-                palettes: palettes.as_deref(),
-            },
-            &mut adding,
-        );
+        let kept = if self.in_3d() {
+            self.cards3(ui, &ids, &mut adding)
+        } else {
+            entity_cards(
+                ui,
+                &mut self.world,
+                &mut self.pending,
+                &ids,
+                &Choices {
+                    pictures: &pictures,
+                    thumbs: &thumbs,
+                    pieces: &pieces,
+                    clips_files: &clips_files,
+                    clips: clips.as_ref(),
+                    palettes: palettes.as_deref(),
+                },
+                &mut adding,
+            )
+        };
         if let Some(step) = kept {
             self.first_clips(&ids);
             self.commit(&step);
@@ -186,7 +190,11 @@ impl Editor {
         } else {
             self.add_to_many(ui, &ids, &adding);
         }
-        let hints = self.world.get(id).map(hints_for).unwrap_or_default();
+        let hints = match self.world.get(id) {
+            _ if self.in_3d() => HINTS_3D,
+            Some(entity) => hints_for(entity),
+            None => &[],
+        };
         self.hints_card(ui, hints);
     }
 
@@ -548,12 +556,16 @@ impl Editor {
             _ if self.entity_file => self.entity_file_card(&mut inside),
             _ if self.library_panel.shown.is_some() => self.picture_card(&mut inside),
             _ => {
+                if self.in_3d() {
+                    inside.spacing_mut().item_spacing.y = size::CARD_GAP;
+                    self.sky_card3(&mut inside);
+                }
                 self.level_card(&mut inside);
                 self.hints_card(
                     &mut inside,
                     &[
                         "Pick something in the level or the view to see its properties here.",
-                        "Create › Entity or Sprite puts a new thing in the middle of the view.",
+                        "Create puts a new thing in the middle of the view.",
                         "The game's resolution, pixels and ticks are in File › Project settings.",
                     ],
                 );
@@ -966,12 +978,19 @@ pub(super) fn axis_name(axis: Axis) -> &'static str {
     match axis {
         Axis::X | Axis::W => "Across",
         Axis::Y | Axis::H => "Up",
+        Axis::Z | Axis::D => "Forward",
     }
 }
 
 #[cfg(test)]
 #[path = "properties_tests.rs"]
 mod tests;
+
+/// What's worth knowing about something in 3D, for the Hints card.
+const HINTS_3D: &[&str] = &[
+    "F goes to it; Alt and a drag go round it.",
+    "Turned is in degrees about each axis; X tips it forward, Y turns it right.",
+];
 
 /// What's worth knowing about `entity`, for the Hints card.
 fn hints_for(entity: &game::world::Entity) -> &'static [&'static str] {

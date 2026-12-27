@@ -32,6 +32,7 @@ pub(super) struct Document {
     clock: Clock,
     game: Option<game::bridge::Bridge>,
     camera: Camera,
+    look3: super::view3d::Look3,
     looked_before_play: Option<[f32; 2]>,
     review: review::Review,
     selection: selection::Selection,
@@ -55,6 +56,7 @@ impl Document {
             clock: play::stopped_clock(),
             game: None,
             camera: Camera::default(),
+            look3: super::view3d::Look3::default(),
             looked_before_play: None,
             review: review::Review::default(),
             selection: selection::Selection::default(),
@@ -148,6 +150,7 @@ impl Editor {
         swap(&mut self.clock, &mut doc.clock);
         swap(&mut self.game, &mut doc.game);
         swap(&mut self.camera, &mut doc.camera);
+        swap(&mut self.look3, &mut doc.look3);
         swap(&mut self.looked_before_play, &mut doc.looked_before_play);
         swap(&mut self.review, &mut doc.review);
         swap(&mut self.selection, &mut doc.selection);

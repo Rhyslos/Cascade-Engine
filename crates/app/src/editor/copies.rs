@@ -637,9 +637,22 @@ impl Editor {
             .map(|id| id.as_str().to_string())
     }
 
-    /// Places a copy of the saved entity `dragged` at `place`, picked: one
-    /// undo step. Refused, saying why, when it would hold a copy of itself.
+    /// Places a copy of the saved entity `dragged` at `place`, or in 3D where
+    /// the view looks.
     pub(super) fn place_copy(&mut self, dragged: &super::library_panel::Dragged, place: [f32; 2]) {
+        let in_3d = self.in_3d().then(|| self.new_place3());
+        self.place_copy_at(dragged, place, in_3d);
+    }
+
+    /// Places a copy of the saved entity `dragged` at `place`, and `in_3d` in a
+    /// 3D level, picked: one undo step. Refused, saying why, when it would hold
+    /// a copy of itself.
+    pub(super) fn place_copy_at(
+        &mut self,
+        dragged: &super::library_panel::Dragged,
+        place: [f32; 2],
+        in_3d: Option<game::in3d::V3>,
+    ) {
         let (Some(id), Some(library)) = (&dragged.id, &self.library) else {
             return;
         };
@@ -672,6 +685,13 @@ impl Editor {
             });
         }
         self.world.graft(&file_world, top, copy);
+        if let Some(position) = in_3d
+            && let Some(entity) = self.world.get_mut(copy)
+        {
+            let mut is = file_world.in3d(top).cloned().unwrap_or_default();
+            is.position = position;
+            entity.in3d = Some(Box::new(is));
+        }
         self.put_under_the_top(copy);
         let step = format!("Place {name}");
         self.commit(&step);

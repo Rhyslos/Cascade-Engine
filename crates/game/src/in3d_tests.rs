@@ -94,8 +94,8 @@ fn every_shape_is_whole_and_faces_out() {
         }
         let wanted = match is {
             Is3::Box => 1.0,
-            Is3::Ball => 0.5236,
-            Is3::Cylinder => 0.7854,
+            Is3::Ball => std::f32::consts::FRAC_PI_6,
+            Is3::Cylinder => std::f32::consts::FRAC_PI_4,
             Is3::Ramp => 0.5,
             Is3::Stairs => 0.5833,
         };
@@ -258,4 +258,27 @@ fn a_copy_in_3d_keeps_its_place_and_takes_its_files_shape() {
         world.in3d(copy).unwrap().shape.as_ref().unwrap().size,
         [3.0; 3]
     );
+}
+
+#[test]
+fn the_sun_is_turned_by_the_hour_and_says_which() {
+    for hour in [6.0, 9.0, 10.5, 12.0, 17.25] {
+        let turn = sun_at(hour);
+        assert!((hour_of(turn).unwrap() - hour).abs() < 0.01, "{hour}");
+        assert!(turn[0] >= 0.0, "never from below");
+    }
+    assert_eq!(sun_at(9.0), SUN_TURN);
+    assert_eq!(hour_of([10.0, 200.0, 5.0]), None);
+}
+
+#[test]
+fn a_new_level_has_a_sun_a_floor_and_a_camera_that_sees_it() {
+    let world = first_level();
+    let names: Vec<_> = world.iter().map(|(_, e)| e.name.clone()).collect();
+    assert_eq!(names, ["Sun", "Floor", "Camera"]);
+    let camera = world.having(crate::kinds::Kind::Camera3)[0];
+    let place = world.place3(camera).unwrap();
+    let met = world.met3(place.at, place.turn.0[2], None).unwrap();
+    assert_eq!(world.get(met.id).unwrap().name, "Floor");
+    assert!(met.at[1].abs() < 1.0e-4, "its top is at 0");
 }

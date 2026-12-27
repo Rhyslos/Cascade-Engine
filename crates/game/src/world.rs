@@ -1331,7 +1331,8 @@ mod record_size {
         // 752 with the tags its collider never meets; 760 with its Trace;
         // 776 with the holes of a drawn collider; 784 with its joint;
         // 792 with what its zone does; 800 with its strands.
-        // 808 with how it breaks; 816 with a bit's own piece of its picture.
-        assert!(size <= 816, "an entity's record is {size} bytes");
+        // 808 with how it breaks; 816 with a bit's own piece of its picture;
+        // 824 with its part in 3D, kept apart.
+        assert!(size <= 824, "an entity's record is {size} bytes");
     }
 }

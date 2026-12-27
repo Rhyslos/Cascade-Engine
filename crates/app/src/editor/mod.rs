@@ -46,6 +46,7 @@ pub(crate) use conversation_page::{
 mod body_card;
 mod breaks_card;
 mod camera_card;
+mod cards3d;
 mod collider_card;
 mod commands;
 mod component_menu;
@@ -145,6 +146,7 @@ mod translations;
 mod translations_page;
 mod unsaved;
 mod used_by;
+mod view3d;
 mod view_pills;
 
 pub(crate) use alone::Going;
@@ -283,6 +285,10 @@ pub(crate) struct Editor {
     /// The game code, while the game runs.
     game: Option<game::bridge::Bridge>,
     camera: Camera,
+    /// Where a 3D level's looked at from.
+    look3: view3d::Look3,
+    /// What a 3D level is drawn with, once one has been.
+    drawn3: Option<view3d::Drawn3>,
     /// The camera the Game tab sees through while playing: the game's own,
     /// at the game's size, apart from the level's view, which stays free
     /// to edit with.
@@ -626,6 +632,7 @@ impl Editor {
         );
         self.renderer = Some(renderer);
         self.shown = None;
+        self.drawn3 = None;
         self.pictures.clear();
         self.recoloured = palettes::Recoloured::default();
         self.worn = seasons::Worn::default();
@@ -679,6 +686,8 @@ impl Editor {
             settings_search: String::new(),
             game: None,
             camera: Camera::default(),
+            look3: view3d::Look3::default(),
+            drawn3: None,
             game_camera: Camera::default(),
             game_tab: false,
             looked_before_play: None,
@@ -1000,7 +1009,9 @@ impl Editor {
         let typing = ui.ctx().text_edit_focused()
             || self.typing_last
             || egui::Popup::is_any_open(ui.ctx())
-            || self.front() != Front::Level;
+            || self.front() != Front::Level
+            // Flying, the keys fly.
+            || self.look3.flying;
         let painted = !typing
             && ui.input(|input| {
                 self.path_keys(input)

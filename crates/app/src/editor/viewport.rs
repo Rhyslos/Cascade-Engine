@@ -85,6 +85,10 @@ impl Editor {
     /// the pointer.
     pub(super) fn viewport(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) {
         self.run(ui);
+        if self.in_3d() {
+            self.viewport3(ui, gpu);
+            return;
+        }
         self.between.draw_at(1.0, self.camera.centre);
         self.draw_view(ui, gpu, Sight::Level);
     }
@@ -110,6 +114,10 @@ impl Editor {
         // The game moves on first, its camera following what it follows;
         // only then is that camera borrowed to draw through.
         self.run(ui);
+        if self.in_3d() {
+            self.game_view3(ui, gpu);
+            return;
+        }
         std::mem::swap(&mut self.camera, &mut self.game_camera);
         self.camera.zoom = self.world.zoom();
         // Drawn on the way from the last tick to the next, if asked to be:
@@ -716,7 +724,11 @@ impl Editor {
                 || self.pick_by_line(ui, &response, view, shapes));
         if !painting && !drawing {
             self.pick_and_move(ui, &response, view, shapes, ctrl, pointer);
-            self.entity_clicks(&response, view, shapes);
+            let on = response
+                .interact_pointer_pos()
+                .filter(|at| view.picture.contains(*at))
+                .and_then(|at| selection::pick(shapes, view.world_at(at)));
+            self.entity_clicks(&response, on);
         }
         // What a click would pick, while the mouse rests over the picture
         // and nothing is being dragged, painted or drawn.
@@ -807,21 +819,10 @@ impl Editor {
 
     /// A right-click on an entity picks it and opens its menu, the same as
     /// its Level row's; a double-click opens the file of a copy, or frames
-    /// any other entity.
-    fn entity_clicks(
-        &mut self,
-        response: &egui::Response,
-        view: &View,
-        shapes: &[(EntityId, Quad)],
-    ) {
-        let hit = |at: egui::Pos2| {
-            view.picture
-                .contains(at)
-                .then(|| selection::pick(shapes, view.world_at(at)))
-                .flatten()
-        };
+    /// any other entity. `on` is the one under the click.
+    pub(super) fn entity_clicks(&mut self, response: &egui::Response, on: Option<EntityId>) {
         if response.secondary_clicked() {
-            self.level.view_menu = response.interact_pointer_pos().and_then(hit);
+            self.level.view_menu = on;
             if let Some(id) = self.level.view_menu
                 && !self.selection.has(id)
             {
@@ -839,7 +840,7 @@ impl Editor {
             }
         }
         if response.double_clicked_by(egui::PointerButton::Primary)
-            && let Some(id) = response.interact_pointer_pos().and_then(hit)
+            && let Some(id) = on
         {
             self.selection.only(id);
             let copy = self
@@ -1475,7 +1476,12 @@ impl Editor {
 
     /// The game's picture, made again when its size changes, and its
     /// sampling changed when the scaling does.
-    fn prepare(&mut self, gpu: &egui_wgpu::RenderState, size: [u32; 2], filter: wgpu::FilterMode) {
+    pub(super) fn prepare(
+        &mut self,
+        gpu: &egui_wgpu::RenderState,
+        size: [u32; 2],
+        filter: wgpu::FilterMode,
+    ) {
         let same = self
             .shown
             .as_ref()
@@ -1523,7 +1529,7 @@ const CIRCLE_STEPS: usize = 48;
 const POINTS_PER_NOTCH: f32 = 50.0;
 
 /// The wheel's notches this frame, up positive, parts of a notch kept.
-fn wheel_notches(ui: &egui::Ui) -> f32 {
+pub(super) fn wheel_notches(ui: &egui::Ui) -> f32 {
     ui.input(|i| {
         i.events
             .iter()

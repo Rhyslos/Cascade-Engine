@@ -1,0 +1,1068 @@
+//! The view of a level in 3D: drawn from where it's looked from, flown
+//! through with the right button held, gone round, moved and neared; a click
+//! picks. Its compass, its pills and what's marked over the level.
+
+use super::Editor;
+use super::commands::Command;
+use super::view_pills::pill_at;
+use crate::ui::icons::{self, Icon};
+use crate::ui::theme::{colour, size, text};
+use crate::ui::{tool_bar, widgets};
+use eframe::egui::{self, Align2, Color32, Pos2, Rect, Stroke, pos2, vec2};
+use eframe::{egui_wgpu, wgpu};
+use game::in3d::{Is3, Place3, V3, along, dot, length};
+use game::kinds::Kind;
+use game::world::{EntityId, World};
+use render::eye::{Eye, Width};
+use render::solid::{Corner, Day, Grid, Mesh, MeshId, Scene, Solid, Solids, Stands};
+
+/// How much the view sees from top to bottom, in degrees.
+const ANGLE: f32 = 50.0;
+/// How far the view turns for each point the mouse moves, in degrees.
+const TURNS: f32 = 0.2;
+/// The nearest to straight up or down it looks.
+const STEEPEST: f32 = 89.0;
+/// The speeds it flies at: the first a unit a second, each twice the last.
+const SPEEDS: std::ops::RangeInclusive<u8> = 1..=8;
+/// How many times faster Shift flies.
+const FASTER: f32 = 3.0;
+/// How long going to somewhere takes, in seconds.
+const GLIDES: f32 = 0.26;
+/// How far off the middle of the view is when nothing's there, in units.
+const NOTHING_THERE: f32 = 12.0;
+/// A marker's half size, and the compass's, its ends' and how far in it is.
+const MARK: f32 = 11.0;
+const COMPASS: f32 = 30.0;
+const COMPASS_END: f32 = 8.0;
+/// How far a picked camera's edges and a picked sun's line are drawn, in units.
+const SHOWN_AHEAD: f32 = 2.0;
+/// How quiet what's over the view gets while flying.
+const QUIET: f32 = 0.4;
+
+/// Where a level's looked at from, and how it's being moved.
+#[derive(Debug, Clone)]
+pub(super) struct Look3 {
+    pub(super) at: V3,
+    /// How far it's turned right from forward, and up from level, in degrees.
+    pub(super) right: f32,
+    pub(super) up: f32,
+    pub(super) speed: u8,
+    /// The right button's held: the mouse looks and the keys fly.
+    pub(super) flying: bool,
+    /// Drawn without its colours, all in one grey.
+    plain: bool,
+    /// Where the mouse was when flying began, and goes back to.
+    flew_from: Option<Pos2>,
+    glide: Option<Glide>,
+    /// What a drag goes round, or how far off what it moves along is.
+    round: Option<V3>,
+    far: f32,
+    /// The corner a box that picks is drawn from, and whether it adds.
+    boxing: Option<(Pos2, bool)>,
+}
+
+/// On its way somewhere.
+#[derive(Debug, Clone, Copy)]
+struct Glide {
+    from: (V3, [f32; 2]),
+    to: (V3, [f32; 2]),
+    share: f32,
+}
+
+impl Default for Look3 {
+    /// Up behind the middle, on the left, looking down at it.
+    fn default() -> Self {
+        Self {
+            at: [-6.0, 6.0, -13.0],
+            right: 25.0,
+            up: -22.0,
+            speed: 4,
+            flying: false,
+            plain: false,
+            flew_from: None,
+            glide: None,
+            round: None,
+            far: NOTHING_THERE,
+            boxing: None,
+        }
+    }
+}
+
+impl Look3 {
+    /// What it sees with.
+    pub(super) fn eye(&self) -> Eye {
+        Eye::looking(self.at, self.right, self.up, Width::Angle(ANGLE))
+    }
+
+    /// Sets off to look from `place`, the way it's turned.
+    pub(super) fn look_as(&mut self, place: &Place3) {
+        let [up, right, _] = place.turn.degrees();
+        self.go(place.at, right, (-up).clamp(-STEEPEST, STEEPEST));
+    }
+
+    /// Turned by a mouse moved `by` points.
+    fn turn(&mut self, by: egui::Vec2) {
+        self.right = (self.right + by.x * TURNS).rem_euclid(360.0);
+        self.up = (self.up - by.y * TURNS).clamp(-STEEPEST, STEEPEST);
+    }
+
+    /// Turned the same, staying as far from `round` and with it in the same
+    /// place in the picture.
+    fn go_round(&mut self, round: V3, by: egui::Vec2) {
+        let was = self.eye().ways;
+        let off = along(round, self.at, -1.0);
+        let own = was.map(|way| dot(way, off));
+        self.turn(by);
+        let now = self.eye().ways;
+        self.at = (0..3).fold(round, |at, n| along(at, now[n], -own[n]));
+    }
+
+    /// Sets off to look from `at`, turned `right` and `up`.
+    fn go(&mut self, at: V3, right: f32, up: f32) {
+        let turn = (right - self.right + 180.0).rem_euclid(360.0) - 180.0;
+        self.glide = Some(Glide {
+            from: (self.at, [self.right, self.up]),
+            to: (at, [self.right + turn, up]),
+            share: 0.0,
+        });
+    }
+
+    /// Goes on with where it's gliding, `seconds` later; whether it's still on
+    /// its way.
+    fn glide(&mut self, seconds: f32) -> bool {
+        let Some(glide) = &mut self.glide else {
+            return false;
+        };
+        glide.share = (glide.share + seconds / GLIDES).min(1.0);
+        let eased = 1.0 - (1.0 - glide.share).powi(3);
+        let mix = |a: f32, b: f32| a + (b - a) * eased;
+        let (from, to) = (glide.from, glide.to);
+        self.at = [0, 1, 2].map(|n| mix(from.0[n], to.0[n]));
+        self.right = mix(from.1[0], to.1[0]);
+        self.up = mix(from.1[1], to.1[1]);
+        if glide.share >= 1.0 {
+            self.glide = None;
+        }
+        self.glide.is_some()
+    }
+
+    /// Flies for `seconds` with `keys` held: right, up and forward, each from
+    /// -1 to 1.
+    fn fly(&mut self, keys: V3, faster: bool, seconds: f32) {
+        let [right, _, forward] = self.eye().ways;
+        let way = along(right.map(|n| n * keys[0]), forward, keys[2]);
+        let way = along(way, [0.0, 1.0, 0.0], keys[1]);
+        let long = length(way);
+        if long < 1.0e-6 {
+            return;
+        }
+        let speed = 2.0f32.powi(i32::from(self.speed) - 1) * if faster { FASTER } else { 1.0 };
+        self.at = along(self.at, way, speed * seconds / long);
+    }
+}
+
+/// Where the picture of a 3D level is in the window, and what it's seen with.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct View3 {
+    pub(super) picture: Rect,
+    pub(super) eye: Eye,
+    size: [u32; 2],
+    per_point: f32,
+}
+
+impl View3 {
+    /// One filling `area`, on a screen with `per_point` pixels a point.
+    pub(super) fn over(area: Rect, eye: Eye, per_point: f32) -> Self {
+        let side = |points: f32| (points * per_point).round().max(1.0) as u32;
+        Self {
+            picture: area,
+            eye,
+            size: [side(area.width()), side(area.height())],
+            per_point,
+        }
+    }
+
+    /// The window point over a place in the world, and how far ahead it is:
+    /// none for one behind.
+    pub(super) fn screen_of(&self, at: V3) -> Option<(Pos2, f32)> {
+        let ([x, y], ahead) = self.eye.to_pixel(at, self.size)?;
+        Some((self.picture.min + vec2(x, y) / self.per_point, ahead))
+    }
+
+    /// The line into the world under a window point.
+    pub(super) fn line(&self, at: Pos2) -> (V3, V3) {
+        let by = (at - self.picture.min) * self.per_point;
+        self.eye.line([by.x, by.y], self.size)
+    }
+
+    /// How many units a point of the window is, `ahead` of the eye.
+    pub(super) fn units_a_point(&self, ahead: f32) -> f32 {
+        self.eye.units_a_pixel(ahead, self.size) * self.per_point
+    }
+}
+
+/// What a 3D level is drawn with, and what was drawn last.
+#[derive(Debug)]
+pub(super) struct Drawn3 {
+    solids: Solids,
+    shapes: Vec<Option<MeshId>>,
+    last: Option<(Scene, Vec<Solid>)>,
+}
+
+impl Drawn3 {
+    fn new(gpu: &egui_wgpu::RenderState) -> Self {
+        let without = crate::graphics::is_without_a_card(&gpu.adapter);
+        let mut solids = Solids::new(&gpu.device, without);
+        let shapes = Is3::ALL
+            .iter()
+            .map(|is| {
+                let known = is.known();
+                let mesh = Mesh {
+                    corners: known
+                        .corners
+                        .iter()
+                        .map(|(at, out)| Corner {
+                            at: *at,
+                            out: *out,
+                            colour: [255; 4],
+                        })
+                        .collect(),
+                    triangles: known.each.clone(),
+                };
+                solids.add_mesh(&gpu.device, &gpu.queue, &mesh)
+            })
+            .collect();
+        Self {
+            solids,
+            shapes,
+            last: None,
+        }
+    }
+}
+
+/// How far the mouse moved this frame, though it's held in place.
+fn moved_by(pointer: &egui::PointerState) -> egui::Vec2 {
+    let hand = pointer.motion().unwrap_or(egui::Vec2::ZERO);
+    let arrow = pointer.delta();
+    // Elsewhere the arrow isn't held, and a pen or a remote screen tells its
+    // place as if it were how far it moved.
+    if cfg!(windows) || (arrow == egui::Vec2::ZERO && hand.length() < 200.0) {
+        hand
+    } else {
+        arrow
+    }
+}
+
+/// The light a level's in: its sun's, or without one the sky's alone.
+pub(super) fn day_of(world: &World) -> Day {
+    let sun = world
+        .having(Kind::Sun3)
+        .into_iter()
+        .filter(|id| !world.hidden(*id))
+        .find_map(|id| Some((world.in3d(id)?.sun.clone()?, world.place3(id)?)));
+    let usual = Day::default();
+    let Some((sun, place)) = sun else {
+        return Day {
+            sun_bright: 0.0,
+            fog: None,
+            ..usual
+        };
+    };
+    Day {
+        to_sun: place.turn.0[2].map(|n| -n),
+        sun: sun.colour,
+        sun_bright: usual.sun_bright * sun.bright,
+        top: sun.sky,
+        foot: sun.foot,
+        ground: usual.ground,
+        fog: sun.fog.map(|from| [from, from * 5.0 + 1.0]),
+    }
+}
+
+/// Whether `id`, or something it's under, is among `picked`.
+fn is_picked(world: &World, picked: &[EntityId], id: EntityId) -> bool {
+    let mut at = Some(id);
+    while let Some(now) = at {
+        if picked.contains(&now) {
+            return true;
+        }
+        at = world.get(now).and_then(|e| e.parent());
+    }
+    false
+}
+
+/// How far `way` is met from `from` along what a level has, or `NOTHING_THERE`.
+fn far_along(world: &World, (from, way): (V3, V3)) -> f32 {
+    world
+        .met3(from, way, None)
+        .map_or(NOTHING_THERE, |met| met.far)
+}
+
+/// The icon and name of what `entity` is in 3D.
+pub(super) fn kind_of(entity: &game::world::Entity) -> (Icon, &'static str) {
+    let is = entity.in3d.as_deref();
+    if is.is_some_and(|is| is.sun.is_some()) {
+        (Icon::Sun, "Sun and sky")
+    } else if is.is_some_and(|is| is.camera.is_some()) {
+        (Icon::Camera, "Camera")
+    } else if let Some(shape) = is.and_then(|is| is.shape.as_ref()) {
+        (Icon::Cube, shape.is.name())
+    } else {
+        (Icon::Empty, "Entity")
+    }
+}
+
+impl Editor {
+    /// Whether the project's game is in 3D.
+    pub(super) fn in_3d(&self) -> bool {
+        self.project.as_ref().is_some_and(|p| p.file.in_3d)
+    }
+
+    /// The level in 3D, to work on.
+    pub(super) fn viewport3(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) {
+        let area = ui.max_rect();
+        ui.set_clip_rect(area.intersect(ui.clip_rect()));
+        self.claim_keys(ui, area, super::commands::KeysOn::Level);
+        let per_point = ui.ctx().pixels_per_point();
+        let seconds = ui.input(|i| i.stable_dt).min(0.05);
+        if self.look3.glide(seconds) {
+            ui.ctx().request_repaint();
+        }
+        let before = View3::over(area, self.look3.eye(), per_point);
+        self.steer3(ui, area, &before);
+        // Seen from where steering put it, not a frame late.
+        let view = View3::over(area, self.look3.eye(), per_point);
+        self.draw3(ui, gpu, &view, true);
+        self.marks3(ui, &view);
+        self.over_view3(ui, area, &view);
+    }
+
+    /// The game in 3D, through its camera.
+    pub(super) fn game_view3(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) {
+        let area = ui.max_rect();
+        ui.interact(
+            area,
+            ui.id().with("game view"),
+            egui::Sense::click_and_drag(),
+        );
+        let camera = self
+            .world
+            .having(Kind::Camera3)
+            .into_iter()
+            .filter(|id| !self.world.hidden(*id))
+            .find_map(|id| {
+                let angle = self.world.in3d(id)?.camera.as_ref()?.angle;
+                Some((self.world.place3(id)?, angle))
+            });
+        let Some((place, angle)) = camera else {
+            ui.painter().rect_filled(area, 0.0, Color32::BLACK);
+            ui.painter().text(
+                area.center(),
+                Align2::CENTER_CENTER,
+                "The level has no camera to look through: Create › Camera adds one",
+                text::row(),
+                colour::TEXT_BODY,
+            );
+            return;
+        };
+        let eye = Eye {
+            at: place.at,
+            ways: place.turn.0,
+            width: Width::Angle(angle),
+        };
+        let view = View3::over(area, eye, ui.ctx().pixels_per_point());
+        self.draw3(ui, gpu, &view, false);
+        if !self.is_alone() {
+            self.game_pill(ui, area);
+        }
+    }
+
+    /// Draws the level through `view`; to `edit`, with what's picked outlined
+    /// and the grid under it.
+    fn draw3(&mut self, ui: &egui::Ui, gpu: &egui_wgpu::RenderState, view: &View3, edit: bool) {
+        let made_again = self
+            .shown
+            .as_ref()
+            .is_none_or(|shown| shown.target.size() != view.size);
+        self.prepare(gpu, view.size, wgpu::FilterMode::Linear);
+        let drawn = self.drawn3.get_or_insert_with(|| Drawn3::new(gpu));
+        let Some(target) = &self.shown else {
+            return;
+        };
+        let world = &self.world;
+        let picked: &[EntityId] = if edit { self.selection.ids() } else { &[] };
+        let plain = edit && self.look3.plain;
+        let solids: Vec<Solid> = world
+            .having(Kind::Shape3)
+            .into_iter()
+            .filter(|id| !world.hidden(*id))
+            .filter_map(|id| {
+                let shape = world.in3d(id)?.shape.as_ref()?;
+                let place = world.place3(id)?;
+                let which = Is3::ALL.iter().position(|is| *is == shape.is)?;
+                Some(Solid {
+                    mesh: drawn.shapes[which]?,
+                    stands: Stands {
+                        ways: [0, 1, 2]
+                            .map(|n| place.turn.0[n].map(|v| v * shape.size[n] * place.size)),
+                        at: place.at,
+                    },
+                    tint: if plain { [0.75; 3] } else { shape.colour },
+                    shades: !shape.no_shadow,
+                    picked: is_picked(world, picked, id),
+                })
+            })
+            .collect();
+        // Under what's picked, or on what's in the middle of the view.
+        let grid = (edit && self.snapping.show_grid)
+            .then(|| match picked.first() {
+                Some(id) => {
+                    let at = world.place3(*id)?.at;
+                    let under = world.below3(*id).map_or(at[1], |met| met.at[1]);
+                    Some([at[0], under, at[2]])
+                }
+                None => {
+                    let met = world.met3(view.eye.at, view.eye.ways[2], None)?;
+                    (met.out[1] > 0.99).then_some(met.at)
+                }
+            })
+            .flatten()
+            .map(|at| Grid { at, cell: 1.0 });
+        let accent = colour::ACCENT.to_array();
+        let scene = Scene {
+            eye: view.eye,
+            day: if self.entity_file {
+                Day::default()
+            } else {
+                day_of(world)
+            },
+            grid,
+            outline: (
+                [0, 1, 2].map(|n| f32::from(accent[n]) / 255.0),
+                2.0 * view.per_point,
+            ),
+        };
+        let same = !made_again
+            && drawn
+                .last
+                .as_ref()
+                .is_some_and(|(was, had)| *was == scene && *had == solids);
+        if !same {
+            drawn
+                .solids
+                .draw(&gpu.device, &gpu.queue, &target.target, &scene, &solids);
+            drawn.last = Some((scene, solids));
+        }
+        match &target.quick {
+            Some(quick) => quick.show(ui.painter(), view.picture, false),
+            None => {
+                ui.painter().image(
+                    target.texture,
+                    view.picture,
+                    Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+            }
+        }
+    }
+
+    /// What's under the window point `at`: a marker, or the nearest shape.
+    fn under3(&self, view: &View3, at: Pos2) -> Option<EntityId> {
+        if !view.picture.contains(at) {
+            return None;
+        }
+        let mark = self
+            .marked3(view)
+            .into_iter()
+            .filter(|(_, spot, _, _)| spot.distance(at) <= MARK)
+            .min_by(|a, b| a.2.total_cmp(&b.2));
+        if let Some((id, ..)) = mark {
+            return Some(id);
+        }
+        let (from, way) = view.line(at);
+        self.world.met3(from, way, None).map(|met| met.id)
+    }
+
+    /// What's in the level with no shape to see, where its marker goes, how far
+    /// ahead that is and its icon.
+    fn marked3(&self, view: &View3) -> Vec<(EntityId, Pos2, f32, Icon)> {
+        self.world
+            .iter()
+            .filter(|(id, e)| {
+                e.in3d.as_deref().is_some_and(|is| is.shape.is_none()) && !self.world.hidden(*id)
+            })
+            .filter_map(|(id, e)| {
+                let (at, ahead) = view.screen_of(self.world.place3(id)?.at)?;
+                let near = view.picture.expand(MARK).contains(at);
+                near.then(|| (id, at, ahead, kind_of(e).0))
+            })
+            .collect()
+    }
+
+    /// The mouse and keys over the view: the right button flies, the middle one
+    /// moves it, Alt goes round, the wheel nears; a click picks, a drag draws a
+    /// box that picks.
+    fn steer3(&mut self, ui: &mut egui::Ui, area: Rect, view: &View3) {
+        let response = ui.interact(
+            area,
+            ui.id().with("view in 3d"),
+            egui::Sense::click_and_drag(),
+        );
+        let pointer = ui.input(|i| i.pointer.latest_pos());
+        let ctrl = ui.input(|i| i.modifiers.command);
+        self.fly3(ui, &response);
+        if self.look3.flying {
+            self.hovered = None;
+            return;
+        }
+        self.go_round_and_along3(ui, &response, view);
+        if response.hovered() {
+            self.near3(ui, view, pointer);
+        }
+        let on = response
+            .interact_pointer_pos()
+            .and_then(|at| self.under3(view, at));
+        if response.clicked_by(egui::PointerButton::Primary) {
+            self.selection.click(on, ctrl);
+        }
+        self.entity_clicks(&response, on);
+        self.box3_pick(ui, &response, view, pointer, ctrl);
+        self.drop_from_library3(ui, &response, view);
+        self.hovered = pointer
+            .filter(|_| response.hovered() && !ui.input(|i| i.pointer.any_down()))
+            .and_then(|at| self.under3(view, at));
+    }
+
+    /// A file let go over the view: a saved entity stands on what's under the
+    /// mouse, and code and sounds go on it.
+    fn drop_from_library3(&mut self, ui: &egui::Ui, response: &egui::Response, view: &View3) {
+        use crate::library::Kind as File;
+        let Some(at) = ui
+            .input(|i| i.pointer.any_released().then(|| i.pointer.latest_pos()))
+            .flatten()
+            .filter(|at| response.hovered() && view.picture.contains(*at))
+        else {
+            return;
+        };
+        let Some(dragged) =
+            egui::DragAndDrop::take_payload::<super::library_panel::Dragged>(ui.ctx())
+        else {
+            return;
+        };
+        let (from, way) = view.line(at);
+        let place = along(from, way, far_along(&self.world, (from, way)));
+        let onto = self.under3(view, at);
+        match dragged.kind {
+            File::Entity => self.place_copy_at(&dragged, [0.0; 2], Some(place)),
+            File::Code | File::Flow => {
+                if let Some(id) = onto {
+                    self.drop_code(id, &dragged.path);
+                }
+            }
+            File::MadeSound | File::Sound if onto.is_some() => {
+                self.drop_sound(&dragged, onto, [0.0; 2]);
+            }
+            File::Picture | File::Sprite | File::TileMap => {
+                self.message = Some(format!(
+                    "{} is for a 2D game: a 3D level has shapes",
+                    dragged.name
+                ));
+            }
+            _ => {}
+        }
+    }
+
+    /// The right button held: the mouse looks, the keys fly, the wheel sets how
+    /// fast.
+    fn fly3(&mut self, ui: &egui::Ui, response: &egui::Response) {
+        let held = response.is_pointer_button_down_on() && ui.input(|i| i.pointer.secondary_down());
+        let begins = held && !self.look3.flying;
+        if held != self.look3.flying {
+            self.look3.flying = held;
+            self.look3.glide = None;
+            // Held where it is, so it never meets the screen's edge.
+            let grab = if held {
+                egui::CursorGrab::Locked
+            } else {
+                egui::CursorGrab::None
+            };
+            let ctx = ui.ctx();
+            ctx.send_viewport_cmd(egui::ViewportCommand::CursorGrab(grab));
+            if held {
+                self.look3.flew_from = ui.input(|i| i.pointer.press_origin());
+            } else if let Some(at) = self.look3.flew_from.take() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CursorPosition(at));
+            }
+        }
+        if !held {
+            return;
+        }
+        ui.ctx().set_cursor_icon(egui::CursorIcon::None);
+        // Going to where it's pressed isn't looking round.
+        if !begins {
+            self.look3.turn(ui.input(|i| moved_by(&i.pointer)));
+        }
+        let turned = super::viewport::wheel_notches(ui);
+        self.scrolled += turned;
+        let steps = self.scrolled.trunc();
+        self.scrolled -= steps;
+        let speed = i32::from(self.look3.speed) + steps as i32;
+        self.look3.speed = speed.clamp(i32::from(*SPEEDS.start()), i32::from(*SPEEDS.end())) as u8;
+        let (keys, faster, seconds) = ui.input(|i| {
+            let both = |more, less| {
+                f32::from(u8::from(i.key_down(more))) - f32::from(u8::from(i.key_down(less)))
+            };
+            use egui::Key;
+            (
+                [
+                    both(Key::D, Key::A),
+                    both(Key::E, Key::Q),
+                    both(Key::W, Key::S),
+                ],
+                i.modifiers.shift,
+                i.stable_dt.min(0.05),
+            )
+        });
+        self.look3.fly(keys, faster, seconds);
+        ui.ctx().request_repaint();
+    }
+
+    /// The middle button moves the view along what's under it; Alt and a drag
+    /// go round what's picked, or what's in the middle.
+    fn go_round_and_along3(&mut self, ui: &egui::Ui, response: &egui::Response, view: &View3) {
+        use egui::PointerButton::{Middle, Primary};
+        let alt = ui.input(|i| i.modifiers.alt);
+        let pressed = ui.input(|i| i.pointer.press_origin());
+        if response.drag_started_by(Middle)
+            && let Some(at) = pressed
+        {
+            self.look3.glide = None;
+            self.look3.far = far_along(&self.world, view.line(at));
+        }
+        if response.dragged_by(Middle) {
+            let by = response.drag_delta() * view.units_a_point(self.look3.far);
+            let [right, up, _] = view.eye.ways;
+            self.look3.at = along(along(self.look3.at, right, -by.x), up, by.y);
+        }
+        if response.drag_started_by(Primary) && alt {
+            self.look3.glide = None;
+            self.look3.round = Some(self.looked_at3(view));
+        }
+        if let Some(round) = self.look3.round {
+            if response.dragged_by(Primary) {
+                self.look3.go_round(round, response.drag_delta() * 1.5);
+            } else {
+                self.look3.round = None;
+            }
+        }
+    }
+
+    /// The wheel goes nearer what's under the mouse, or away from it: slower
+    /// the nearer it is.
+    fn near3(&mut self, ui: &egui::Ui, view: &View3, pointer: Option<Pos2>) {
+        let turned = super::viewport::wheel_notches(ui);
+        if turned == 0.0 || !turned.is_finite() {
+            return;
+        }
+        self.look3.glide = None;
+        let line = view.line(pointer.unwrap_or(view.picture.center()));
+        let far = far_along(&self.world, line).clamp(0.5, 200.0);
+        self.look3.at = along(self.look3.at, line.1, turned.clamp(-4.0, 4.0) * far * 0.12);
+    }
+
+    /// The middle of what's picked, or of what's in the middle of the view.
+    fn looked_at3(&self, view: &View3) -> V3 {
+        self.picked_middle3().map_or_else(
+            || {
+                let (from, way) = view.line(view.picture.center());
+                along(from, way, far_along(&self.world, (from, way)))
+            },
+            |(middle, _)| middle,
+        )
+    }
+
+    /// The middle of what's picked and how big a ball round it is.
+    fn picked_middle3(&self) -> Option<(V3, f32)> {
+        let mut all: Option<[V3; 2]> = None;
+        for id in self.selection.ids() {
+            let of = self.world.box3(*id).or_else(|| {
+                let at = self.world.place3(*id)?.at;
+                Some([at.map(|v| v - 0.5), at.map(|v| v + 0.5)])
+            });
+            let Some([low, high]) = of else {
+                continue;
+            };
+            let [least, most] = all.get_or_insert([low, high]);
+            for n in 0..3 {
+                least[n] = least[n].min(low[n]);
+                most[n] = most[n].max(high[n]);
+            }
+        }
+        let [low, high] = all?;
+        Some((
+            [0, 1, 2].map(|n| (low[n] + high[n]) / 2.0),
+            length(along(high, low, -1.0)) / 2.0,
+        ))
+    }
+
+    /// Goes to what's picked, still looking the same way.
+    pub(super) fn frame3(&mut self) {
+        let Some((middle, round)) = self.picked_middle3() else {
+            return;
+        };
+        let far = round / (ANGLE.to_radians() / 2.0).sin() * 1.3 + 0.3;
+        let forward = self.look3.eye().ways[2];
+        let (right, up) = (self.look3.right, self.look3.up);
+        self.look3.far = far;
+        self.look3.go(along(middle, forward, -far), right, up);
+    }
+
+    /// Looks from the end of an axis: `axis` 0 to 2, and whether it's the end
+    /// it counts up towards.
+    fn look_from3(&mut self, view: &View3, axis: usize, plus: bool) {
+        let middle = self.looked_at3(view);
+        let far = length(along(middle, self.look3.at, -1.0)).max(1.0);
+        let (right, up) = match (axis, plus) {
+            (0, true) => (-90.0, 0.0),
+            (0, false) => (90.0, 0.0),
+            (1, true) => (0.0, -STEEPEST),
+            (1, false) => (0.0, STEEPEST),
+            (_, true) => (180.0, 0.0),
+            (_, false) => (0.0, 0.0),
+        };
+        let forward = Eye::looking(middle, right, up, Width::Angle(ANGLE)).ways[2];
+        self.look3.go(along(middle, forward, -far), right, up);
+    }
+
+    /// A left drag draws a box: what has its middle in it is picked.
+    fn box3_pick(
+        &mut self,
+        ui: &egui::Ui,
+        response: &egui::Response,
+        view: &View3,
+        pointer: Option<Pos2>,
+        ctrl: bool,
+    ) {
+        let Some(now) = pointer else {
+            return;
+        };
+        if response.drag_started_by(egui::PointerButton::Primary)
+            && self.look3.round.is_none()
+            && let Some(from) = ui.input(|i| i.pointer.press_origin())
+        {
+            self.look3.boxing = Some((from, ctrl));
+        }
+        let Some((from, adds)) = self.look3.boxing else {
+            return;
+        };
+        let room = Rect::from_two_pos(from, now);
+        if response.dragged_by(egui::PointerButton::Primary) {
+            return;
+        }
+        self.look3.boxing = None;
+        let inside: Vec<EntityId> = self
+            .world
+            .iter()
+            .filter(|(id, e)| e.in3d.is_some() && !e.in_copy && !self.world.hidden(*id))
+            .filter(|(id, _)| {
+                let middle = self
+                    .world
+                    .box3(*id)
+                    .map(|[low, high]| [0, 1, 2].map(|n| (low[n] + high[n]) / 2.0))
+                    .or_else(|| Some(self.world.place3(*id)?.at));
+                middle
+                    .and_then(|at| view.screen_of(at))
+                    .is_some_and(|(at, _)| room.contains(at))
+            })
+            .map(|(id, _)| id)
+            .collect();
+        if adds {
+            for id in inside {
+                self.selection.add(id);
+            }
+        } else {
+            self.selection.set(inside);
+        }
+    }
+
+    /// Where something new goes: on what's in the middle of the view, or ahead
+    /// of it, on the quarter unit.
+    pub(super) fn new_place3(&self) -> V3 {
+        let eye = self.look3.eye();
+        let far = self
+            .world
+            .met3(eye.at, eye.ways[2], None)
+            .map_or(NOTHING_THERE, |met| met.far.min(4.0 * NOTHING_THERE));
+        along(eye.at, eye.ways[2], far).map(|v| (v * 4.0).round() / 4.0 + 0.0)
+    }
+}
+
+/// What lies over the picture.
+impl Editor {
+    /// The markers of what has no shape, what a picked camera sees, the way a
+    /// picked sun shines, and the box being drawn.
+    fn marks3(&self, ui: &egui::Ui, view: &View3) {
+        let painter = ui.painter_at(view.picture);
+        for id in self.selection.ids() {
+            let Some((is, place)) = self.world.in3d(*id).zip(self.world.place3(*id)) else {
+                continue;
+            };
+            if let Some(camera) = &is.camera {
+                self.camera_edges3(&painter, view, &place, camera.angle);
+            }
+            if is.sun.is_some() {
+                let to = along(place.at, place.turn.0[2], SHOWN_AHEAD);
+                line3(&painter, view, [place.at, to], colour::ACCENT);
+            }
+        }
+        let mut marks = self.marked3(view);
+        marks.sort_by(|a, b| b.2.total_cmp(&a.2));
+        for (id, at, _, icon) in marks {
+            let picked = self.selection.has(id);
+            let ring = if picked {
+                Stroke::new(1.5, colour::ACCENT)
+            } else if self.hovered == Some(id) {
+                Stroke::new(1.0, colour::TEXT_BODY)
+            } else {
+                Stroke::new(size::LINE, colour::STRONG_LINE)
+            };
+            painter.circle(at, MARK, colour::PILL, ring);
+            let ink = if picked {
+                colour::ACCENT
+            } else {
+                colour::TEXT_PRIMARY
+            };
+            let room = Rect::from_center_size(at, egui::Vec2::splat(size::ICON_SMALL));
+            icons::icon(&painter, room, icon, ink);
+        }
+        if let Some((from, _)) = self.look3.boxing
+            && let Some(now) = ui.input(|i| i.pointer.latest_pos())
+        {
+            painter.rect(
+                Rect::from_two_pos(from, now),
+                0.0,
+                colour::ACCENT.gamma_multiply(0.16),
+                Stroke::new(size::LINE, colour::ACCENT),
+                egui::StrokeKind::Inside,
+            );
+        }
+    }
+
+    /// The edges of what a camera standing at `place` sees.
+    fn camera_edges3(&self, painter: &egui::Painter, view: &View3, place: &Place3, angle: f32) {
+        let [w, h] = self.pixels.resolution.map(|n| n.max(1) as f32);
+        let up = (angle.to_radians() / 2.0).tan() * SHOWN_AHEAD;
+        let across = up * w / h;
+        let corner = |x: f32, y: f32| {
+            along(
+                place.at,
+                place.turn.turn([across * x, up * y, SHOWN_AHEAD]),
+                1.0,
+            )
+        };
+        let four = [
+            corner(-1.0, -1.0),
+            corner(-1.0, 1.0),
+            corner(1.0, 1.0),
+            corner(1.0, -1.0),
+        ];
+        for n in 0..4 {
+            line3(painter, view, [place.at, four[n]], colour::ACCENT);
+            line3(painter, view, [four[n], four[(n + 1) % 4]], colour::ACCENT);
+        }
+    }
+
+    /// The compass, the pills and what the keys do: quiet while flying.
+    fn over_view3(&mut self, ui: &mut egui::Ui, area: Rect, view: &View3) {
+        let flying = self.look3.flying;
+        let mut over = ui.new_child(egui::UiBuilder::new().max_rect(area));
+        if flying {
+            over.set_opacity(QUIET);
+        }
+        self.pills3(&mut over, area);
+        self.compass3(&mut over, area, view);
+        let foot = area.bottom() - size::TOOL_BAR_GAP;
+        if flying {
+            let edge = Stroke::new(1.5, colour::ACCENT);
+            ui.painter()
+                .rect_stroke(area, 0.0, edge, egui::StrokeKind::Inside);
+            let hints = [
+                ("W A S D", "fly"),
+                ("E Q", "up, down"),
+                ("Shift", "faster"),
+                ("Wheel", "speed"),
+            ];
+            tool_bar::key_hints(ui, area, foot, &hints);
+        } else if !self.sizes.hints_off {
+            let hints = [
+                ("Hold right", "look and fly"),
+                ("Click", "pick"),
+                ("F", "go to it"),
+            ];
+            tool_bar::key_hints(ui, area, foot, &hints);
+        }
+        self.speed_pill3(ui, area);
+    }
+
+    /// How it's drawn, and what's shown over it.
+    fn pills3(&mut self, ui: &mut egui::Ui, area: Rect) {
+        let [x, top] = [area.left(), area.top()].map(|v| v + size::OVERLAY_INSET);
+        let words = if self.look3.plain { "Plain" } else { "Lit" };
+        let spot = pill_at(ui, x, top, words);
+        let response = widgets::pill(ui, spot, words, true, false, "drawn pill")
+            .on_hover_text("How the level's drawn here");
+        egui::Popup::menu(&response).show(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.set_width(size::FILE_MENU_W);
+            for (plain, name) in [(false, "Lit"), (true, "Plain")] {
+                let mark = if self.look3.plain == plain { "✓" } else { "" };
+                if widgets::menu_row(ui, name, mark).clicked() {
+                    self.look3.plain = plain;
+                    ui.close();
+                }
+            }
+            widgets::menu_line(ui);
+            if widgets::menu_row(ui, "Go to what's picked", "F").clicked() {
+                self.asked_command = Some(Command::Frame);
+                ui.close();
+            }
+        });
+        let spot = pill_at(ui, spot.right() + size::GAP, top, "Show");
+        let response = widgets::pill(ui, spot, "Show", true, false, "show pill")
+            .on_hover_text("What's drawn over the level");
+        egui::Popup::menu(&response)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                ui.set_width(size::FILE_MENU_W);
+                let mark = if self.snapping.show_grid { "✓" } else { "" };
+                if widgets::menu_row(ui, "Grid", mark).clicked() {
+                    self.snapping.show_grid = !self.snapping.show_grid;
+                }
+            });
+    }
+
+    /// How fast flying is, at the view's bottom right; lit while flying.
+    fn speed_pill3(&mut self, ui: &egui::Ui, area: Rect) {
+        let words = format!("Speed {}", self.look3.speed);
+        let width = widgets::pill_width(ui, &words, true);
+        let spot = Rect::from_min_size(
+            pos2(
+                area.right() - size::OVERLAY_INSET - width,
+                area.bottom() - size::OVERLAY_INSET - size::PILL_H,
+            ),
+            vec2(width, size::PILL_H),
+        );
+        let response = widgets::pill(ui, spot, &words, true, self.look3.flying, "speed pill")
+            .on_hover_text("How fast it flies; the wheel changes it too, while flying");
+        egui::Popup::menu(&response).show(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.set_width(size::FILE_MENU_W);
+            for speed in SPEEDS {
+                let mark = if self.look3.speed == speed { "✓" } else { "" };
+                let each = 1u32 << (speed - 1);
+                let label = format!("Speed {speed}");
+                if widgets::menu_row(ui, &label, &format!("{each} m a second {mark}")).clicked() {
+                    self.look3.speed = speed;
+                    ui.close();
+                }
+            }
+        });
+    }
+
+    /// The compass at the view's top right: the axes as they lie, each end
+    /// clicked looking from there.
+    fn compass3(&mut self, ui: &mut egui::Ui, area: Rect, view: &View3) {
+        let round = COMPASS + COMPASS_END + 2.0;
+        let centre = pos2(
+            area.right() - size::OVERLAY_INSET - round,
+            area.top() + size::OVERLAY_INSET + round,
+        );
+        let room = Rect::from_center_size(centre, egui::Vec2::splat(2.0 * round));
+        let response = ui.interact(room, ui.id().with("compass"), egui::Sense::click());
+        let [right, up, forward] = view.eye.ways;
+        let mut ends: Vec<(usize, bool, Pos2, f32)> = (0..3)
+            .flat_map(|axis| [(axis, true), (axis, false)])
+            .map(|(axis, plus)| {
+                let by = if plus { COMPASS } else { -COMPASS };
+                let at = centre + vec2(right[axis] * by, -up[axis] * by);
+                (axis, plus, at, forward[axis] * by)
+            })
+            .collect();
+        // The farthest first, so what's in front lies over it.
+        ends.sort_by(|a, b| b.3.total_cmp(&a.3));
+        let on = |at: Pos2| {
+            let near = |end: &&(usize, bool, Pos2, f32)| end.2.distance(at) <= COMPASS_END + 1.0;
+            ends.iter().rev().find(near).map(|end| (end.0, end.1))
+        };
+        let under = response.hover_pos().and_then(on);
+        let painter = ui.painter();
+        painter.circle_filled(centre, round, colour::PILL.gamma_multiply(0.7));
+        for (axis, plus, at, _) in &ends {
+            let ink = axis_colour(*axis);
+            if *plus {
+                painter.line_segment([centre, *at], Stroke::new(2.0, ink));
+            }
+            let lit = under == Some((*axis, *plus));
+            let fill = if *plus || lit {
+                ink
+            } else {
+                crate::ui::theme::mix(ink, colour::PILL, 0.35)
+            };
+            painter.circle_filled(*at, COMPASS_END, fill);
+            if *plus || lit {
+                painter.text(
+                    *at,
+                    Align2::CENTER_CENTER,
+                    ["X", "Y", "Z"][*axis],
+                    text::small(),
+                    colour::ON_ACCENT,
+                );
+            }
+        }
+        let response = response.on_hover_text(match under {
+            Some((0, true)) => "Look from the right",
+            Some((0, false)) => "Look from the left",
+            Some((1, true)) => "Look from above",
+            Some((1, false)) => "Look from below",
+            Some((_, true)) => "Look from ahead",
+            Some((_, false)) => "Look from behind",
+            None => "Which way the view looks: click an end to look from there",
+        });
+        if response.clicked()
+            && let Some((axis, plus)) = under
+        {
+            self.look_from3(view, axis, plus);
+        }
+    }
+}
+
+/// An axis's colour: across red, up green, forward blue.
+pub(super) fn axis_colour(axis: usize) -> Color32 {
+    [colour::AXIS_X, colour::AXIS_Y, colour::AXIS_Z][axis.min(2)]
+}
+
+/// A line through the world drawn over the picture, the part of it ahead.
+pub(super) fn line3(painter: &egui::Painter, view: &View3, [a, b]: [V3; 2], ink: Color32) {
+    let forward = view.eye.ways[2];
+    let ahead = |p: V3| dot(forward, along(p, view.eye.at, -1.0)) - 0.06;
+    let (one, other) = (ahead(a), ahead(b));
+    if one <= 0.0 && other <= 0.0 {
+        return;
+    }
+    let cut = |from: V3, to: V3, near: f32, far: f32| {
+        along(from, along(to, from, -1.0), near / (near - far))
+    };
+    let (a, b) = match (one > 0.0, other > 0.0) {
+        (false, _) => (cut(a, b, one, other), b),
+        (_, false) => (a, cut(b, a, other, one)),
+        _ => (a, b),
+    };
+    if let Some(((from, _), (to, _))) = view.screen_of(a).zip(view.screen_of(b)) {
+        painter.line_segment([from, to], Stroke::new(1.5, ink));
+    }
+}
+
+#[cfg(test)]
+#[path = "view3d_tests.rs"]
+mod tests;

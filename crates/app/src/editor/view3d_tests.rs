@@ -1,0 +1,151 @@
+use super::*;
+use game::in3d::{In3d, Shape3, first_level};
+
+/// Whether two places are the same but for a hair.
+fn near(a: V3, b: V3) -> bool {
+    (0..3).all(|n| (a[n] - b[n]).abs() < 1.0e-3)
+}
+
+#[test]
+fn flying_forward_goes_where_it_looks_and_faster_with_shift() {
+    let mut look = Look3 {
+        at: [0.0; 3],
+        right: 90.0,
+        up: 0.0,
+        speed: 1,
+        ..Look3::default()
+    };
+    look.fly([0.0, 0.0, 1.0], false, 1.0);
+    assert!(near(look.at, [1.0, 0.0, 0.0]), "{:?}", look.at);
+    look.fly([0.0, 1.0, 0.0], true, 1.0);
+    assert!(near(look.at, [1.0, 3.0, 0.0]), "{:?}", look.at);
+    look.speed = 3;
+    look.fly([0.0, 0.0, -1.0], false, 1.0);
+    assert!(near(look.at, [-3.0, 3.0, 0.0]), "{:?}", look.at);
+}
+
+#[test]
+fn looking_up_stops_short_of_straight_up() {
+    let mut look = Look3::default();
+    look.turn(vec2(0.0, -10_000.0));
+    assert_eq!(look.up, STEEPEST);
+}
+
+#[test]
+fn going_round_something_keeps_it_as_far_and_in_its_place_in_the_picture() {
+    let mut look = Look3::default();
+    let round = [1.0, 0.5, 2.0];
+    let seen = |look: &Look3| {
+        let off = along(round, look.at, -1.0);
+        look.eye().ways.map(|way| dot(way, off))
+    };
+    let before = seen(&look);
+    look.go_round(round, vec2(140.0, 35.0));
+    assert!(near(before, seen(&look)), "{before:?} {:?}", seen(&look));
+}
+
+#[test]
+fn a_glide_takes_the_short_way_round_and_ends_where_it_was_sent() {
+    let mut look = Look3 {
+        right: 350.0,
+        ..Look3::default()
+    };
+    look.go([1.0, 2.0, 3.0], 10.0, -20.0);
+    look.glide(GLIDES / 2.0);
+    let turned = look.right.rem_euclid(360.0);
+    assert!(!(10.0..350.0).contains(&turned), "{turned}");
+    while look.glide(0.1) {}
+    assert!(near(look.at, [1.0, 2.0, 3.0]));
+    assert!((look.right.rem_euclid(360.0) - 10.0).abs() < 1.0e-3);
+    assert!((look.up + 20.0).abs() < 1.0e-3);
+}
+
+/// A view of `eye`, a pixel a point, not at the window's corner.
+fn view(eye: Eye) -> View3 {
+    let area = Rect::from_min_size(pos2(200.0, 60.0), vec2(800.0, 500.0));
+    View3::over(area, eye, 1.5)
+}
+
+#[test]
+fn a_window_point_and_the_place_under_it_agree() {
+    let view = view(Look3::default().eye());
+    let place = [2.0, 0.0, 3.0];
+    let (at, ahead) = view.screen_of(place).expect("it's ahead");
+    let (from, way) = view.line(at);
+    assert!(near(
+        along(from, way, length(along(place, from, -1.0))),
+        place
+    ));
+    let beside = view
+        .screen_of(along(place, view.eye.ways[0], 1.0))
+        .unwrap()
+        .0;
+    let units = (beside - at).x * view.units_a_point(ahead);
+    assert!((units - 1.0).abs() < 1.0e-3, "{units}");
+}
+
+/// An editor on a new 3D game's first level.
+fn editor() -> Editor {
+    let mut editor = Editor::headless();
+    editor.world = first_level();
+    editor
+}
+
+#[test]
+fn a_new_level_s_floor_and_markers_are_found_under_the_mouse() {
+    let editor = editor();
+    let view = view(editor.look3.eye());
+    let named = |at: Pos2| {
+        let id = editor.under3(&view, at)?;
+        Some(editor.world.get(id)?.name.clone())
+    };
+    assert_eq!(named(view.picture.center()).as_deref(), Some("Floor"));
+    let sun = view.screen_of([-4.0, 6.0, -4.0]).unwrap().0;
+    assert_eq!(named(sun).as_deref(), Some("Sun"));
+    assert_eq!(named(view.picture.left_top() + vec2(4.0, 4.0)), None);
+    assert_eq!(named(pos2(0.0, 0.0)), None, "outside the view");
+}
+
+#[test]
+fn framing_something_brings_it_to_the_middle() {
+    let mut editor = editor();
+    let id = editor.world.spawn("Box", game::world::Transform::default());
+    editor.world.get_mut(id).unwrap().in3d = Some(Box::new(In3d {
+        shape: Some(Shape3::default()),
+        ..In3d::at([5.0, 2.0, 7.0])
+    }));
+    editor.selection.only(id);
+    editor.frame3();
+    while editor.look3.glide(0.1) {}
+    let view = view(editor.look3.eye());
+    let (at, _) = view.screen_of([5.0, 2.5, 7.0]).unwrap();
+    assert!(at.distance(view.picture.center()) < 0.5, "{at:?}");
+    assert_eq!(editor.under3(&view, at), Some(id));
+}
+
+#[test]
+fn an_end_of_the_compass_looks_from_there() {
+    let mut editor = editor();
+    let floor = editor.world.having(Kind::Shape3)[0];
+    editor.selection.only(floor);
+    for (axis, plus) in (0..3).flat_map(|a| [(a, true), (a, false)]) {
+        let view = view(editor.look3.eye());
+        editor.look_from3(&view, axis, plus);
+        while editor.look3.glide(0.1) {}
+        let out = along(editor.look3.at, [0.0, -0.25, 0.0], -1.0);
+        let most = if plus { out[axis] } else { -out[axis] };
+        assert!(most > 0.99 * length(out), "{axis} {plus}: {out:?}");
+    }
+}
+
+#[test]
+fn a_level_with_no_sun_is_dim_and_a_sun_shines_the_way_it_s_turned() {
+    let mut world = World::default();
+    assert_eq!(day_of(&world).sun_bright, 0.0);
+    world = first_level();
+    let day = day_of(&world);
+    assert!(day.sun_bright > 0.0 && day.to_sun[1] > 0.5, "{day:?}");
+    let sun = world.having(Kind::Sun3)[0];
+    world.get_mut(sun).unwrap().hidden = true;
+    assert_eq!(day_of(&world).sun_bright, 0.0);
+}
