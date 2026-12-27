@@ -34,3 +34,37 @@ fn numbers_differ_only_where_those_picked_do() {
         |of: fn(&Collider3) -> f32| differs(&world, &picked, |is| is.collider.as_ref().map(of));
     assert!(of(|c| c.grip) && !of(|c| c.bounce));
 }
+
+#[test]
+fn a_model_is_solid_as_it_looks_wrapped_or_in_pieces_and_never_as_it_looks_when_it_falls() {
+    use crate::ui::test_window::{Window, click};
+    let picked = Picked {
+        name: "Mug".into(),
+        ids: Vec::new(),
+    };
+    let mut pending = Pending::default();
+    let mut shown = Collider3::default();
+    let mut pick = |name: &str, falls: bool, shown: &mut Collider3| {
+        let mut window = Window::new();
+        let mut draw = |ui: &mut egui::Ui| {
+            pending.start_frame();
+            let mut rows = Rows::new(&mut pending, &picked);
+            model_rows(ui, &mut rows, shown, falls, Some(5));
+        };
+        window.frame(vec![], &mut draw);
+        window.frame(vec![], &mut draw);
+        if !window.has(name) {
+            return false;
+        }
+        let at = window.find(name).center();
+        click(&mut window, at, &mut draw);
+        true
+    };
+    assert!(pick("Solid: Pieces", false, &mut shown));
+    assert_eq!(shown.pieces, FEW);
+    assert!(pick("Pieces at most: 32", true, &mut shown));
+    assert_eq!(shown.pieces, 32);
+    assert!(!pick("Solid: As it looks", true, &mut shown));
+    assert!(pick("Solid: As it looks", false, &mut shown));
+    assert_eq!(shown.pieces, 0);
+}

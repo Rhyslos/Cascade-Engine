@@ -1083,6 +1083,19 @@ impl Editor {
 
 /// What lies over the picture.
 impl Editor {
+    /// The edges of the solids the model of `id` is cut into.
+    fn pieces3(&self, painter: &egui::Painter, view: &View3, id: EntityId) {
+        let most = self.world.cut_into3(id);
+        let shell = most.and_then(|most| self.world.shell(id)?.cut_soon(most));
+        let Some((cut, place)) = shell.zip(self.world.place3(id)) else {
+            return;
+        };
+        let ink = colour::COLLIDER.gamma_multiply(0.8);
+        for ends in cut.edges() {
+            line3(painter, view, ends.map(|p| place.point(p)), ink);
+        }
+    }
+
     /// The markers of what has no shape, what a picked camera sees, the way a
     /// picked sun shines, and the box being drawn.
     fn marks3(&self, ui: &egui::Ui, view: &View3) {
@@ -1094,6 +1107,9 @@ impl Editor {
             if entity.joint.is_some() {
                 let picked = self.selection.has(id);
                 super::joint_card::draw3(&painter, view, &self.world, id, picked);
+            }
+            if self.selection.has(id) {
+                self.pieces3(&painter, view, id);
             }
             let marked = is.camera.is_some() || is.sun.is_some() || is.area.is_some();
             if !marked && is.character.is_none() {

@@ -8,6 +8,7 @@
 - **What's in the way, how deep, how near:** `Space::sweep`, `line`, `beside`, `nearest` and `far_apart` (`asking.rs`)
 - **Someone on their feet, walking, climbing stairs, pushing and swimming, any way up:** `Walker` (`walker.rs`)
 - **A solid round any points:** `Sided::wrapped` (`wrapping.rs`)
+- **A model cut into solids that keep its holes:** `carved` (`carving.rs`)
 - **Ground, caves and models to stand on:** `Ground` (`ground.rs`)
 - **Holding two bodies together:** `Space::put_joint` with a `Hold` (`joints.rs`)
 - **How far apart two shapes are, and what one meets as it moves:** `far_apart` and `cast` (`general.rs`)
@@ -23,6 +24,7 @@
 | `shapes.rs` | Balls, pills, boxes, and any other solid that answers `Convex`: how big and heavy each is, where its middle is and how hard it is to turn. |
 | `solids.rs` | A barrel, an egg and one with flat sides all round, each only answering `Convex`. |
 | `wrapping.rs` | A solid wrapped tightly round points, for rocks, furniture and whatever else falls. |
+| `carving.rs` | A model cut into solids that don't bend inwards, laid out in small cells first: for mugs, chairs and arches that fall. |
 | `spinning.rs` | Carrying a spin on, so long things tumble as real ones do. |
 | `touching.rs` | Where two shapes touch: which way, and at up to four named points. The quick ways for balls and pills. |
 | `boxes.rs` | Where two boxes touch. |

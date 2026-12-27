@@ -15,6 +15,8 @@ use physics3d::ground::Ground;
 use physics3d::shapes::Convex;
 use physics3d::solids::Sided;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 /// Three numbers: a place, a way, or a size.
 pub type V3 = [f32; 3];
@@ -516,7 +518,7 @@ impl Is3 {
 
     /// Its triangles, worked out once.
     pub fn known(self) -> &'static Triangles {
-        static KNOWN: std::sync::OnceLock<Vec<Triangles>> = std::sync::OnceLock::new();
+        static KNOWN: OnceLock<Vec<Triangles>> = OnceLock::new();
         let known = KNOWN.get_or_init(|| Self::ALL.map(Self::triangles).into());
         &known[Self::ALL.iter().position(|is| *is == self).unwrap_or(0)]
     }
@@ -683,8 +685,32 @@ pub struct Model3 {
 #[derive(Debug, Clone)]
 pub struct Shell3 {
     shell: models::Shell,
-    ground: std::sync::OnceLock<Option<std::sync::Arc<Ground>>>,
-    wrapped: Option<std::sync::Arc<Sided>>,
+    ground: OnceLock<Option<Arc<Ground>>>,
+    wrapped: Option<Arc<Sided>>,
+    /// Cut into solids, by how many there may be.
+    cut: Arc<Mutex<BTreeMap<u8, Arc<OnceLock<Pieces>>>>>,
+}
+
+/// The solids a model's cut into, at its own size.
+#[derive(Debug, Clone)]
+pub struct Pieces(pub(crate) Arc<[Arc<Sided>]>);
+
+impl Pieces {
+    /// How many there are.
+    pub fn count(&self) -> usize {
+        self.0.len()
+    }
+
+    /// How much room they take, in cubic units.
+    pub fn room(&self) -> f32 {
+        self.0.iter().map(|piece| piece.bulk().size).sum()
+    }
+
+    /// The two ends of each of their edges.
+    pub fn edges(&self) -> impl Iterator<Item = [V3; 2]> + '_ {
+        let all = self.0.iter().flat_map(|piece| piece.edges());
+        all.map(|ends| ends.map(physics3d::maths::V3::three))
+    }
 }
 
 /// How thick a flat model is made to fall, in units.
@@ -710,8 +736,9 @@ impl Shell3 {
         });
         let made = Self {
             shell,
-            ground: std::sync::OnceLock::new(),
-            wrapped: wrapped.ok().map(std::sync::Arc::new),
+            ground: OnceLock::new(),
+            wrapped: wrapped.ok().map(Arc::new),
+            cut: Arc::default(),
         };
         if made.shell.triangles().len() <= READY {
             made.ground();
@@ -724,29 +751,62 @@ impl Shell3 {
         &self.shell
     }
 
-    /// As a solid wrapped round it, at its own size: how it falls.
-    pub(crate) fn wrapped(&self) -> Option<&std::sync::Arc<Sided>> {
-        self.wrapped.as_ref()
+    /// Cut into up to `most` solids, at its own size. The first time for each
+    /// number takes a moment.
+    pub fn cut(&self, most: u8) -> Pieces {
+        let kept = self.kept_cut(most);
+        kept.get_or_init(|| self.cut_now(most)).clone()
     }
 
-    /// How much room it takes wrapped so.
-    pub fn room(&self) -> f32 {
-        self.wrapped.as_ref().map_or(0.0, |w| w.bulk().size)
+    /// The same if it's ready. If not, it's made ready beside whatever else is
+    /// going on.
+    pub fn cut_soon(self: &Arc<Self>, most: u8) -> Option<Pieces> {
+        if most <= 1 {
+            return Some(self.cut(most));
+        }
+        let kept = self.kept_cut(most);
+        // Held by whoever's cutting it too.
+        if kept.get().is_none() && Arc::strong_count(&kept) <= 2 {
+            let (own, held) = (Arc::clone(self), Arc::clone(&kept));
+            std::thread::spawn(move || {
+                held.get_or_init(|| own.cut_now(most));
+            });
+        }
+        kept.get().cloned()
+    }
+
+    fn kept_cut(&self, most: u8) -> Arc<OnceLock<Pieces>> {
+        let mut cut = self.cut.lock().unwrap_or_else(PoisonError::into_inner);
+        Arc::clone(cut.entry(most.max(1)).or_default())
+    }
+
+    fn cut_now(&self, most: u8) -> Pieces {
+        let whole = || Pieces(self.wrapped.iter().cloned().collect());
+        if most <= 1 {
+            return whole();
+        }
+        let triangles = self.shell.triangles().iter();
+        let all: Vec<_> = triangles.map(|t| t.map(physics3d::maths::V3::of)).collect();
+        let cut = physics3d::carving::carved(&all, usize::from(most));
+        if cut.is_empty() {
+            return whole();
+        }
+        Pieces(cut.into_iter().map(Arc::new).collect())
     }
 
     /// As ground, at its own size: none for one with nothing to stand on.
-    pub(crate) fn ground(&self) -> Option<&std::sync::Arc<Ground>> {
+    pub(crate) fn ground(&self) -> Option<&Arc<Ground>> {
         let made = self.ground.get_or_init(|| {
             let triangles = self.shell.triangles().iter();
             let all = triangles.map(|t| (t.map(physics3d::maths::V3::of), 0));
-            Ground::new(all, Vec::new()).ok().map(std::sync::Arc::new)
+            Ground::new(all, Vec::new()).ok().map(Arc::new)
         });
         made.as_ref()
     }
 }
 
 /// The project's models, by their files' IDs, as the world knows them.
-pub type Shells = std::collections::BTreeMap<String, std::sync::Arc<Shell3>>;
+pub type Shells = BTreeMap<String, Arc<Shell3>>;
 
 /// The sun and the sky: its light goes the way its entity's turned.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1294,14 +1354,14 @@ impl World {
     }
 
     /// The project's models, as the world knows them.
-    pub fn shells(&self) -> &std::sync::Arc<Shells> {
+    pub fn shells(&self) -> &Arc<Shells> {
         &self.shells
     }
 
     /// Lets the world know the project's models: what shows one is solid as it
     /// is now.
-    pub fn set_shells(&mut self, shells: &std::sync::Arc<Shells>) {
-        if std::sync::Arc::ptr_eq(&self.shells, shells) {
+    pub fn set_shells(&mut self, shells: &Arc<Shells>) {
+        if Arc::ptr_eq(&self.shells, shells) {
             return;
         }
         self.shells = shells.clone();
@@ -1311,7 +1371,7 @@ impl World {
     }
 
     /// The triangles of the model `id` shows, if it's known.
-    pub fn shell(&self, id: EntityId) -> Option<&std::sync::Arc<Shell3>> {
+    pub fn shell(&self, id: EntityId) -> Option<&Arc<Shell3>> {
         self.shells.get(&self.in3d(id)?.model.as_ref()?.file)
     }
 
