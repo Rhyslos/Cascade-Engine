@@ -893,6 +893,12 @@ impl Space {
         self.loose.near(area, &mut look);
     }
 
+    /// Every part of what may move whose box meets `area`, until `look` says
+    /// no.
+    pub(crate) fn near_moving(&self, area: &Bounds, look: &mut impl FnMut(u64) -> bool) {
+        self.loose.near(area, look);
+    }
+
     /// Wakes what's loose in `area`, or everywhere.
     fn wake_in(&mut self, area: Option<Bounds>) {
         let mut found: Vec<u32> = Vec::new();

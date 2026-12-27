@@ -164,6 +164,21 @@ pub enum Happened {
         /// What each is made of there, by name: empty for no material.
         made_of: [String; 2],
     },
+    /// The same in a 3D level.
+    Bumped3 {
+        /// The one.
+        a: EntityId,
+        /// The other.
+        b: EntityId,
+        /// Where.
+        at: crate::in3d::V3,
+        /// The way from the one to the other.
+        way: crate::in3d::V3,
+        /// How fast they came together, in metres a second.
+        speed: f32,
+        /// The weight it stopped times how fast.
+        knock: f32,
+    },
     /// Its joint broke.
     Broke(EntityId),
     /// Something carried was left too far behind, and let go of.

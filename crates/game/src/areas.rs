@@ -39,6 +39,8 @@ pub enum What {
     Slow,
     /// Floats things.
     Water,
+    /// Only notices what comes in and goes out: in 3D, where a zone's an area.
+    Notices,
 }
 
 impl What {
@@ -59,6 +61,7 @@ impl What {
             What::Pull => "Pull",
             What::Slow => "Thick air",
             What::Water => "Water",
+            What::Notices => "Only notices",
         }
     }
 }
@@ -156,7 +159,7 @@ impl ZoneArea {
                 What::Wind => 1.0,
                 What::Pull => 60.0,
                 What::Slow | What::Water => 3.0,
-                What::Gravity => 0.0,
+                What::Gravity | What::Notices => 0.0,
             },
             round: 0.0,
             reach: if does == What::Pull { 4.0 } else { 0.0 },
@@ -456,6 +459,7 @@ impl World {
             let turn = physics::maths::Turn::by(known.placed.rotation);
             let way = turn.turn(V2::from(area.way)) * share;
             let does = match area.does {
+                What::Notices => continue,
                 What::Wind => Does::Wind {
                     speed: way,
                     strength: area.strength.max(0.0),

@@ -1,5 +1,5 @@
 //! What makes something in a 3D level solid and what makes it fall: its
-//! Collider and Body cards.
+//! Collider and Body cards; and the Trace card, that says what's in its way.
 
 use super::Editor;
 use super::properties::{Pending, Picked};
@@ -9,6 +9,7 @@ use crate::ui::widgets;
 use eframe::egui;
 use game::body::{FASTEST, HEAVIEST, MOST_GRAVITY, MOST_SLOWING, Moves};
 use game::in3d::{In3d, SIZES};
+use game::pointing3::Trace3;
 use game::solid3::{Body3, Collider3, HEAVY, MOST_GRIP};
 use game::world::World;
 
@@ -192,6 +193,7 @@ impl Editor {
             .zip(now.collider.as_ref())
             .map(|(room, c)| room * c.heavy);
         body_card3(ui, world, &mut rows, &mut now.body, own, running);
+        trace_card3(ui, &mut rows, &mut now.trace, &layers);
         rows.holding
     }
 }
@@ -354,6 +356,50 @@ fn body_card3(
     if remove.get() {
         *body = None;
         rows.pending.step = Some(picked.change("body"));
+    }
+}
+
+fn trace_card3(
+    ui: &mut egui::Ui,
+    rows: &mut Rows<'_>,
+    trace: &mut Option<Box<Trace3>>,
+    layers: &[String],
+) {
+    let Some(shown) = trace.as_deref_mut() else {
+        return;
+    };
+    let remove = std::cell::Cell::new(false);
+    fields::card_folding(
+        ui,
+        "Trace",
+        |ui| {
+            if widgets::menu_row(ui, "Remove the Trace", "").clicked() {
+                remove.set(true);
+                ui.close();
+            }
+        },
+        |ui| {
+            rows.ways(ui, ("From", "Trace"), &mut shown.from, SIZES[1]);
+            rows.ways(ui, ("To", "Trace"), &mut shown.to, SIZES[1]);
+            let row = ("Radius", " m", "Trace");
+            rows.number(ui, row, &mut shown.reach, [0.0, SIZES[1]], false);
+            fields::row(ui, "Layers", |ui| {
+                if fields::layers(ui, &mut shown.layers, layers) {
+                    rows.step("Trace");
+                }
+            });
+            let mut on = !shown.off;
+            rows.tick(ui, ("On", ""), &mut on, "Trace");
+            shown.off = !on;
+            widgets::sentence(
+                ui,
+                "A line that says what's first in its way: ground ahead, someone in sight. Game code asks it with entity.trace(). With a radius, it's as wide as a ball.",
+            );
+        },
+    );
+    if remove.get() {
+        *trace = None;
+        rows.step("Trace");
     }
 }
 

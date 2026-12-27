@@ -6,6 +6,7 @@
 use crate::areas3::{Area3, area3_problem};
 use crate::character3::{Character3, Round3, character3_problem, round3_problem};
 use crate::copies::Part;
+use crate::pointing3::{Trace3, trace3_problem};
 use crate::solid3::{Body3, Collider3, body_problem, collider_problem};
 use crate::world::{EntityId, World};
 use physics::maths::{angle_of, sine_and_cosine};
@@ -617,6 +618,9 @@ pub struct In3d {
     /// What the room standing on its place does to what's in it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub area: Option<Box<Area3>>,
+    /// Its Trace: a line that says what's first in its way.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trace: Option<Box<Trace3>>,
     /// Its shape is solid.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub collider: Option<Collider3>,
@@ -658,6 +662,7 @@ impl In3d {
             shape: None,
             model: None,
             area: None,
+            trace: None,
             collider: None,
             body: None,
             character: None,
@@ -727,6 +732,7 @@ impl In3d {
                 self.model.clone_from(&other.model);
             }
             Part::Zone => self.area.clone_from(&other.area),
+            Part::Trace => self.trace.clone_from(&other.trace),
             Part::Collider => self.collider.clone_from(&other.collider),
             Part::Body => self.body.clone_from(&other.body),
             Part::Character => self.character.clone_from(&other.character),
@@ -816,6 +822,9 @@ pub fn problem(is: &In3d) -> Option<String> {
         if !shares(&shape.colour) {
             return Some("its shape's colour is three numbers from 0 to 1".into());
         }
+    }
+    if let Some(why) = is.trace.as_deref().and_then(trace3_problem) {
+        return Some(why);
     }
     if let Some(why) = is.area.as_deref().and_then(area3_problem) {
         return Some(why);

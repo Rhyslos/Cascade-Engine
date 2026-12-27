@@ -215,6 +215,10 @@ pub const CALLS: &[&str] = &[
     "free_place3",
     "blast3",
     "throw_path3",
+    "pointed3",
+    "pointer3",
+    "traced3",
+    "trace_to3",
     "ray",
     // A collider's layers, one bit each (layer 1 the lowest), read and set.
     "layers",
@@ -2244,7 +2248,7 @@ impl Bridge {
                         made_of: of,
                     } => {
                         made_of = (!of.is_empty()).then_some(of.as_str());
-                        bump = Some(how.map(f64::from).to_vec());
+                        bump = Some(how.iter().copied().map(f64::from).collect::<Vec<f64>>());
                         (None, None, Some(to_number(*other)))
                     }
                 };

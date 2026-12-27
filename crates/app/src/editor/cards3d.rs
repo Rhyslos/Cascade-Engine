@@ -96,6 +96,9 @@ pub(super) fn carried3(own: &In3d, before: &In3d, after: &In3d, dragged: bool) -
         (own, Some(_), None) => *own = None,
         _ => {}
     }
+    if after.trace != before.trace {
+        now.trace.clone_from(&after.trace);
+    }
     match (&mut now.model, &before.model, &after.model) {
         (Some(own), Some(before), Some(after)) => {
             if after.file != before.file {
@@ -231,6 +234,7 @@ impl Editor {
             ("Model", after.model.is_none() && !models.is_empty()),
             ("Area", after.area.is_none()),
             ("Collider", after.collider.is_none()),
+            ("Trace", after.trace.is_none()),
             ("Body", after.body.is_none() && after.character.is_none()),
             (
                 "Character",
@@ -274,6 +278,7 @@ impl Editor {
                                 });
                             }
                             "Area" => after.area = Some(Box::default()),
+                            "Trace" => after.trace = Some(Box::default()),
                             "Collider" => after.collider = Some(Collider3::default()),
                             "Body" => {
                                 after.body = Some(Body3::default());

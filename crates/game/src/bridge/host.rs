@@ -453,12 +453,14 @@ local function tell(id: number, event: string, state, name, other, bump, madeOf)
 	end
 	if other ~= nil then
 		if bump ~= nil then
-			local x, y, nx, ny, speed, strength = table.unpack(bump)
+			local in3d = #bump == 8
+			local n = if in3d then 3 else 2
+			local point = if in3d then V.vector3 else v2
 			local how = {
-				point = v2(x, y),
-				normal = v2(nx, ny),
-				speed = speed,
-				strength = strength,
+				point = point(table.unpack(bump, 1, n)),
+				normal = point(table.unpack(bump, n + 1, 2 * n)),
+				speed = bump[2 * n + 1],
+				strength = bump[2 * n + 2],
 				material = option("Material", madeOf),
 			}
 			send(e, event, entity(other), V.attach_with("Bump", {}, how))

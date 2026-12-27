@@ -56,7 +56,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `body.rs` | The Body part: what makes an entity fall, stack, roll and be knocked about, and what's wrong with its settings. |
 | `bodies.rs` | The game's side of the physics (`crates/physics`): tells it about bodies, colliders and ground, steps it, and writes back where everything went and what happened. |
 | `solid3.rs` | The Collider and Body parts in a 3D level, and what's wrong with their settings. |
-| `areas3.rs` | An area in a 3D level: a room with water, wind, a gravity of its own, a pull or thick air in it. |
+| `areas3.rs` | An area in a 3D level: a room with water, wind, a gravity of its own, a pull or thick air in it, and who is inside it. |
 | `bodies3.rs` | The level's side of the 3D physics (`crates/physics3d`): tells it about bodies, colliders and what's in them, steps it, and writes back where everything went. |
 | `body_calls3.rs` | What game code asks of bodies and characters in a 3D level: speed, knocks, rest, what they touch and stand on. |
 | `body_ground.rs` | A tile map's edges traced as ground for bodies, so nothing trips where two tiles meet. |
@@ -83,6 +83,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `materials.rs` | The project's materials: how what's made of them grips, bounces and weighs, which hits are felt, and what's heard sliding. |
 | `traces.rs` | The Trace part: a line from an entity that says what's first in its way. |
 | `rays.rs` | The first thing along a line. |
+| `pointing3.rs` | What the mouse points at in a 3D level, and what an entity's Trace meets there. |
 | `zones.rs` | Trigger zones: who's inside. |
 | `character.rs` | The ready-made character, side-on and from above. |
 | `character3.rs` | The ready-made character of a 3D level (running, jumping, stairs, crouching, pushing, swimming, flying, standing any way up) and the camera that goes round what it's in. How it's moved is `physics3d`'s `walker.rs`. |

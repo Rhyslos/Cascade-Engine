@@ -12,12 +12,13 @@ use game::areas3::Area3;
 use game::in3d::{In3d, Place3, SIZES, along};
 
 /// What an area may do, the one asked for most first.
-pub(super) const ALL: [What; 5] = [
+pub(super) const ALL: [What; 6] = [
     What::Water,
     What::Wind,
     What::Gravity,
     What::Pull,
     What::Slow,
+    What::Notices,
 ];
 
 /// What each does, on the card.
@@ -32,6 +33,9 @@ fn about(does: What) -> &'static str {
         }
         What::Pull => "Pulls to its middle, or pushes away with a strength under 0.",
         What::Slow => "Slows whatever goes through it.",
+        What::Notices => {
+            "Does nothing by itself: code hears what comes in and goes out, as of every area."
+        }
     }
 }
 
@@ -64,7 +68,7 @@ pub(super) fn carry(own: &mut Area3, before: &Area3, after: &Area3, dragged: boo
             }
         )+ };
     }
-    carry!(strength round reach adds heavy colour off);
+    carry!(strength round reach adds heavy colour layers ball off);
 }
 
 /// Draws the room of `area`, standing at `place`, and which way it goes.
@@ -75,14 +79,18 @@ pub(super) fn draw(
     area: &Area3,
     ink: Color32,
 ) {
-    let [w, h, d] = area.size;
+    let [w, mut h, d] = area.size;
+    if area.is_ball() {
+        h = w;
+        draw_ball(painter, view, place, 0.5 * w, ink);
+    }
     let corner = |n: usize| {
         let share = |bit: usize| (n >> bit & 1) as f32;
         place.point([(share(0) - 0.5) * w, share(1) * h, (share(2) - 0.5) * d])
     };
     for n in 0..8 {
         for bit in 0..3 {
-            if n >> bit & 1 == 0 {
+            if n >> bit & 1 == 0 && !area.is_ball() {
                 line3(painter, view, [corner(n), corner(n | 1 << bit)], ink);
             }
         }
@@ -99,6 +107,26 @@ pub(super) fn draw(
         for turn in [1.0, -1.0] {
             let back = along(along(to, way, -0.2 * far), across, 0.12 * far * turn);
             line3(painter, view, [to, back], ink);
+        }
+    }
+}
+
+/// Draws three rings round a ball `round` big, standing at `place`.
+fn draw_ball(painter: &egui::Painter, view: &View3, place: &Place3, round: f32, ink: Color32) {
+    const SIDES: u32 = 48;
+    let way = |n: u32| {
+        let turn = game::in3d::Turn3::from_degrees([0.0, 360.0 * n as f32 / SIDES as f32, 0.0]);
+        [turn.0[2][0] * round, turn.0[2][2] * round]
+    };
+    for n in 0..SIDES {
+        let ([a, b], [c, d]) = (way(n), way(n + 1));
+        for ends in [
+            [[a, 0.0, b], [c, 0.0, d]],
+            [[a, b, 0.0], [c, d, 0.0]],
+            [[0.0, a, b], [0.0, c, d]],
+        ] {
+            let ends = ends.map(|p| place.point(along(p, [0.0, round, 0.0], 1.0)));
+            line3(painter, view, ends, ink);
         }
     }
 }
@@ -163,6 +191,7 @@ impl Editor {
         picked: &Picked,
         now: &mut In3d,
     ) -> bool {
+        let layers = self.layer_names();
         let Some(area) = now.area.as_deref_mut() else {
             return false;
         };
@@ -181,7 +210,7 @@ impl Editor {
                     ui.close();
                 }
             },
-            |ui| area_rows(ui, &mut rows, area),
+            |ui| area_rows(ui, &mut rows, area, &layers),
         );
         let holding = rows.holding;
         if remove.get() {
@@ -199,13 +228,14 @@ impl Editor {
         };
         let name = match does {
             What::Slow => "ThickAir",
+            What::Notices => "Zone",
             other => other.name(),
         };
         self.add3(name, "Add an area", made);
     }
 }
 
-fn area_rows(ui: &mut egui::Ui, rows: &mut Rows<'_>, area: &mut Area3) {
+fn area_rows(ui: &mut egui::Ui, rows: &mut Rows<'_>, area: &mut Area3, layers: &[String]) {
     fields::row(ui, "Does", |ui| {
         let mut at = ALL.iter().position(|d| *d == area.does).unwrap_or(0);
         let names = ALL.map(What::name);
@@ -218,8 +248,16 @@ fn area_rows(ui: &mut egui::Ui, rows: &mut Rows<'_>, area: &mut Area3) {
         }
     });
     widgets::sentence(ui, about(area.does));
-    let sides = [(Axis::W, "wide"), (Axis::H, "high"), (Axis::D, "deep")];
-    rows.three(ui, "Room", sides, &mut area.size, SIZES);
+    if area.is_ball() {
+        rows.number(ui, ("Room", " m across"), &mut area.size[0], SIZES);
+    } else {
+        let sides = [(Axis::W, "wide"), (Axis::H, "high"), (Axis::D, "deep")];
+        rows.three(ui, "Room", sides, &mut area.size, SIZES);
+    }
+    if area.does != What::Water {
+        let r = fields::checkbox_row(ui, "A ball", &mut area.ball);
+        rows.pending.note(&r, || rows.picked.change("area"));
+    }
     let ways = [(Axis::X, "across"), (Axis::Y, "up"), (Axis::Z, "forward")];
     let any = [-HARDEST, HARDEST];
     match area.does {
@@ -253,7 +291,13 @@ fn area_rows(ui: &mut egui::Ui, rows: &mut Rows<'_>, area: &mut Area3) {
             rows.number(ui, ("Fades by", " m"), &mut area.reach, [0.0, SIZES[1]]);
         }
         What::Slow => rows.number(ui, ("Slows", ""), &mut area.strength, [0.0, HARDEST]),
+        What::Notices => {}
     }
+    fields::row(ui, "Layers", |ui| {
+        if fields::layers(ui, &mut area.layers, layers) {
+            rows.pending.step = Some(rows.picked.change("area's layers"));
+        }
+    });
     fields::row(ui, "On", |ui| {
         let mut on = !area.off;
         let r = fields::checkbox_words(ui, "Area is on", "Does it now", &mut on);

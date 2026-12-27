@@ -1120,6 +1120,16 @@ impl World {
                 .filter_map(both)
                 .map(|(a, b)| Happened::Touched(a, b)),
         );
+        happened.extend(report.hits.iter().filter_map(|hit| {
+            Some(Happened::Bumped3 {
+                a: name(&hit.a)?,
+                b: name(&hit.b)?,
+                at: hit.at.near().three(),
+                way: hit.way.three(),
+                speed: hit.speed,
+                knock: hit.knock,
+            })
+        }));
         happened.append(&mut bodies.told);
         happened.extend(report.slept.iter().filter_map(name).map(Happened::Rested));
         happened.extend(report.woke.iter().filter_map(name).map(Happened::Woke));

@@ -41,7 +41,7 @@ return {
 					V.stop(
 						"entity.inside() is for an entity with a zone, and "
 							.. (engine.name(id) or "this one")
-							.. " has none: give it one in Properties, with + Component › Zone."
+							.. " has none: give it one in Properties, with + Component › Zone, or Area in a 3D game."
 					)
 				end
 				numbers = {}
@@ -63,7 +63,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     call!(lua, engine, "inside", |lua, number: f64| {
         context(lua, |c| {
             let zone = from_number(&c.world, number)?;
-            c.world.get(zone)?.zone.as_ref()?;
+            is_one(c.world.get(zone)?).then_some(())?;
             Some(
                 c.inside
                     .range((zone, crate::world::EntityId::from_bits(0))..)
@@ -74,6 +74,11 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         })
     });
     Ok(())
+}
+
+/// Whether things can be inside `entity`: it has a zone, or in 3D an area.
+fn is_one(entity: &crate::world::Entity) -> bool {
+    entity.zone.is_some() || entity.in3d.as_ref().is_some_and(|is| is.area.is_some())
 }
 
 impl Context {
@@ -93,8 +98,7 @@ impl Context {
                 before
                     .difference(&now)
                     .filter(|(zone, who)| {
-                        self.world.get(*who).is_some()
-                            && self.world.get(*zone).is_some_and(|z| z.zone.is_some())
+                        self.world.get(*who).is_some() && self.world.get(*zone).is_some_and(is_one)
                     })
                     .map(|&(zone, who)| (zone, who, false)),
             )

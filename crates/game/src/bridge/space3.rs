@@ -54,7 +54,9 @@ const KEPT_OF_ENTITY: &[&str] = &[
     "Parted",
     "Rested",
     "Woke",
+    "Bumped",
     "Crushed",
+    "inside",
     "Landed",
     "HitWall",
     "Jumped",
@@ -87,7 +89,15 @@ const KEPT_OF_ENTITY: &[&str] = &[
 const NOT_OF_WORLD: &[&str] = &["tileMap", "setLight", "light", "setLook", "look", "visit"];
 
 /// What an entity in 3D has of its own.
-const OF_ENTITY: &str = "    -- Where it is, in metres, across, up and forward; relative to its parent, if it has one.
+const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes into it.
+    event Entered(Entity who);
+    -- Sent by an area as something goes out of it.
+    event Exited(Entity who);
+    -- Sent as it comes into an area.
+    event EnteredZone(Entity zone);
+    -- Sent as it goes out of an area.
+    event LeftZone(Entity zone);
+    -- Where it is, in metres, across, up and forward; relative to its parent, if it has one.
     Vector3 position: [0, 0, 0];
     -- How it's turned, in degrees about x, y and z; relative to its parent, if it has one.
     Rotation turn: [0, 0, 0];
@@ -99,6 +109,10 @@ const OF_ENTITY: &str = "    -- Where it is, in metres, across, up and forward; 
     bool frozen: false;
     -- Its ready-made character flies: nothing pulls it down, and it goes where the camera looks.
     bool characterFlies: false;
+    -- Whether its Trace looks.
+    bool traceOn: true;
+    -- Where its Trace ends, from its own place: it goes along as the entity turns.
+    Vector3 traceTo: [0, 0.5, 3];
     -- Its shape's colour.
     Colour colour: [1, 1, 1];
     -- How fast it goes, in metres a second. Set, its body goes that fast.
@@ -134,6 +148,8 @@ const OF_ENTITY: &str = "    -- Where it is, in metres, across, up and forward; 
     method bool isCrouching() { return false; }
     -- How deep under water its place is, in metres: 0 out of it.
     method float depth() { return 0; }
+    -- What its Trace meets first now, or nothing.
+    method Hit trace() { return nothing; }
     -- The first thing on the line between two places, itself left out, or nothing.
     method Hit lineTrace(Vector3 from, Vector3 to, Array(int) onLayers: nothing) { return nothing; }
     -- The first thing it would meet going this far, as a box round it, or nothing.
@@ -165,6 +181,14 @@ const OF_WORLD: &str =
     method Array(Vector3) throwPath(Vector3 from, Vector3 speed, float seconds: 1, float gravityShare: 1, float radius: 0, Array(int) onLayers: nothing, Array(Entity) but: nothing) { return []; }
 ";
 
+/// What `Input` in 3D has of its own.
+const OF_INPUT: &str = "    -- Where the mouse points: on the first solid thing under it, or a kilometre off. While the
+    -- game holds the mouse, it's the middle of the picture that points.
+    method Vector3 pointer() { return [0, 0, 0]; }
+    -- What the mouse points at: the first solid thing under it, or nothing.
+    method Hit pointed() { return nothing; }
+";
+
 /// The modules only a 3D game has.
 const OWN: &str = "-- The camera the game's seen through.
 export single module Camera {
@@ -172,6 +196,18 @@ export single module Camera {
     method Vector3 position() { return [0, 0, 0]; }
     -- How it's turned.
     method Rotation turn() { return [0, 0, 0]; }
+}
+
+-- How two things came together, as `Bumped` tells it.
+export module Bump {
+    -- Where they met, in the world.
+    Vector3 point: [0, 0, 0];
+    -- Which way what was bumped into faces there.
+    Vector3 normal: [0, 0, 0];
+    -- How fast they came together, in metres a second.
+    float speed: 0;
+    -- How hard: the weight it stopped, times how fast.
+    float strength: 0;
 }
 
 -- What a line met: where, which way it faces there, and how far along; its `entity` is what
@@ -265,6 +301,7 @@ pub(super) fn library(flat: &str) -> String {
                     made.push_str(match module {
                         "Entity" => OF_ENTITY,
                         "World" => OF_WORLD,
+                        "Input" => OF_INPUT,
                         _ => "",
                     });
                     made.push_str("}\n");
@@ -282,6 +319,7 @@ pub(super) fn library(flat: &str) -> String {
                 "Entity" => KEPT_OF_ENTITY.contains(&name),
                 "World" => !member.contains("Vector2") && !NOT_OF_WORLD.contains(&name),
                 "Sound" => !member.contains("Vector2"),
+                "Input" => name != "pointer",
                 _ => true,
             };
             if kept && stays {
@@ -410,7 +448,7 @@ for _, name in { "weight", "gravity", "grip", "bounce" } do
 		check(engine.set_number3(id, name, value))
 	end
 end
-for _, name in { "characterOn", "characterFlies", "areaOn", "bodyOn", "colliderOn", "frozen" } do
+for _, name in { "characterOn", "characterFlies", "areaOn", "bodyOn", "colliderOn", "frozen", "traceOn" } do
 	get[name] = function(id)
 		local value, problem = engine.switch3(id, name)
 		check(problem)
@@ -419,6 +457,13 @@ for _, name in { "characterOn", "characterFlies", "areaOn", "bodyOn", "colliderO
 	set[name] = function(id, value)
 		check(engine.set_switch3(id, name, value == true))
 	end
+end
+get.traceTo = function(id)
+	local x, y, z = engine.trace_to3(id)
+	return v3(x, y, z)
+end
+set.traceTo = function(id, value)
+	engine.trace_to3(id, needs(value, "entity.traceTo", "a place beside the entity, like `[0, 0.5, 3]`"))
 end
 get.position = function(id)
 	return v3(engine.place3(id, "position"))
@@ -530,6 +575,10 @@ return {
 			local id = engine.stands_on3(ids[e])
 			return if id == nil then nil else E.entity(id)
 		end,
+		trace = function(e)
+			check(select(2, engine.switch3(ids[e], "traceOn")))
+			return met(engine.traced3(ids[e]))
+		end,
 		lineTrace = function(e, from, to, layers)
 			return going("entity.lineTrace( … )", from, to, layers, V.list({ e }, "Entity"), "point")
 		end,
@@ -590,6 +639,14 @@ return {
 			end,
 			setGravity = function(_, pull)
 				engine.set_gravity3(needs(pull, "World.setGravity( … )", "a pull across, up and forward, like `[0, -20, 0]`"))
+			end,
+		},
+		Input = {
+			pointer = function(_)
+				return v3(engine.pointer3())
+			end,
+			pointed = function(_)
+				return met(engine.pointed3())
 			end,
 		},
 		Colliders = {
@@ -781,6 +838,7 @@ fn switch(c: &mut Context, id: f64, name: &str, on: Option<bool>) -> Result<bool
         "areaOn" => "Area",
         "bodyOn" | "frozen" => "Body",
         "colliderOn" => "Collider",
+        "traceOn" => "Trace",
         _ => "Character",
     };
     let id = with(c, id, (&tool, needs), |is| read_switch(is, name).is_some())?;
@@ -805,6 +863,7 @@ fn read_switch(is: &In3d, name: &str) -> Option<bool> {
     let body = is.body.as_ref();
     match name {
         "areaOn" => is.area.as_ref().map(|a| !a.off),
+        "traceOn" => is.trace.as_ref().map(|t| !t.off),
         "bodyOn" => body.map(|b| !b.off),
         "frozen" => body.map(|b| b.going.is_some_and(|g| g.frozen)),
         "colliderOn" => is.collider.as_ref().map(|c| !c.off),
@@ -816,6 +875,9 @@ fn read_switch(is: &In3d, name: &str) -> Option<bool> {
 fn set_switch(is: &mut In3d, name: &str, on: bool) {
     if let Some(area) = is.area.as_mut().filter(|_| name == "areaOn") {
         area.off = !on;
+    }
+    if let Some(trace) = is.trace.as_mut().filter(|_| name == "traceOn") {
+        trace.off = !on;
     }
     if let Some(collider) = is.collider.as_mut().filter(|_| name == "colliderOn") {
         collider.off = !on;
@@ -929,6 +991,54 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             let named = Named::new(&ctx.world, &but);
             numbers_of(ctx.world.sweep3(&asked, [a, b, c], [d, e, f], named.of()))
         })
+    });
+    call!(lua, engine, "pointed3", |lua, (): ()| {
+        context(lua, |c| {
+            let at = c.frame.pointer.filter(|_| !c.frame.on_screen)?;
+            numbers_of(c.world.pointed3(at))
+        })
+    });
+    call!(lua, engine, "pointer3", |lua, (): ()| {
+        context(lua, |c| {
+            let at = c.frame.pointer.unwrap_or_default();
+            let hit = c.world.pointed3(at).map(|hit| hit.point);
+            let far = || {
+                let (from, way) = c.world.points3(at)?;
+                Some(crate::in3d::along(from, way, crate::pointing3::POINTS))
+            };
+            let [x, y, z] = hit.or_else(far).unwrap_or_default().map(wide);
+            (x, y, z)
+        })
+    });
+    call!(lua, engine, "traced3", |lua, id: f64| {
+        context(lua, |c| {
+            let id = found(c, id).ok()?;
+            numbers_of(c.world.traced3(id))
+        })
+    });
+    call!(lua, engine, "trace_to3", |lua,
+                                     (id, x, y, z): (
+        f64,
+        Option<f64>,
+        Option<f64>,
+        Option<f64>
+    )| {
+        let to = match (x, y, z) {
+            (Some(x), Some(y), Some(z)) => Some(kept("entity.traceTo", x, y, z)?),
+            _ => None,
+        };
+        context(lua, |c| {
+            let read = |is: &In3d| is.trace.as_ref().map(|t| t.to);
+            let id = with(c, id, ("entity.traceTo", "Trace"), |is| is.trace.is_some())?;
+            let trace = c.world.get_mut(id);
+            let trace = trace.and_then(|e| e.in3d.as_deref_mut()?.trace.as_mut());
+            if let Some((trace, to)) = trace.zip(to) {
+                trace.to = to;
+            }
+            let [x, y, z] = c.world.in3d(id).and_then(read).unwrap_or_default();
+            Ok::<_, String>((wide(x), wide(y), wide(z)))
+        })
+        .and_then(|read| read.map_err(mlua::Error::runtime))
     });
     call!(lua, engine, "sweep_entity3", |lua,
                                          (id, x, y, z, but): (

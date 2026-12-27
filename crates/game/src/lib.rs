@@ -63,6 +63,7 @@ pub mod paths;
 pub mod patterns;
 pub mod placed_sounds;
 pub mod pointing;
+pub mod pointing3;
 pub mod projectiles;
 pub mod random;
 pub mod rays;

@@ -191,8 +191,9 @@ pub(super) enum Carried {
     Bump {
         /// The entity.
         other: EntityId,
-        /// The point, the normal, the speed and the strength.
-        how: [f32; 6],
+        /// The point, the normal, the speed and the strength: the first two of
+        /// two numbers each, or three in a 3D game.
+        how: Vec<f32>,
         /// What the entity is made of there, by name.
         made_of: String,
     },
