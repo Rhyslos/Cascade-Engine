@@ -531,7 +531,8 @@ impl Editor {
         let (id, start) = drag.starts[0];
         let far = dot(along(to, drag.from, -1.0), start.turn.0[axis]) / start.size;
         let share = if axis == 1 { 1.0 } else { 2.0 };
-        let measures = stepped(drag.measured[axis] + far * share, step).clamp(SIZES[0].max(step), SIZES[1]);
+        let measures =
+            stepped(drag.measured[axis] + far * share, step).clamp(SIZES[0].max(step), SIZES[1]);
         let shape = self
             .world
             .get_mut(id)
