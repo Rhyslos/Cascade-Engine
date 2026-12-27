@@ -60,6 +60,7 @@ const KEPT: &[&str] = &[
     "Moment",
     "Moments",
     "Animation",
+    "FrameEvent",
     "Bone",
 ];
 
@@ -72,6 +73,7 @@ const KEPT_OF_ENTITY: &[&str] = &[
     "Bumped",
     "Crushed",
     "JointBroke",
+    "Frame",
     "AnimationEnded",
     "Dropped",
     "carried",

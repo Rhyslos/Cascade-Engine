@@ -22,7 +22,6 @@ use crate::ui::{frame, widgets};
 use eframe::egui::{self, Color32, Rect, Stroke, Ui, vec2};
 use eframe::egui_wgpu;
 use game::model_is::{Faces, MODEL_SIZES, ModelIs, StandsOn};
-use game::moves3::Moves3;
 use render::solid::{MeshId, Solid, Stands};
 use std::sync::Arc;
 
@@ -57,7 +56,7 @@ pub(super) struct ModelPage {
     solids: bool,
     /// The piece picked.
     picked: Option<usize>,
-    motion: Motion,
+    pub(super) motion: Motion,
     alone: Option<Alone>,
 }
 
@@ -139,20 +138,21 @@ impl Editor {
         else {
             return false;
         };
-        match library.set_model(&open.path, &open.file) {
-            Ok(()) => {
-                open.unsaved = false;
-                true
-            }
-            Err(why) => {
-                self.message = Some(format!("Couldn't save {}: {why}", open.name));
-                false
-            }
+        let was = library.at(&open.path).and_then(|entry| entry.model.clone());
+        if let Err(why) = library.set_model(&open.path, &open.file) {
+            self.message = Some(format!("Couldn't save {}: {why}", open.name));
+            return false;
         }
+        open.unsaved = false;
+        let (id, is) = (open.id, open.file.clone());
+        if let Some(id) = id {
+            self.follow_animations(id, &was.unwrap_or_default(), &is);
+        }
+        true
     }
 
     /// Has every one of the model in front seen as it is now.
-    fn see_model(&mut self) {
+    pub(super) fn see_model(&mut self) {
         if let Some(open) = self.model_page.files.front()
             && let Some(id) = open.id
         {
@@ -194,7 +194,8 @@ impl Editor {
         let names = self.material_file_choices();
         let mut picked = self.model_page.picked;
         let mut motion = std::mem::take(&mut self.model_page.motion);
-        let mut dropped = None;
+        let known = id.and_then(|id| self.models.known3(id)).cloned();
+        let (mut dropped, mut asked) = (None, None);
         egui::ScrollArea::vertical()
             .id_salt("model's parts")
             .auto_shrink([false, false])
@@ -218,15 +219,18 @@ impl Editor {
                 let Some(moves) = &about.moves else {
                     return;
                 };
+                if let Some(known) = known.as_ref().filter(|_| !moves.animations.is_empty()) {
+                    section(ui, "Animations", known.owns().count());
+                    asked = motion.animation_rows(ui, known);
+                }
                 section(ui, "Bones", moves.skeleton.bones.len());
                 motion.bone_rows(ui, &moves.skeleton);
-                if !moves.animations.is_empty() {
-                    section(ui, "Animations", moves.animations.len());
-                    motion.animation_rows(ui, &moves.animations);
-                }
             });
         self.model_page.picked = picked;
         self.model_page.motion = motion;
+        if let Some(((key, asked), known)) = asked.zip(known) {
+            self.change_animation(&known, &key, asked);
+        }
         if let Some((own, dragged)) = dropped {
             self.model_wears(&own, &dragged);
         }
@@ -238,6 +242,14 @@ impl Editor {
             return;
         };
         self.keep_models(ui.ctx());
+        let known = self.models.known3(id).cloned();
+        let seconds = ui.input(|i| i.stable_dt).min(0.1);
+        let mut area = area;
+        if let Some(known) = &known {
+            let went = self.model_page.motion.go_on(known, seconds);
+            self.hear_moments(known, &went);
+            area = self.animation_foot(ui, area, known);
+        }
         let drawn = self.drawn3.get_or_insert_with(|| Drawn3::new(gpu));
         if drawn.put_models_of(&mut self.models, (&self.world, Some(id)), gpu) {
             drawn.changed = true;
@@ -253,22 +265,13 @@ impl Editor {
         };
         let clay = page.seen_as != SeenAs::Lit;
         let mut set = set_of(about, clay);
-        let seconds = ui.input(|i| i.stable_dt).min(0.1);
-        let moves = about.moves.as_deref();
-        let animations = moves.map_or(&[][..], |moves| &moves.animations);
-        let shown = page.motion.shown(animations).map(|a| a.name.clone());
-        let round = shown
-            .as_ref()
-            .map(|name| goes_round(&open.file, moves, name));
-        if page
-            .motion
-            .go_on(animations, seconds, round.unwrap_or(true))
-        {
+        let moves = known.as_ref().filter(|known| known.moves.is_some());
+        if page.motion.going {
             ui.ctx().request_repaint();
         }
-        let places = moves.map(|moves| {
+        let places = moves.zip(about.moves.as_deref()).map(|(known, moves)| {
             let skeleton = &moves.skeleton;
-            let places = skeleton.places(&page.motion.pose(skeleton, animations));
+            let places = skeleton.places(&page.motion.pose(known));
             set.hooks = skeleton.hung(&places).collect();
             places
         });
@@ -296,7 +299,6 @@ impl Editor {
         }
         let response = page.stage.show(ui, area, gpu, drawn, &set);
         let sight = page.stage.sight(&set, area);
-        let known = self.models.known3(id);
         let on_card = drawn.models_on_card();
         // Its triangles as they're seen.
         let triangles = || on_card.bent(id.as_str(), &set.hooks);
@@ -322,7 +324,7 @@ impl Editor {
             }
         }
         if page.solids
-            && let Some(known) = known
+            && let Some(known) = &known
         {
             match known.shell.cut_soon(open.file.pieces.unwrap_or(0).max(1)) {
                 Some(pieces) => {
@@ -336,16 +338,14 @@ impl Editor {
                 None => ui.ctx().request_repaint_after(STILL_CUTTING),
             }
         }
-        if let Some((skeleton, places)) = moves.map(|m| &m.skeleton).zip(places.as_ref())
+        let skeleton = about.moves.as_deref().map(|moves| &moves.skeleton);
+        if let Some((skeleton, places)) = skeleton.zip(places.as_ref())
             && page.motion.bones
         {
             page.motion.draw_bones(&over, &sight, skeleton, places);
         }
         page.pills(ui, area, moves.is_some());
-        let mut goes = round.unwrap_or(true);
-        let above = page.motion.bar(ui, area, animations, &mut goes);
-        let turned = shown.filter(|_| round.is_some_and(|round| round != goes));
-        label(&over, above, &said.join(" · "));
+        label(&over, area, &said.join(" · "));
         let dropped = material_over(ui, area).and_then(|dragged| {
             let at = ui.input(|i| i.pointer.latest_pos())?;
             let own = &about.materials[about.pieces.get(under(at)?)?.material].name;
@@ -353,14 +353,6 @@ impl Editor {
         });
         if let Some((own, dragged)) = dropped {
             self.model_wears(&own, &dragged);
-        }
-        if let Some(name) = turned
-            && let Some(open) = self.model_page.files.front_mut()
-        {
-            open.steps.note(open.file.clone());
-            open.unsaved = true;
-            open.file.rounds.insert(name, goes);
-            self.see_model();
         }
     }
 
@@ -375,7 +367,14 @@ impl Editor {
         else {
             return;
         };
-        let head = frame::column_head(ui, area, "Properties", &name, "");
+        let known = id.and_then(|id| self.models.known3(id)).cloned();
+        let own = known.as_ref().and_then(|k| self.model_page.motion.own(k));
+        let title = own.map_or(name.clone(), |own| format!("{name} · {}", own.name));
+        let head = frame::column_head(ui, area, "Properties", &title, "");
+        if let Some((own, known)) = own.zip(known.as_ref()) {
+            self.animation_properties(ui, head, (&own, known));
+            return;
+        }
         let materials = self.material_file_choices();
         let worn: Vec<AssetId> = self.model_page.worn().collect();
         let balls: Vec<(AssetId, Option<egui::TextureId>)> =
@@ -520,12 +519,6 @@ fn section(ui: &mut Ui, title: &str, count: usize) {
         text::row(),
         ink,
     );
-}
-
-/// Whether the animation `name` goes round: as its page says, or as it's made.
-fn goes_round(is: &ModelIs, moves: Option<&Moves3>, name: &str) -> bool {
-    let made = || moves.and_then(|m| Some(m.animation(name)?.1));
-    is.rounds.get(name).copied().or_else(made).unwrap_or(true)
 }
 
 /// The stage for a model: its middle, how far it reaches, and its floor, where

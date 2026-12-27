@@ -15,6 +15,7 @@ pub(crate) mod icons;
 pub(crate) mod look_around;
 pub(crate) mod ribbon;
 pub(crate) mod theme;
+pub(crate) mod timeline;
 pub(crate) mod tool_bar;
 pub(crate) mod widgets;
 pub(crate) mod window_painter;

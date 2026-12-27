@@ -3,11 +3,13 @@
 //! code turns. One place says how a skeleton stands at any moment, in layers,
 //! each free to change what the one before it said.
 
-use crate::in3d::V3;
+use crate::animation_is::{Facts, MomentAt, over_ground};
+use crate::in3d::{Known3, V3};
 use crate::kinds::Kind;
 use crate::world::{EntityId, World};
-use models::{Animation, Model, Pose, Rows, Skeleton, Stand};
+use models::{Animation, Model, Pose, Rows, Skeleton};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// How long one animation eases into the next as made, in seconds.
@@ -20,8 +22,11 @@ pub const SPEEDS: [f32; 2] = [0.0, 20.0];
 const MOST_AT_ONCE: usize = 4;
 /// How many are played over bones at once.
 const MOST_OVER: usize = 8;
-/// An animation whose end is this near its start goes round by itself.
-const MEETS: f32 = 0.02;
+/// Game code hears nothing at an animation's very end but that it ended: what's
+/// marked this near it is heard with that.
+const END: f32 = 1.0e-3;
+/// A moment marked this near a foot coming down is that step's, in seconds.
+const OF_STEP: f32 = 0.12;
 
 /// A model's skeleton and animations, by the names code has for them.
 #[derive(Debug, Clone, PartialEq)]
@@ -30,8 +35,8 @@ pub struct Moves3 {
     pub skeleton: Skeleton,
     /// Its animations.
     pub animations: Vec<Animation>,
-    /// For each, whether it ends as it starts.
-    round: Vec<bool>,
+    /// What each says by itself.
+    pub facts: Vec<Facts>,
 }
 
 /// `name`, from a model's file, as code can use it: `mixamorig:Left Arm` is
@@ -69,18 +74,6 @@ pub fn code_names<'a>(names: impl Iterator<Item = &'a str>, or: &str) -> Vec<Str
         .collect()
 }
 
-/// Whether `animation` of `skeleton` ends as it starts.
-fn goes_round(skeleton: &Skeleton, animation: &Animation) -> bool {
-    let [mut start, mut end] = [skeleton.rest(), skeleton.rest()];
-    animation.put(0.0, &mut start);
-    animation.put(animation.long, &mut end);
-    let near = |(a, b): (&Stand, &Stand)| {
-        let alike: f32 = a.turn.iter().zip(b.turn).map(|(a, b)| a * b).sum();
-        alike.abs() > 1.0 - MEETS * MEETS
-    };
-    start.iter().zip(&end).all(near)
-}
-
 impl Moves3 {
     /// `model`'s: none if it has no bones.
     pub fn of(model: &Model) -> Option<Self> {
@@ -95,18 +88,12 @@ impl Moves3 {
         for (animation, name) in animations.iter_mut().zip(names) {
             animation.name = name;
         }
-        let round = animations.iter().map(|a| goes_round(&skeleton, a));
+        let facts = animations.iter().map(|a| Facts::of(&skeleton, a));
         Some(Self {
-            round: round.collect(),
+            facts: facts.collect(),
             skeleton,
             animations,
         })
-    }
-
-    /// The animation called `name`, and whether it ends as it starts.
-    pub fn animation(&self, name: &str) -> Option<(&Animation, bool)> {
-        let n = self.animations.iter().position(|a| a.name == name)?;
-        Some((&self.animations[n], self.round[n]))
     }
 
     /// Which bone is called `name`.
@@ -124,6 +111,17 @@ impl Moves3 {
     }
 }
 
+/// What an animation came to as it went on.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Came3 {
+    /// The end of one that's played once, by its name.
+    Ended(String),
+    /// What code hears it as.
+    Heard(String),
+    /// A moment, by its file's key, how strong and where in the level.
+    Moment(String, f32, V3),
+}
+
 /// An animation being played.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -136,6 +134,9 @@ pub struct Play {
     eases: f32,
     /// How far in it's eased: 1 all the way.
     share: f32,
+    /// How fast it went last, all told.
+    #[serde(default)]
+    pace: f32,
 }
 
 impl Play {
@@ -145,19 +146,31 @@ impl Play {
             at: 0.0,
             eases,
             share: if eases > 0.0 { 0.0 } else { 1.0 },
+            pace: 0.0,
         }
     }
 
-    /// Goes on by `seconds`, going `round` or not; whether it came to its end.
-    fn go_on(&mut self, seconds: f32, long: f32, round: bool) -> bool {
+    /// Goes on by `seconds` at `pace`, going `round` or not: the one or two
+    /// spells of it that went by, and whether it came to its end.
+    fn go_on(&mut self, seconds: f32, pace: f32, long: f32, round: bool) -> ([[f32; 2]; 2], bool) {
+        const NONE: [f32; 2] = [0.0; 2];
         let was = self.at;
-        self.at += seconds;
+        self.pace = pace;
+        self.at += seconds * pace;
         if round && long > 0.0 {
+            let on = self.at < long;
             self.at = self.at.rem_euclid(long);
-            return false;
+            let spells = match on {
+                true => [[was, self.at], NONE],
+                false => [[was, long], [0.0, self.at]],
+            };
+            return (spells, false);
         }
         self.at = self.at.clamp(0.0, long);
-        was < long && self.at >= long
+        let ended = was < long && self.at >= long;
+        let to = if ended { long + END } else { self.at };
+        let spell = if was < long { [was, to] } else { NONE };
+        ([spell, NONE], ended)
     }
 
     fn ease_on(&mut self, seconds: f32) {
@@ -207,6 +220,9 @@ pub struct Playing3 {
     turned: Vec<Turned>,
     /// How fast it all goes: 1 as made.
     pub speed: f32,
+    /// Where it was when it last went on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    was: Option<V3>,
 }
 
 impl Default for Playing3 {
@@ -216,8 +232,19 @@ impl Default for Playing3 {
             over: Vec::new(),
             turned: Vec::new(),
             speed: 1.0,
+            was: None,
         }
     }
+}
+
+/// What went by of an animation: which, the spells of the part of it that's
+/// played, and whether it came to its end.
+struct Went {
+    animation: String,
+    spells: [[f32; 2]; 2],
+    ended: bool,
+    /// All of the model plays it, not some bones.
+    whole: bool,
 }
 
 impl Playing3 {
@@ -246,58 +273,74 @@ impl Playing3 {
         self.plays.drain(..past);
     }
 
-    /// Goes on by `seconds`; the animations that came to their end. `round` says
-    /// of each whether it goes round.
-    fn go_on(&mut self, moves: &Moves3, seconds: f32, round: &dyn Fn(&str) -> bool) -> Vec<String> {
-        let by = seconds * self.speed;
-        let mut ended = Vec::new();
-        let long = |name: &str| moves.animation(name).map_or(0.0, |(a, _)| a.long);
+    /// Goes on by `seconds`, its model going over the ground at `going` metres a
+    /// second: what went by of each that's not on its way out.
+    fn go_on(&mut self, known: &Known3, seconds: f32, going: f32) -> Vec<Went> {
+        let speed = self.speed;
+        let mut went = Vec::new();
         let last = self.plays.len().saturating_sub(1);
         for (n, play) in self.plays.iter_mut().enumerate() {
             play.ease_on(seconds);
-            let came = play.go_on(by, long(&play.animation), round(&play.animation));
-            if came && n == last {
-                ended.push(play.animation.clone());
+            let Some(own) = known.own(&play.animation) else {
+                continue;
+            };
+            let pace = own.pace(going) * speed;
+            let (spells, ended) = play.go_on(seconds, pace, own.long(), own.round());
+            if n == last {
+                went.push(Went {
+                    animation: play.animation.clone(),
+                    spells,
+                    ended,
+                    whole: true,
+                });
             }
         }
         // Nothing's seen of those under one that's all the way in.
         if let Some(whole) = self.plays.iter().rposition(|play| play.share >= 1.0) {
             self.plays.drain(..whole);
         }
-        let speed = self.speed.max(1.0e-3);
         self.over.retain_mut(|over| {
-            let name = &over.play.animation;
-            let (long, round) = (long(name), round(name));
+            let Some(own) = known.own(&over.play.animation) else {
+                return false;
+            };
             let eases = over.play.eases.max(1.0e-3);
-            let came = over.play.go_on(by, long, round);
+            let pace = own.is.speed * speed;
+            let (spells, ended) = over.play.go_on(seconds, pace, own.long(), own.round());
             if over.leaves {
                 over.play.share -= seconds / eases;
                 return over.play.share > 0.0;
             }
             over.play.ease_on(seconds);
-            if came {
-                ended.push(over.play.animation.clone());
-            } else if !round {
+            went.push(Went {
+                animation: over.play.animation.clone(),
+                spells,
+                ended,
+                whole: false,
+            });
+            if !ended && !own.round() {
                 // Played once, it has eased out as it ends.
-                let left = (long - over.play.at) / speed;
+                let left = (own.long() - over.play.at) / pace.max(1.0e-3);
                 over.play.share = over.play.share.min(left / eases);
             }
-            !came
+            !ended
         });
-        ended
+        went
     }
 
     /// How the skeleton stands, `late` seconds ago.
-    pub fn pose(&self, moves: &Moves3, late: f32, round: &dyn Fn(&str) -> bool) -> Pose {
+    pub fn pose(&self, known: &Known3, late: f32) -> Pose {
+        let Some(moves) = known.moves.as_deref() else {
+            return Pose::new();
+        };
         let skeleton = &moves.skeleton;
         let one = |play: &Play| {
             let mut pose = skeleton.rest();
-            if let Some((animation, _)) = moves.animation(&play.animation) {
-                let mut at = play.at - late * self.speed;
-                if at < 0.0 && round(&play.animation) && animation.long > 0.0 {
-                    at += animation.long;
+            if let Some(own) = known.own(&play.animation) {
+                let mut at = play.at - late * play.pace;
+                if at < 0.0 && own.round() {
+                    at += own.long();
                 }
-                animation.put(at.max(0.0), &mut pose);
+                own.put(at.max(0.0), &mut pose);
             }
             pose
         };
@@ -415,22 +458,31 @@ impl World {
         self.known3(id)?.moves.as_ref()
     }
 
-    /// Whether the animation `name` of the model `id` shows goes round.
-    fn round3(&self, id: EntityId, name: &str) -> bool {
-        let Some(known) = self.known3(id) else {
-            return false;
-        };
-        let own = known.moves.as_ref().and_then(|m| m.animation(name));
-        let said = known.is.rounds.get(name).copied();
-        said.unwrap_or(own.is_some_and(|(_, round)| round))
-    }
-
     /// What `id` plays now, by its name: none for nothing.
     pub fn animation3(&self, id: EntityId) -> Option<&str> {
         let model = self.in3d(id)?.model.as_ref()?;
         let playing = model.playing.as_deref();
         let name = playing.map_or(model.animation.as_str(), Playing3::animation);
         Some(name).filter(|name| !name.is_empty())
+    }
+
+    /// Has all that start in an animation of the model `file` that `renames`
+    /// names, old to new, start in it still: whether any does.
+    pub fn rename_animations3(&mut self, file: &str, renames: &BTreeMap<String, String>) -> bool {
+        let mut changed = false;
+        for id in self.having(Kind::Model3) {
+            let model = self.in3d(id).and_then(|is| is.model.as_ref());
+            let model = model.filter(|model| model.file == file);
+            let Some(now) = model.and_then(|model| renames.get(&model.animation)) else {
+                continue;
+            };
+            let entity = self.get_mut(id).and_then(|e| e.in3d.as_mut());
+            if let Some(model) = entity.and_then(|is| is.model.as_mut()) {
+                model.animation.clone_from(now);
+                changed = true;
+            }
+        }
+        changed
     }
 
     fn playing3(&mut self, id: EntityId) -> Option<&mut Playing3> {
@@ -454,8 +506,7 @@ impl World {
     ) -> Result<(), String> {
         let name = name.unwrap_or_default();
         self.check_animation3(id, name)?;
-        let own = self.in3d(id).and_then(|is| is.model.as_ref());
-        let eases = eases.unwrap_or(own.map_or(EASES, |m| m.eases));
+        let eases = eases.unwrap_or_else(|| self.eases3(id, name));
         let eases = eases.clamp(0.0, MOST_EASE);
         if let Some(playing) = self.playing3(id)
             && (again || playing.animation() != name)
@@ -465,8 +516,17 @@ impl World {
         Ok(())
     }
 
+    /// How long `id` eases into the animation `name`: as that says, or its Model
+    /// card.
+    fn eases3(&self, id: EntityId, name: &str) -> f32 {
+        let known = self.known3(id).and_then(|known| known.own(name)?.is.eases);
+        let card = || self.in3d(id)?.model.as_ref().map(|m| m.eases);
+        known.or_else(card).unwrap_or(EASES)
+    }
+
     fn check_animation3(&self, id: EntityId, name: &str) -> Result<(), String> {
-        let Some(moves) = self.moves3(id) else {
+        let known = self.known3(id).filter(|known| known.moves.is_some());
+        let Some(known) = known else {
             // One that's still being read is found out about later.
             let shows = self.in3d(id).is_some_and(|is| is.model.is_some());
             return match shows && self.known3(id).is_none() {
@@ -474,10 +534,10 @@ impl World {
                 false => Err(cant(self, id, &format!("it can't play {name}"))),
             };
         };
-        if name.is_empty() || moves.animation(name).is_some() {
+        if name.is_empty() || known.own(name).is_some() {
             return Ok(());
         }
-        let own: Vec<&str> = moves.animations.iter().map(|a| a.name.as_str()).collect();
+        let own: Vec<&str> = known.owns().map(|own| own.name).collect();
         let who = self.get(id).map_or("It", |e| e.name.as_str());
         Err(match own.as_slice() {
             [] => format!("{who}'s model has no animations, so it can't play {name}."),
@@ -506,8 +566,7 @@ impl World {
     pub fn play_over3(&mut self, id: EntityId, name: &str, bone: &str) -> Result<(), String> {
         self.check_animation3(id, name)?;
         self.check_bone3(id, bone)?;
-        let eases = self.in3d(id).and_then(|is| is.model.as_ref());
-        let eases = eases.map_or(EASES, |m| m.eases);
+        let eases = self.eases3(id, name);
         let Some(playing) = self.playing3(id) else {
             return Ok(());
         };
@@ -577,41 +636,124 @@ impl World {
         Ok(())
     }
 
-    /// Has every model that plays something go on by `seconds`; those that came
-    /// to the end of one played once, and which.
-    pub(crate) fn step_moves3(&mut self, seconds: f32) -> Vec<(EntityId, String)> {
-        let mut ended = Vec::new();
+    /// How fast the model `id` goes over the ground, in metres a second: as its
+    /// character does, or as far as it came since it `was` somewhere.
+    fn going3(&self, id: EntityId, was: Option<V3>, seconds: f32) -> f32 {
+        let mut on = Some(id);
+        while let Some(at) = on {
+            let character = self.in3d(at).and_then(|is| is.character.as_ref());
+            if let Some(goes) = character.and_then(|c| c.going) {
+                return over_ground(goes.moving, goes.up);
+            }
+            on = self.get(at).and_then(|entity| entity.parent());
+        }
+        let (Some(was), Some(place)) = (was, self.place3(id)) else {
+            return 0.0;
+        };
+        let came = [0, 1, 2].map(|n| (place.at[n] - was[n]) / seconds.max(1.0e-6));
+        over_ground(came, place.turn.0[1])
+    }
+
+    /// Has every model that plays something go on by `seconds`: what each came
+    /// to.
+    pub(crate) fn step_moves3(&mut self, seconds: f32) -> Vec<(EntityId, Came3)> {
+        let mut all = Vec::new();
         for id in self.having(Kind::Model3) {
             let model = self.in3d(id).and_then(|is| is.model.as_ref());
             let plays = model.is_some_and(|m| m.playing.is_some() || !m.animation.is_empty());
             if !plays || !self.runs(id) {
                 continue;
             }
-            let Some(moves) = self.moves3(id).cloned() else {
+            let Some(known) = self.known3(id).filter(|k| k.moves.is_some()).cloned() else {
                 continue;
             };
             let Some(mut playing) = self.playing3(id).map(std::mem::take) else {
                 continue;
             };
-            let came = playing.go_on(&moves, seconds, &|name| self.round3(id, name));
+            let going = self.going3(id, playing.was, seconds);
+            playing.was = self.place3(id).map(|place| place.at);
+            let went = playing.go_on(&known, seconds, going);
             if let Some(there) = self.playing3(id) {
                 *there = playing;
             }
-            ended.extend(came.into_iter().map(|name| (id, name)));
+            for went in went {
+                self.came_to(id, &known, &went, &mut all);
+            }
         }
-        ended
+        all
+    }
+
+    /// Adds what `id` came to in what `went` by of an animation.
+    fn came_to(
+        &mut self,
+        id: EntityId,
+        known: &Known3,
+        went: &Went,
+        all: &mut Vec<(EntityId, Came3)>,
+    ) {
+        let Some(own) = known.own(&went.animation) else {
+            return;
+        };
+        let from = own.part()[0];
+        let by = |at: f32| {
+            let is_in = |[a, b]: &[f32; 2]| (from + a..from + b).contains(&at);
+            went.spells.iter().any(is_in)
+        };
+        for heard in own
+            .is
+            .hears
+            .iter()
+            .filter(|heard| by(heard.at) && !heard.name.is_empty())
+        {
+            all.push((id, Came3::Heard(heard.name.clone())));
+        }
+        let near = |a: f32, b: f32| (a - b).abs() <= OF_STEP;
+        for moment in own.is.moments.iter().filter(|moment| by(moment.at)) {
+            if !moment.hears.is_empty() {
+                all.push((id, Came3::Heard(moment.hears.clone())));
+            }
+            let is_step = own
+                .steps()
+                .any(|(at, foot)| foot == moment.bone && near(at, moment.at));
+            let at = match moment.bone.as_str() {
+                "" => self.place3(id).map(|place| place.at),
+                bone => self.bone_place3(id, bone).ok(),
+            };
+            let Some(at) = at else {
+                continue;
+            };
+            let trodden = is_step.then(|| self.trodden3(id, at)).flatten();
+            let key = trodden.unwrap_or_else(|| moment.moment.clone());
+            all.push((id, Came3::Moment(key, moment.strength, at)));
+        }
+        if went.whole && self.materials.any_steps() {
+            for (at, foot) in own.steps().filter(|(at, _)| by(*at)) {
+                let of = |m: &MomentAt| m.bone == foot && near(at, m.at);
+                if own.is.moments.iter().any(of) {
+                    continue;
+                }
+                let Ok(at) = self.bone_place3(id, foot) else {
+                    continue;
+                };
+                if let Some(key) = self.trodden3(id, at) {
+                    all.push((id, Came3::Moment(key, 1.0, at)));
+                }
+            }
+        }
+        if went.ended {
+            all.push((id, Came3::Ended(went.animation.clone())));
+        }
     }
 
     /// How the bones of the model `id` shows stand, `late` seconds ago: none for
     /// one with nothing done to it, and one without bones.
     pub fn pose3(&self, id: EntityId, late: f32) -> Option<Pose> {
         let model = self.in3d(id)?.model.as_ref()?;
-        let moves = self.moves3(id)?;
-        let round = |name: &str| self.round3(id, name);
+        let known = self.known3(id).filter(|known| known.moves.is_some())?;
         match &model.playing {
-            Some(playing) => Some(playing.pose(moves, late, &round)),
+            Some(playing) => Some(playing.pose(known, late)),
             None if model.animation.is_empty() => None,
-            None => Some(Playing3::in_one(&model.animation).pose(moves, 0.0, &round)),
+            None => Some(Playing3::in_one(&model.animation).pose(known, 0.0)),
         }
     }
 

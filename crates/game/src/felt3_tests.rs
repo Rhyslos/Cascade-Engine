@@ -179,3 +179,52 @@ fn a_shape_feels_like_the_material_it_wears_and_code_changes_both() {
     assert!(world.set_material3(id, ""));
     assert_eq!(world.material3(id), None);
 }
+
+#[test]
+fn a_foot_coming_down_is_heard_as_what_it_treads_on() {
+    use crate::animation_is::{AnimationIs, MomentAt, tests::known};
+    use crate::moves3::Came3;
+    let (mut world, _) = yard([5.0, 0.0, 0.0]);
+    let moment = MomentAt {
+        at: 0.5,
+        moment: "Dust".into(),
+        bone: "RightFoot".into(),
+        ..MomentAt::default()
+    };
+    let is = AnimationIs {
+        moments: vec![moment],
+        ..AnimationIs::default()
+    };
+    let shells: crate::in3d::Shells = [("walker".to_string(), known(is, false))].into();
+    world.set_shells(&std::sync::Arc::new(shells));
+    let walker = In3d {
+        model: Some(crate::in3d::Model3 {
+            file: "walker".into(),
+            animation: "Walk".into(),
+            ..Default::default()
+        }),
+        ..In3d::at([0.0; 3])
+    };
+    let id = add(&mut world, "Walker", walker);
+    let heard = |world: &mut World| -> Vec<String> {
+        let came = (0..60).flat_map(|_| world.step_moves3(TICK));
+        came.filter_map(|(_, came)| match came {
+            Came3::Moment(key, ..) => Some(key),
+            _ => None,
+        })
+        .collect()
+    };
+    assert_eq!(heard(&mut world), ["Dust"], "stone has no footstep yet");
+    let mut all = Material::ready_made();
+    let stone = all.iter_mut().find(|m| m.name == "Stone").unwrap();
+    stone.steps = "Clack".into();
+    world.set_materials(Materials::new(&all));
+    assert_eq!(
+        heard(&mut world),
+        ["Clack", "Clack"],
+        "both feet, by itself"
+    );
+    // In the air there's nothing to tread on.
+    world.get_mut(id).unwrap().in3d.as_mut().unwrap().position[1] = 3.0;
+    assert_eq!(heard(&mut world), ["Dust"]);
+}

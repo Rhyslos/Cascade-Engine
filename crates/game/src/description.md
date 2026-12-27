@@ -93,6 +93,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `physics_scale_tests.rs` | How long the physics takes, a tick at a time: piles, chains, water, limp people, breaking, crowds, areas, digging, asking. Ignored; run with `docs/scale.md`'s command. |
 | `material_files.rs` | A 3D game's materials as files (`.cmaterial`): how each looks, is laid, feels, sounds and is inside; reading, writing and the ready-made ones. |
 | `model_is.rs` | How a model is for every one of it, kept beside its file: its size, front and footing, what it wears in place of its file's materials, and how it's solid. |
+| `animation_is.rs` | How one of a model's animations is, for every one of it: its part, speed, moments and what code hears; and what it says by itself, its feet and how fast it goes. |
 | `moves3.rs` | How models with bones stand and move in a 3D level: what each plays, eased from one to the next, what's played over some bones, and the bones code turns. |
 | `materials.rs` | The project's materials: how what's made of them grips, bounces and weighs, which hits are felt, and what's heard sliding. |
 | `traces.rs` | The Trace part: a line from an entity that says what's first in its way. |

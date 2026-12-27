@@ -848,7 +848,7 @@ impl Bridge {
         tables: &[(String, crate::tables::Table)],
         others: &[(String, String)],
     ) -> Result<Self, ScriptError> {
-        let names = ClipNames::of(clips.values()).with(&game_names.animations);
+        let names = ClipNames::of(clips.values()).with(&game_names.models);
         let (mut files, library_text, table_notes) =
             program_files(actions, &names, tiles, game_names, tables, others);
         let left_out: Vec<&String> = actions.iter().filter(|a| !usable_action(a)).collect();

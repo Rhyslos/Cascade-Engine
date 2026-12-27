@@ -5,6 +5,7 @@
 use super::Editor;
 use crate::library::{AssetId, Entry, Library};
 use eframe::{egui, egui_wgpu};
+use game::bridge::ClipNames;
 use game::broken3::Broken3;
 use game::in3d::{Known3, Shell3, Shells};
 use game::kinds::Kind;
@@ -344,11 +345,11 @@ impl ModelFiles {
     }
 
     /// What code calls the bones of the project's models, by the models' names,
-    /// and all their animations, each once: reading only the words of those
-    /// files that changed.
-    pub(super) fn names(&mut self, library: &Library) -> (Vec<(String, Vec<String>)>, Vec<String>) {
+    /// and all their animations and what's heard in them, each once: reading
+    /// only the words of those files that changed.
+    pub(super) fn names(&mut self, library: &Library) -> (Vec<(String, Vec<String>)>, ClipNames) {
         let mut bones: Vec<(String, Vec<String>)> = Vec::new();
-        let mut animations = BTreeSet::new();
+        let (mut animations, mut events) = (BTreeSet::new(), BTreeSet::new());
         let entries = library.entries().iter();
         for entry in entries.filter(|e| e.kind == crate::library::Kind::Model) {
             let Some(id) = entry.id else {
@@ -366,14 +367,35 @@ impl ModelFiles {
                 self.names.insert(id, (stamp, own.clone()));
                 own
             });
-            animations.extend(own.1.iter().cloned());
+            let is = is_now(&self.tried, entry);
+            let unsaid = own
+                .1
+                .iter()
+                .filter(|name| !is.animations.contains_key(*name));
+            animations.extend(unsaid.cloned());
+            for (key, is) in &is.animations {
+                let in_file = if is.cut_from.is_empty() {
+                    key
+                } else {
+                    &is.cut_from
+                };
+                if own.1.contains(in_file) {
+                    animations.insert(is.called(key).to_string());
+                    events.extend(is.heard().map(str::to_string));
+                }
+            }
             let name = super::code_cards::game_name(entry.stem());
             if let Some(name) = name.filter(|name| !bones.iter().any(|(n, _)| n == name)) {
                 bones.push((name, own.0.clone()));
             }
         }
         bones.retain(|(_, own)| !own.is_empty());
-        (bones, animations.into_iter().collect())
+        let all = ClipNames {
+            clips: animations.into_iter().collect(),
+            events: events.into_iter().collect(),
+            ..ClipNames::default()
+        };
+        (bones, all)
     }
 
     /// Takes in what's been read since, and notices files that changed.

@@ -1476,6 +1476,12 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Animations of 3D models are named as 2D's are,** `Animation.Run`, without the model's name, so the same code moves a soldier and a fox. Bones have it, as 2D's have: `Bone.Hero.Head`. *Alternative:* the model's name before both.
 - **Names from a model's file are tidied for code:** `mixamorig:Left Arm` is `LeftArm`, and two of a name are told apart by a number. *Alternative:* leaving out those code can't use.
 - **One animation eases into the next over a fifth of a second as made,** said on the Model card, or for once in `entity.play(Animation.Swing, 0.05)`. *Alternative:* at once, as 2D's are.
-- **An animation that ends as it starts goes round; any other is played once,** until its Loops box on the model's page says otherwise. *Alternative:* all go round until told not to.
+- **An animation that ends as it starts goes round; any other is played once,** until Round and round on its page says otherwise. *Alternative:* all go round until told not to.
 - **What's played over some bones takes one bone and all that's on it,** and what's played once there eases out as it ends. *Alternative:* a list of bones drawn up on the model's page.
 - **Code turns a bone about the model's own right, up and forward,** whichever way the bone lies in its file, over whatever its animation does. *Alternative:* about the bone's own ways.
+- **An animation is played as fast as its model goes over the ground,** between 0.4 and 2 times, so feet don't slide. How fast it goes is read from its feet, and can be typed; 0 turns it off. *Alternative:* always as fast as made, unless code says.
+- **One that goes round and walks away in its file is kept on its spot,** and one played once goes as its file has it. *Alternative:* the page asks for each.
+- **Feet are bones named so** (foot, ankle, paw, hoof, and hands that reach the ground), or, with none named, the bones that end near the ground. *Alternative:* chosen by hand for each model.
+- **A 3D material can have a footstep, a moment,** heard wherever a foot comes down on it, with nothing to set up on the model. A moment put on a foot gives way to it. *Alternative:* only where a moment's put.
+- **One animation can be cut into several,** as many files have all of theirs in one long one: a right-click, Another cut from it. *Alternative:* cutting before it's brought in.
+- **Renaming an animation changes the levels that start in it,** once the model's page is saved. Code says the old name's gone. *Alternative:* code's changed too.

@@ -246,9 +246,7 @@ pub(super) fn animation_problems(world: &World) -> Vec<Problem> {
     shown
         .filter_map(|id| {
             let model = world.in3d(id)?.model.as_ref()?;
-            let known = world.known3(id)?;
-            let there = known.moves.as_ref();
-            let there = there.is_some_and(|moves| moves.animation(&model.animation).is_some());
+            let there = world.known3(id)?.own(&model.animation).is_some();
             if model.animation.is_empty() || there {
                 return None;
             }

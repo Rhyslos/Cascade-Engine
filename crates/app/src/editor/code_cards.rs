@@ -336,7 +336,7 @@ impl Editor {
                 languages: Vec::new(),
                 bones: of_models.0,
                 bone_clips: Vec::new(),
-                animations: of_models.1,
+                models: of_models.1,
                 pieces: picture_pieces(library),
                 looks: library
                     .entries()

@@ -408,6 +408,7 @@ fn touch_rows(
     for (label, key) in labels.into_iter().zip(&mut touch.hits) {
         file_row(ui, label, key, moments);
     }
+    file_row(ui, "A footstep", &mut touch.steps, moments);
     file_row(ui, "Slides", &mut touch.slides, sounds);
     fields::checkbox_row(ui, "Its grip and bounce always count", &mut touch.wins);
     fields::tip_line(

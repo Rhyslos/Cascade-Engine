@@ -2,6 +2,7 @@
 //! way it faces, what it stands on, the materials it wears in place of the
 //! file's, and how it's solid. Kept beside its file.
 
+use crate::animation_is::AnimationIs;
 use models::Model;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -56,10 +57,10 @@ pub struct ModelIs {
     /// own material of that name.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub materials: BTreeMap<String, String>,
-    /// Of its animations, by name, which go round and which are played once: one
-    /// that isn't here goes round if it ends as it starts.
+    /// How its animations are, by their files' names for them: one that isn't
+    /// here is as its file has it.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub rounds: BTreeMap<String, bool>,
+    pub animations: BTreeMap<String, AnimationIs>,
 }
 
 impl Default for ModelIs {
@@ -70,7 +71,7 @@ impl Default for ModelIs {
             stands: StandsOn::AsMade,
             pieces: None,
             materials: BTreeMap::new(),
-            rounds: BTreeMap::new(),
+            animations: BTreeMap::new(),
         }
     }
 }
@@ -86,6 +87,8 @@ impl ModelIs {
         };
         self.pieces = self.pieces.map(|n| n.min(crate::solid3::MOST_PIECES));
         self.materials.retain(|_, key| !key.is_empty());
+        self.animations.values_mut().for_each(AnimationIs::tidy);
+        self.animations.retain(|_, is| !is.is_as_made());
     }
 
     /// Whether `other`'s triangles stand where its own do.

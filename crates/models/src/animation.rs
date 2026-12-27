@@ -130,24 +130,30 @@ fn straight(a: V3, b: V3, share: f32) -> V3 {
     [0, 1, 2].map(|n| a[n] + (b[n] - a[n]) * share)
 }
 
+impl Track {
+    /// Has its bone `stand` as it does at `time`, in seconds, in what it moves.
+    pub fn put(&self, time: f32, stand: &mut Stand) {
+        match &self.moves {
+            Moves::At(keys) => {
+                stand.at = self.at(keys, time, straight).unwrap_or(stand.at);
+            }
+            Moves::Size(keys) => {
+                stand.size = self.at(keys, time, straight).unwrap_or(stand.size);
+            }
+            Moves::Turn(keys) => {
+                stand.turn = self.at(keys, time, turned).map_or(stand.turn, tidy);
+            }
+        }
+    }
+}
+
 impl Animation {
     /// Has the bones it moves stand in `pose` as they do at `time`, in seconds;
     /// the others are left as they are.
     pub fn put(&self, time: f32, pose: &mut [Stand]) {
         for track in &self.tracks {
-            let Some(stand) = pose.get_mut(track.bone) else {
-                continue;
-            };
-            match &track.moves {
-                Moves::At(keys) => {
-                    stand.at = track.at(keys, time, straight).unwrap_or(stand.at);
-                }
-                Moves::Size(keys) => {
-                    stand.size = track.at(keys, time, straight).unwrap_or(stand.size);
-                }
-                Moves::Turn(keys) => {
-                    stand.turn = track.at(keys, time, turned).map_or(stand.turn, tidy);
-                }
+            if let Some(stand) = pose.get_mut(track.bone) {
+                track.put(time, stand);
             }
         }
     }
