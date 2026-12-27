@@ -70,7 +70,16 @@ fn within_a_layer_the_lower_feet_are_in_front() {
 
 /// A GPU, or none on a machine without one (the test then passes,
 /// saying so).
+///
+/// The same one for every test: some drivers crash when many are made at once.
 pub(crate) fn gpu() -> Option<(wgpu::Device, wgpu::Queue)> {
+    static ONE: std::sync::OnceLock<Option<(wgpu::Device, wgpu::Queue)>> =
+        std::sync::OnceLock::new();
+    ONE.get_or_init(own_gpu).clone()
+}
+
+/// A GPU no other test has, to break.
+fn own_gpu() -> Option<(wgpu::Device, wgpu::Queue)> {
     let instance = wgpu::Instance::default();
     let adapter =
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
@@ -1072,7 +1081,7 @@ fn a_tile_never_shows_its_neighbour_in_the_set_at_any_zoom() {
 
 #[test]
 fn a_card_that_draws_is_known_to() {
-    let Some((device, queue)) = gpu() else {
+    let Some((device, queue)) = own_gpu() else {
         eprintln!("no GPU here: the drawing test didn't run");
         return;
     };
