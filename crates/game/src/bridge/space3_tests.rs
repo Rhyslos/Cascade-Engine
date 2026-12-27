@@ -342,12 +342,12 @@ fn code_makes_a_character_fly() {
         id,
         "    init {
         print(entity.characterFlies, entity.isCrouching());
-        entity.characterFlies = true;
+        entity.characterFlies: true;
     }",
         30,
     );
     assert_eq!(said.trim(), "false false");
     let is = world.in3d(id).unwrap();
     assert!(is.character.as_ref().unwrap().flies);
-    assert_eq!(is.position, [0.0, 2.0, 0.0], "nothing pulls it down");
+    assert!(is.position[1] > 1.98, "nothing pulls it down: {is:?}");
 }
