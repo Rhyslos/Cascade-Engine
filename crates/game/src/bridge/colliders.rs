@@ -406,7 +406,9 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     // an entity with no collider. Setting them says whether it had one.
     call!(lua, engine, "layers", |lua, id: f64| {
         Ok(on_entity(lua, id, |e| {
-            e.collider.as_ref().map(|c| f64::from(c.layers))
+            let flat = e.collider.as_ref().map(|c| c.layers);
+            let solid = || e.in3d.as_ref()?.layers();
+            flat.or_else(solid).map(f64::from)
         })?
         .flatten())
     });
@@ -421,6 +423,9 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             if let Some(collider) = &mut e.collider {
                 collider.layers = bits as u16;
                 had = true;
+            }
+            if let Some(is) = e.in3d.as_deref_mut() {
+                had |= is.set_layers(bits as u16);
             }
         })?;
         Ok(had)

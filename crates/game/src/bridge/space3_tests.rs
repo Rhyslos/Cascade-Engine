@@ -351,3 +351,42 @@ fn code_makes_a_character_fly() {
     assert!(is.character.as_ref().unwrap().flies);
     assert!(is.position[1] > 1.98, "nothing pulls it down: {is:?}");
 }
+
+#[test]
+fn code_asks_by_layer_and_switches_what_it_can() {
+    let (mut world, id) = yard([0.0, 0.0, 4.2]);
+    let is = world.get_mut(id).unwrap().in3d.as_deref_mut().unwrap();
+    assert!(is.set_layers(0b10));
+    let said = run(
+        &mut world,
+        id,
+        "    init {
+        print(entity.layers, entity.bodyOn, entity.colliderOn, entity.frozen);
+        print(Colliders.lineTrace([0, 0.5, 0], [0, 0.5, 9], [1]));
+        print(Colliders.lineTrace([0, 0.5, 0], [0, 0.5, 9], [2]).entity == entity);
+        print(Colliders.inBall([0, 0.5, 4], 0.4, [1]).count(), Colliders.inBall([0, 0.5, 4], 0.4).count());
+        entity.layers: [1, 3];
+        print(Colliders.lineTrace([0, 0.5, 0], [0, 0.5, 9], [3]) != nothing);
+        entity.colliderOn: false;
+        print(Colliders.lineTrace([0, 0.5, 0], [0, 0.5, 9]));
+        entity.colliderOn: true;
+        entity.frozen: true;
+        print(entity.frozen);
+    }",
+        5,
+    );
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(
+        lines,
+        [
+            "[2] true true false",
+            "nothing",
+            "true",
+            "0 1",
+            "true",
+            "nothing",
+            "true"
+        ],
+        "{said}"
+    );
+}

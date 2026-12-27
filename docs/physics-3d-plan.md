@@ -116,7 +116,7 @@ What fails gets one more try, four hours at most. The project lead chose our own
 
 11. ✅ **Asking the world:** lines, sweeps, what's in a shape, the nearest, room for something, a throw's path; and a blast, sheltered by what's in its way.
 12. ✅ **The hero whole:** carried and turned by what he stands on, shoved, crushed, crouching, flying, any way up.
-13. **Bodies in the game, whole:** copies, children, visits to other levels, saved games, and everything on their cards.
+13. ✅ **Bodies in the game, whole:** copies, children, visits to other levels, saved games, and everything on their cards.
 14. **Events, calls and nodes; zones, the mouse, the Trace part.**
 15. **The hero and his camera;** carrying and throwing.
 16. **Materials** seen and heard.

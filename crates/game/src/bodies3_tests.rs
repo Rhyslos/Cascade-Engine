@@ -257,3 +257,148 @@ fn the_sample_walls_ball_knocks_it_down_and_all_comes_to_rest() {
         assert!(at(&world, id)[1] > -0.05, "{} is in the floor", entity.name);
     }
 }
+
+#[test]
+fn what_never_meets_goes_through() {
+    let mut world = first_level();
+    let shelf = |x: f32, layers: u16, never: &[&str]| {
+        let mut is = solid([x, 1.0, 0.0], Is3::Box, [1.5, 0.2, 1.5], false);
+        let collider = is.collider.as_mut().unwrap();
+        collider.layers = layers;
+        collider.never = never.iter().map(|t| (*t).to_string()).collect();
+        is
+    };
+    put(&mut world, "Same", shelf(-4.0, 0b10, &[]));
+    put(&mut world, "Other", shelf(0.0, 0b100, &[]));
+    put(&mut world, "Sieve", shelf(4.0, 0b10, &["Sand"]));
+    let mut balls = Vec::new();
+    for (n, x) in [-4.0, 0.0, 4.0, 4.6].into_iter().enumerate() {
+        let mut ball = solid([x, 2.0, 0.0], Is3::Ball, [0.4; 3], true);
+        ball.collider.as_mut().unwrap().layers = 0b11;
+        let ball = put(&mut world, "Ball", ball);
+        if n == 2 {
+            world.get_mut(ball).unwrap().tags.push("Sand".into());
+        }
+        balls.push(ball);
+    }
+    steps(&mut world, 2.0);
+    let on = balls.iter().map(|b| at(&world, *b)[1] > 1.0);
+    assert_eq!(on.collect::<Vec<_>>(), [true, false, false, true]);
+    // Given the tag, or taken off the layer, it falls through at once.
+    world.get_mut(balls[3]).unwrap().tags.push("Sand".into());
+    change(&mut world, balls[0], |is| assert!(is.set_layers(1)));
+    steps(&mut world, 1.0);
+    assert!(balls.iter().all(|b| at(&world, *b)[1] < 0.3));
+}
+
+#[test]
+fn whats_off_isnt_there_and_whats_frozen_goes_on_where_it_was() {
+    let mut world = first_level();
+    let crate_ = |x: f32| solid([x, 3.0, 0.0], Is3::Box, [0.5; 3], true);
+    let falls = put(&mut world, "Falls", crate_(0.0));
+    let mut off = crate_(2.0);
+    off.body.as_mut().unwrap().off = true;
+    let off = put(&mut world, "Off", off);
+    steps(&mut world, 0.25);
+    let was = at(&world, falls)[1];
+    let hold = |world: &mut World, on: bool| {
+        change(world, falls, |is| {
+            let body = is.body.as_mut().unwrap();
+            body.going.as_mut().unwrap().frozen = on;
+        });
+    };
+    hold(&mut world, true);
+    steps(&mut world, 1.0);
+    assert_eq!(at(&world, falls)[1], was, "held where it was");
+    assert_eq!(at(&world, off)[1], 3.0, "as if it had no body");
+    hold(&mut world, false);
+    world.step_bodies(TICK, 16.0);
+    let fell = was - at(&world, falls)[1];
+    assert!(fell > 0.07, "it goes on as fast as it was: {fell}");
+    // The game held, only what keeps running goes on.
+    world.held = true;
+    let was = at(&world, falls)[1];
+    steps(&mut world, 0.2);
+    assert_eq!(at(&world, falls)[1], was);
+    world.held = false;
+    let floor = world.having(Kind::Collider3)[0];
+    change(&mut world, floor, |is| {
+        is.collider.as_mut().unwrap().off = true
+    });
+    steps(&mut world, 1.5);
+    assert!(at(&world, falls)[1] < -2.0, "no floor to land on");
+}
+
+#[test]
+fn a_belt_carries_things_and_a_rocket_rises() {
+    let mut world = first_level();
+    let mut belt = solid([0.0, 0.0, 0.0], Is3::Box, [2.0, 0.3, 8.0], false);
+    belt.collider.as_mut().unwrap().along = [0.0, 0.0, 2.0];
+    put(&mut world, "Belt", belt);
+    let on = solid([0.0, 0.3, -3.0], Is3::Box, [0.5; 3], true);
+    let on = put(&mut world, "On it", on);
+    let mut rocket = solid([5.0, 0.0, 0.0], Is3::Box, [1.0; 3], true);
+    rocket.body.as_mut().unwrap().push = [0.0, 25.0, 0.0];
+    let rocket = put(&mut world, "Rocket", rocket);
+    steps(&mut world, 2.0);
+    let went = at(&world, on)[2] + 3.0;
+    assert!((went - 4.0).abs() < 0.3, "{went}");
+    let rose = at(&world, rocket)[1];
+    assert!((rose - 10.0).abs() < 0.5, "{rose}");
+}
+
+#[test]
+fn a_saved_pile_stands_and_whats_falling_goes_on_as_it_was() {
+    let mut world = first_level();
+    let pile: Vec<EntityId> = (0..8)
+        .map(|n| {
+            let place = [0.05 * (n % 2) as f32, n as f32, 0.0];
+            put(&mut world, "Crate", solid(place, Is3::Box, [1.0; 3], true))
+        })
+        .collect();
+    steps(&mut world, 1.0);
+    let late = solid([6.0, 9.0, 0.0], Is3::Ball, [0.5; 3], true);
+    let late = put(&mut world, "Late", late);
+    world.set_gravity3([0.0, -15.0, 0.0]);
+    steps(&mut world, 0.5);
+    let (text, order) = crate::level::write_played(&world, 0.0).unwrap();
+    let mut back = crate::level::read(&text).unwrap();
+    let ids: Vec<EntityId> = back.iter().map(|(id, _)| id).collect();
+    let there = |id: EntityId| ids[order.iter().position(|o| *o == id).unwrap()];
+    assert_eq!(back.gravity3(), [0.0, -15.0, 0.0]);
+    let falls = |world: &World, id| {
+        world
+            .in3d(id)
+            .unwrap()
+            .body
+            .as_ref()
+            .unwrap()
+            .going
+            .unwrap()
+    };
+    assert_eq!(falls(&back, there(late)).born, falls(&world, late).born);
+    let stood: Vec<_> = pile.iter().map(|id| at(&world, *id)).collect();
+    steps(&mut world, 0.4);
+    steps(&mut back, 0.4);
+    let (one, other) = (at(&world, late), at(&back, there(late)));
+    assert!((one[1] - other[1]).abs() < 1.0e-3, "{one:?} {other:?}");
+    for (id, stood) in pile.iter().zip(stood) {
+        let now = at(&back, there(*id));
+        let off = crate::in3d::length(crate::in3d::along(now, stood, -1.0));
+        assert!(off < 0.002, "{off}");
+    }
+}
+
+#[test]
+fn one_arriving_from_another_level_stands_where_its_stand_in_stood() {
+    let mut town = first_level();
+    let ball = solid([3.0, 2.0, 1.0], Is3::Ball, [0.5; 3], true);
+    let ball = put(&mut town, "Ball", ball);
+    steps(&mut town, 0.2);
+    let mut house = first_level();
+    let mark = put(&mut house, "Ball", In3d::at([-2.0, 4.0, 0.0]));
+    let here = house.arrive(&town, ball)[&ball];
+    assert_eq!((here, at(&house, here)), (mark, [-2.0, 4.0, 0.0]));
+    steps(&mut house, 3.0);
+    assert!(at(&house, here)[1].abs() < 0.02, "it falls there");
+}

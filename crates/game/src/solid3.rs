@@ -3,7 +3,7 @@
 //! (`bodies3.rs`).
 
 use crate::body::{FASTEST, HEAVIEST, MOST_GRAVITY, MOST_SLOWING, Moves};
-use crate::in3d::V3;
+use crate::in3d::{SIZES, V3};
 use serde::{Deserialize, Serialize};
 
 /// The least and the most a cubic metre of something weighs, where water is 1.
@@ -28,6 +28,28 @@ pub struct Collider3 {
     /// What a cubic metre of it weighs, in tonnes: water is 1.
     #[serde(with = "crate::short")]
     pub heavy: f32,
+    /// How fast it carries what's on it along, its own right, up and forward,
+    /// in metres a second: a conveyor.
+    #[serde(with = "crate::short", skip_serializing_if = "is_none")]
+    pub along: V3,
+    /// Its own grip and bounce count, whatever it meets.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub wins: bool,
+    /// The layers it's on, one bit each (layer 1 is the lowest bit): two things
+    /// meet only if they share a layer.
+    #[serde(skip_serializing_if = "is_first")]
+    pub layers: u16,
+    /// The tags of what it never meets.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub never: Vec<String>,
+    /// Switched off: as if it weren't there.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
+}
+
+/// Whether `layers` is only the first, as made.
+pub(crate) fn is_first(layers: &u16) -> bool {
+    *layers == 1
 }
 
 impl Default for Collider3 {
@@ -37,6 +59,11 @@ impl Default for Collider3 {
             bounce: 0.0,
             rolls: 0.05,
             heavy: 1.0,
+            along: [0.0; 3],
+            wins: false,
+            layers: 1,
+            never: Vec::new(),
+            off: false,
         }
     }
 }
@@ -92,6 +119,21 @@ pub struct Body3 {
     /// It never skips past other moving things, however fast it goes.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub fast: bool,
+    /// A push it's always given, right, up and forward: a rocket, a balloon.
+    #[serde(with = "crate::short", skip_serializing_if = "is_none")]
+    pub push: V3,
+    /// A twist it's always given, about each axis.
+    #[serde(with = "crate::short", skip_serializing_if = "is_none")]
+    pub twist: V3,
+    /// Its middle, from its place: none for its shapes' own.
+    #[serde(with = "crate::short", skip_serializing_if = "Option::is_none")]
+    pub middle: Option<V3>,
+    /// It never falls asleep, however still it is.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub wakeful: bool,
+    /// Switched off: as if it had no body, nor any collider.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
     /// How it goes while the game runs: none before.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub going: Option<Going3>,
@@ -107,6 +149,17 @@ pub struct Going3 {
     pub spinning: V3,
     /// It's asleep: still, until something wakes it.
     pub asleep: bool,
+    /// Game code holds it still: it goes on as it was once it's let go.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub frozen: bool,
+    /// Its number among all bodies, saved with it so a loaded game works them
+    /// out in the same order: 0 before.
+    #[serde(skip_serializing_if = "is_unborn")]
+    pub born: u64,
+}
+
+fn is_unborn(born: &u64) -> bool {
+    *born == 0
 }
 
 fn is_none(v: &V3) -> bool {
@@ -129,6 +182,11 @@ impl Default for Body3 {
             locks: [false; 3],
             turn_locks: [false; 3],
             fast: false,
+            push: [0.0; 3],
+            twist: [0.0; 3],
+            middle: None,
+            wakeful: false,
+            off: false,
             going: None,
         }
     }
@@ -144,6 +202,11 @@ pub fn collider_problem(is: &Collider3) -> Option<String> {
     }
     if !(0.0..=1.0).contains(&is.rolls) {
         return Some("how hard it is to roll on is from 0 to 1".into());
+    }
+    if !is.along.iter().all(|v| v.abs() <= FASTEST) {
+        return Some(format!(
+            "it carries things along at up to {FASTEST} metres a second"
+        ));
     }
     if !(HEAVY[0]..=HEAVY[1]).contains(&is.heavy) {
         return Some(format!(
@@ -170,6 +233,20 @@ pub fn body_problem(is: &Body3) -> Option<String> {
         .any(|v| !(0.0..=MOST_SLOWING).contains(v))
     {
         return Some(format!("its slowing must be from 0 to {MOST_SLOWING}"));
+    }
+    if is
+        .push
+        .iter()
+        .chain(&is.twist)
+        .any(|v| !within(*v, HEAVIEST))
+    {
+        return Some(format!("its push must be at most {HEAVIEST}"));
+    }
+    if is
+        .middle
+        .is_some_and(|m| m.iter().any(|v| !within(*v, SIZES[1])))
+    {
+        return Some("its middle is too far from it".into());
     }
     if is.sets_off.iter().any(|v| !within(*v, FASTEST)) {
         return Some(format!("it sets off at up to {FASTEST} metres a second"));

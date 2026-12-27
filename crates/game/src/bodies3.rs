@@ -114,6 +114,8 @@ struct Walks3 {
     /// its weight and how much it pushes, how high it is crouching, and whether
     /// it stands firm.
     from: [f32; 8],
+    /// The layers it's on, and its tags as the physics has them.
+    meets: (u32, u32),
     /// What it stands on.
     on: Option<On>,
     /// For how many ticks it's been squeezed.
@@ -156,6 +158,12 @@ pub(crate) struct Bodies3 {
     areas: BTreeMap<u32, (Area3, Place3)>,
     /// The slots changed since the last step.
     changed: BTreeSet<u32>,
+    /// Each tag some collider never meets, a bit each.
+    tags: BTreeMap<String, u32>,
+    /// What game code holds still.
+    frozen: BTreeSet<EntityId>,
+    /// The game was held still as it last stepped.
+    held: bool,
     /// Everything's to be looked at: it's new.
     fresh: bool,
     next_loose: Key,
@@ -284,6 +292,11 @@ fn made_body(body: Option<&Body3>, place: &Place3) -> Body {
         locks: body.locks,
         turn_locks: body.turn_locks,
         fast: body.fast,
+        push: v(body.push),
+        twist: v(body.twist),
+        middle: body.middle.map(|m| v(m) * place.size),
+        sleeps: !body.wakeful,
+        held: going.frozen,
         ..stands
     }
 }
@@ -295,6 +308,7 @@ fn is_alike(a: &Body, b: &Body) -> bool {
         turn: Turn::NONE,
         moving: V3::ZERO,
         spinning: V3::ZERO,
+        held: false,
         ..body.clone()
     };
     bare(a) == bare(b)
@@ -312,6 +326,9 @@ impl Bodies3 {
             part_of: BTreeMap::new(),
             areas: BTreeMap::new(),
             changed: BTreeSet::new(),
+            tags: BTreeMap::new(),
+            frozen: BTreeSet::new(),
+            held: false,
             fresh: true,
             next_loose: 1,
             next_firm: FIRM,
@@ -363,7 +380,7 @@ impl Bodies3 {
             .filter(|id| Self::owner(world, *id) == owner && !world.hidden(*id))
             .filter_map(|id| {
                 let (is, stands) = world.in3d(id).zip(world.place3(id))?;
-                let collider = is.collider.as_ref()?;
+                let collider = is.collider.as_ref().filter(|c| !c.off)?;
                 let own = straight.inside(&stands);
                 // A model is solid as it looks, but falls as what's wrapped round
                 // it.
@@ -418,11 +435,69 @@ impl Bodies3 {
                 part.surface.grip = from.collider.grip;
                 part.surface.bounce = from.collider.bounce;
                 part.surface.rolls = from.collider.rolls;
+                part.surface.along = turn.turn(v(from.collider.along));
+                part.surface.wins = from.collider.wins;
+                part.layers = u32::from(from.collider.layers);
                 part.weight = from.collider.heavy;
                 parts.push(part);
             }
         }
         parts
+    }
+
+    /// What a body born as `was` is called: as it was, if that's free, or the
+    /// next, 0 being one never born.
+    fn born(&mut self, was: Key) -> Key {
+        let taken = was == 0 || was >= FIRM || self.names.contains_key(&was);
+        let key = if taken { self.next_loose } else { was };
+        self.next_loose = self.next_loose.max(key + 1);
+        key
+    }
+
+    /// The tags `tags`, a bit each: only those some collider never meets.
+    fn tag_bits<'a>(&self, tags: impl Iterator<Item = &'a String>) -> u32 {
+        let bits = tags.filter_map(|tag| self.tags.get(tag));
+        bits.fold(0, |all, bit| all | bit)
+    }
+
+    /// Gives every tag the collider of `id` never meets a bit, up to 32 of
+    /// them: whether there's a new one.
+    fn learn_tags(&mut self, world: &World, id: EntityId) -> bool {
+        let collider = world.in3d(id).and_then(|is| is.collider.as_ref());
+        let mut learnt = false;
+        for tag in collider.iter().flat_map(|c| &c.never) {
+            let next = self.tags.len();
+            if next < 32 && !self.tags.contains_key(tag) {
+                self.tags.insert(tag.clone(), 1 << next);
+                learnt = true;
+            }
+        }
+        learnt
+    }
+
+    /// Holds still what doesn't run while the game is held, and what game code
+    /// holds, and lets it go after.
+    fn hold(&mut self, world: &World) {
+        let is_frozen = |id: EntityId| {
+            let body = world.in3d(id).and_then(|is| is.body.as_ref());
+            body.and_then(|b| b.going).is_some_and(|g| g.frozen)
+        };
+        let all = world.held != self.held || world.held;
+        self.held = world.held;
+        let loose = |known: &Known3| known.body.kind == Goes::Falls && known.walks.is_none();
+        if all {
+            for (id, known) in self.known.iter().filter(|(_, k)| loose(k)) {
+                let held = is_frozen(*id) || !world.runs(*id);
+                self.space.hold(known.key, held);
+            }
+        } else {
+            for id in &self.frozen {
+                if let Some(known) = self.known.get(id).filter(|k| loose(k)) {
+                    self.space.hold(known.key, is_frozen(*id));
+                }
+            }
+        }
+        self.frozen.retain(|id| is_frozen(*id));
     }
 
     /// Takes `owner`'s body out, if it's in.
@@ -442,7 +517,27 @@ impl Bodies3 {
     fn follow(&mut self, world: &World) {
         let mut owners: BTreeSet<EntityId> = BTreeSet::new();
         let mut slots = std::mem::take(&mut self.changed);
-        if std::mem::take(&mut self.fresh) {
+        let mut fresh = std::mem::take(&mut self.fresh);
+        if fresh {
+            // The numbers saved bodies were born with are theirs.
+            for id in world.having(Kind::Body3) {
+                let body = world.in3d(id).and_then(|is| is.body.as_ref());
+                let born = body.and_then(|b| b.going).map_or(0, |g| g.born);
+                if born < FIRM {
+                    self.next_loose = self.next_loose.max(born + 1);
+                }
+            }
+            for id in world.having(Kind::Collider3) {
+                self.learn_tags(world, id);
+            }
+        } else {
+            for slot in &slots {
+                let id = world.at_slot(*slot as usize);
+                // What it never meets is to be told of all that has that tag.
+                fresh |= id.is_some_and(|id| self.learn_tags(world, id));
+            }
+        }
+        if fresh {
             for kind in [Kind::Collider3, Kind::Body3, Kind::Character3, Kind::Area3] {
                 let all = world.having(kind);
                 slots.extend(all.into_iter().map(|id| id.slot() as u32));
@@ -496,14 +591,26 @@ impl Bodies3 {
             return;
         };
         if is.character.is_some() {
-            self.tell_walker(is, owner, &place);
+            self.tell_walker(world, is, owner, &place);
             return;
         }
         if self.known.get(&owner).is_some_and(|k| k.walks.is_some()) {
             self.forget(owner);
         }
+        if is.body.as_ref().is_some_and(|b| b.off) {
+            self.forget(owner);
+            return;
+        }
         let from = Self::made_from(world, owner, &place);
-        let body = made_body(is.body.as_ref(), &place);
+        let mut body = made_body(is.body.as_ref(), &place);
+        let never = from.iter().flat_map(|f| &f.collider.never);
+        body.never_tags = self.tag_bits(never);
+        let whose = from.iter().filter_map(|f| world.get(f.whose));
+        let tags = whose.chain(world.get(owner)).flat_map(|e| &e.tags);
+        body.tags = self.tag_bits(tags);
+        if body.held {
+            self.frozen.insert(owner);
+        }
         if let Some(known) = self.known.get_mut(&owner) {
             if known.from == from && is_alike(&known.body, &body) {
                 if known.placed != place {
@@ -522,16 +629,15 @@ impl Bodies3 {
         if parts.is_empty() {
             return;
         }
-        let next = if is.body.is_some() {
-            &mut self.next_loose
+        let key = if let Some(body) = &is.body {
+            self.born(body.going.map_or(0, |g| g.born))
         } else {
-            &mut self.next_firm
+            self.next_firm += 1;
+            self.next_firm - 1
         };
-        let key = *next;
         if self.space.put(key, body.clone(), parts).is_err() {
             return;
         }
-        *next += 1;
         self.names.insert(key, owner);
         self.part_of.insert(owner.slot() as u32, owner);
         for from in &from {
@@ -550,8 +656,23 @@ impl Bodies3 {
         );
     }
 
+    /// What stands in for a character among the bodies.
+    fn stand_in(
+        walker: &Walker,
+        feet: Place,
+        weight: f32,
+        (layers, tags): (u32, u32),
+    ) -> (Body, Vec<Part>) {
+        let (mut body, mut parts) = walker.body(feet, weight);
+        body.tags = tags;
+        for part in &mut parts {
+            part.layers = layers;
+        }
+        (body, parts)
+    }
+
     /// Tells the physics of the character of `owner`, standing at `place`.
-    fn tell_walker(&mut self, is: &In3d, owner: EntityId, place: &Place3) {
+    fn tell_walker(&mut self, world: &World, is: &In3d, owner: EntityId, place: &Place3) {
         let Some(c) = is.character.as_deref() else {
             return;
         };
@@ -567,8 +688,12 @@ impl Bodies3 {
             f32::from(u8::from(c.firm)),
         ];
         let feet = Place::at(v(place.at));
+        let tags = world.get(owner).map(|e| self.tag_bits(e.tags.iter()));
+        let meets = (u32::from(c.layers), tags.unwrap_or(0));
         if let Some(known) = self.known.get_mut(&owner)
-            && let Some(walks) = known.walks.as_mut().filter(|w| w.from == from)
+            && let Some(walks) = known.walks.as_mut()
+            && walks.from == from
+            && walks.meets == meets
         {
             if known.placed != *place {
                 known.placed = *place;
@@ -582,12 +707,11 @@ impl Bodies3 {
         let Some((walker, low)) = c.walker(size).ok().zip(c.crouched(size).ok()) else {
             return;
         };
-        let (body, parts) = walker.body(feet, c.weight);
-        let key = self.next_loose;
+        let (body, parts) = Self::stand_in(&walker, feet, c.weight, meets);
+        let key = self.born(0);
         if self.space.put(key, body.clone(), parts).is_err() {
             return;
         }
-        self.next_loose += 1;
         self.names.insert(key, owner);
         self.part_of.insert(owner.slot() as u32, owner);
         self.known.insert(
@@ -602,6 +726,7 @@ impl Bodies3 {
                     low,
                     is_low: false,
                     from,
+                    meets,
                     on: None,
                     squeezed: 0,
                     through: Vec::new(),
@@ -690,12 +815,19 @@ impl Bodies3 {
             let up = walks.now().up();
             Some((speed - up * speed.dot(up)) * share)
         });
-        let carries = carries.unwrap_or(V3::ZERO);
+        // What carries things along carries him too.
+        let belt = on.and_then(|(on, key)| {
+            let along = on.surface.along;
+            (along != V3::ZERO).then(|| Some(self.space.state(key)?.turn.turn(along)))?
+        });
+        let carries = carries.unwrap_or(V3::ZERO) + belt.unwrap_or(V3::ZERO);
         let spins = on.filter(|(_, key)| by_hand(&self.space, *key));
         let up = walks.now().up();
         let spins = spins.and_then(|(_, key)| Some(self.space.state(key)?.spinning.dot(up)));
         let own = [key];
         let mut among = Among {
+            layers: walks.meets.0,
+            tags: walks.meets.1,
             but: &own,
             ..Among::default()
         };
@@ -721,7 +853,7 @@ impl Bodies3 {
         if steps.low != walks.is_low {
             walks.is_low = steps.low;
             // The pill among the bodies changes with it.
-            let (body, parts) = walks.now().body(feet, walks.from[4]);
+            let (body, parts) = Self::stand_in(walks.now(), feet, walks.from[4], walks.meets);
             self.space.remove(key);
             self.space.put(key, body, parts).ok()?;
         }
@@ -881,17 +1013,19 @@ impl Bodies3 {
                 turn: turned(state.turn),
                 size: known.placed.size,
             };
-            let going = Going3 {
-                moving: state.moving.three(),
-                spinning: state.spinning.three(),
-                asleep: !state.awake,
-            };
             world.put3(id, &place);
             if let Some(body) = world
                 .get_mut(id)
                 .and_then(|e| e.in3d.as_deref_mut()?.body.as_mut())
             {
-                body.going = Some(going);
+                let was = body.going.unwrap_or_default();
+                body.going = Some(Going3 {
+                    moving: state.moving.three(),
+                    spinning: state.spinning.three(),
+                    asleep: !state.awake,
+                    born: key,
+                    ..was
+                });
             }
             // As the level tells it, so it's only told again if something else
             // moves it.
@@ -911,7 +1045,10 @@ impl World {
 
     /// Sets how gravity pulls bodies in 3D: what sleeps wakes.
     pub fn set_gravity3(&mut self, pull: [f32; 3]) {
-        self.pull3 = Some(pull);
+        if pull.iter().all(|v| v.is_finite()) {
+            let most = crate::bodies::MOST_PULL;
+            self.pull3 = Some(pull.map(|v| v.clamp(-most, most)));
+        }
     }
 
     /// What the shapes of `id`'s body weigh, in tonnes.
@@ -963,6 +1100,7 @@ impl World {
         }
         let mut bodies = self.lend_bodies3();
         bodies.asked = bodies.asked.saturating_sub(1);
+        bodies.hold(self);
         let report = bodies.space.step(seconds).clone();
         let moved = bodies.write(self, &report.slept);
         let name = |key: &Key| bodies.names.get(key).copied();

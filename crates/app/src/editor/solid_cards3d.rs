@@ -8,7 +8,7 @@ use crate::ui::theme::{colour, text};
 use crate::ui::widgets;
 use eframe::egui;
 use game::body::{FASTEST, HEAVIEST, MOST_GRAVITY, MOST_SLOWING, Moves};
-use game::in3d::In3d;
+use game::in3d::{In3d, SIZES};
 use game::solid3::{Body3, Collider3, HEAVY, MOST_GRIP};
 use game::world::World;
 
@@ -111,6 +111,43 @@ impl<'a> Rows<'a> {
         });
     }
 
+    /// Three numbers' row, one along each axis.
+    fn ways(
+        &mut self,
+        ui: &mut egui::Ui,
+        (label, what): (&str, &str),
+        value: &mut [f32; 3],
+        most: f32,
+    ) {
+        fields::row(ui, label, |ui| {
+            let width = fields::share_of(ui, 3);
+            let ways = [(Axis::X, "across"), (Axis::Y, "up"), (Axis::Z, "forward")];
+            for (n, (axis, way)) in ways.into_iter().enumerate() {
+                let most = f64::from(most);
+                let number = Number {
+                    range: -most..=most,
+                    speed: 0.1,
+                    ..Number::default()
+                }
+                .on(axis);
+                let name = format!("{label} {way}");
+                let r = fields::number_box(ui, &name, &mut value[n], &number, width);
+                self.holding |= self.pending.note(&r, || self.picked.change(what));
+            }
+        });
+    }
+
+    /// A tick box's row, with more about it under the mouse if there's any.
+    fn tick(&mut self, ui: &mut egui::Ui, (words, more): (&str, &str), on: &mut bool, what: &str) {
+        let r = fields::checkbox_row(ui, words, on);
+        let r = if more.is_empty() {
+            r
+        } else {
+            r.on_hover_text(more)
+        };
+        self.pending.note(&r, || self.picked.change(what));
+    }
+
     fn axes(&mut self, ui: &mut egui::Ui, label: &str, locks: &mut [bool; 3], what: &str) {
         fields::row(ui, label, |ui| {
             for (n, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
@@ -131,6 +168,7 @@ impl Editor {
         now: &mut In3d,
     ) -> bool {
         let running = self.game.is_some();
+        let (layers, tags) = (self.layer_names(), self.project_tags());
         let world = &self.world;
         let mut rows = Rows::new(&mut self.pending, picked);
         // Of what it's solid as: its shape, or what's wrapped round its model.
@@ -148,7 +186,8 @@ impl Editor {
             (None, Some(_)) => SolidAs::Model,
             (None, None) => SolidAs::Nothing,
         };
-        collider_card3(ui, world, &mut rows, &mut now.collider, is);
+        let names = (layers.as_slice(), tags.as_slice());
+        collider_card3(ui, world, &mut rows, &mut now.collider, is, names);
         let own = weighs
             .zip(now.collider.as_ref())
             .map(|(room, c)| room * c.heavy);
@@ -171,6 +210,7 @@ fn collider_card3(
     rows: &mut Rows<'_>,
     collider: &mut Option<Collider3>,
     is: SolidAs,
+    (layers, tags): (&[String], &[String]),
 ) {
     let picked = rows.picked;
     let Some(shown) = collider else {
@@ -209,6 +249,35 @@ fn collider_card3(
             let row = ("Heavy", " t/m³", "weight");
             rows.number(ui, row, &mut shown.heavy, HEAVY, mixed(|c| c.heavy));
             widgets::sentence(ui, "Water is 1, wood 0.6, stone 2.5, iron 7.8.");
+            let mut on = !shown.off;
+            rows.tick(
+                ui,
+                ("On", "Off, it's as if it weren't there"),
+                &mut on,
+                "collider",
+            );
+            shown.off = !on;
+            rows.ways(ui, ("Carries along", "carrying"), &mut shown.along, FASTEST);
+            let more = "Whatever it meets, as ice is slippery to rubber too";
+            let row = ("Its own grip and bounce count", more);
+            rows.tick(ui, row, &mut shown.wins, "grip");
+            fields::row(ui, "Layers", |ui| {
+                if fields::layers(ui, &mut shown.layers, layers) {
+                    rows.step("layers");
+                }
+            });
+            fields::row(ui, "Never meets", |ui| {
+                let none = "No other tags in the project";
+                let change = super::tags::names_row(ui, &shown.never, tags, "+ Tag", none, None);
+                if let Some((tag, on)) = change {
+                    shown.never.retain(|t| *t != tag);
+                    if on {
+                        shown.never.push(tag);
+                    }
+                    rows.step("collider's Never meets");
+                }
+            });
+            widgets::sentence(ui, "Things meet only on a layer they share.");
             if is == SolidAs::Model {
                 widgets::sentence(
                     ui,
@@ -257,6 +326,10 @@ fn body_card3(
                 }
             });
             widgets::sentence(ui, about(shown.moves));
+            let mut on = !shown.off;
+            let more = "Off, it's as if it had no body, nor any collider";
+            rows.tick(ui, ("On", more), &mut on, "body");
+            shown.off = !on;
             if running && let Some(going) = &shown.going {
                 let long = |v: [f32; 3]| game::in3d::length(v);
                 let words = if going.asleep {
@@ -323,27 +396,28 @@ fn falls_rows(
         slowing,
         mixed(|b| b.spin_slows),
     );
-    fields::row(ui, "Sets off", |ui| {
-        let width = fields::share_of(ui, 3);
-        let ways = [(Axis::X, "across"), (Axis::Y, "up"), (Axis::Z, "forward")];
-        for (n, (axis, way)) in ways.into_iter().enumerate() {
-            let most = f64::from(FASTEST);
-            let number = Number {
-                range: -most..=most,
-                speed: 0.1,
-                ..Number::default()
-            }
-            .on(axis);
-            let label = format!("Sets off {way}");
-            let r = fields::number_box(ui, &label, &mut shown.sets_off[n], &number, width);
-            rows.holding |= rows.pending.note(&r, || picked.change("start"));
-        }
-    });
+    let row = ("Sets off", "start");
+    rows.ways(ui, row, &mut shown.sets_off, FASTEST);
     rows.axes(ui, "Never moves", &mut shown.locks, "locks");
     rows.axes(ui, "Never turns", &mut shown.turn_locks, "locks");
-    let r = fields::checkbox_row(ui, "Fast", &mut shown.fast);
-    let r = r.on_hover_text("It never skips past other moving things, however fast it goes");
-    rows.pending.note(&r, || picked.change("body"));
+    fields::group_heading(ui, "Always pushed");
+    rows.ways(ui, ("Push", "push"), &mut shown.push, HEAVIEST);
+    rows.ways(ui, ("Twist", "push"), &mut shown.twist, HEAVIEST);
+    fields::group_heading(ui, "Fine details");
+    let more = "It never skips past other moving things, however fast it goes";
+    rows.tick(ui, ("Fast", more), &mut shown.fast, "body");
+    let mut sleeps = !shown.wakeful;
+    rows.tick(ui, ("Sleeps while it's still", ""), &mut sleeps, "body");
+    shown.wakeful = !sleeps;
+    let mut own = shown.middle.is_none();
+    let words = "Balances at the middle of its shapes";
+    rows.tick(ui, (words, ""), &mut own, "balance");
+    if own != shown.middle.is_none() {
+        shown.middle = (!own).then_some([0.0; 3]);
+    }
+    if let Some(middle) = &mut shown.middle {
+        rows.ways(ui, ("Balances at", "balance"), middle, SIZES[1]);
+    }
 }
 
 #[cfg(test)]

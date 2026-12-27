@@ -87,6 +87,9 @@ pub struct Character3 {
     /// Its own weight, in tonnes.
     #[serde(with = "crate::short")]
     pub weight: f32,
+    /// The layers it's on, one bit each: it meets what shares one.
+    #[serde(skip_serializing_if = "crate::solid3::is_first")]
+    pub layers: u16,
     /// It stands firm: nothing loose shoves it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub firm: bool,
@@ -128,6 +131,7 @@ impl Default for Character3 {
             climbs: 0.4,
             pushes: 1.5,
             weight: 0.08,
+            layers: 1,
             firm: false,
             turns: true,
             moves: "Move".to_string(),

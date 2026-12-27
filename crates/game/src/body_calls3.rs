@@ -87,6 +87,7 @@ impl World {
                 moving,
                 spinning,
                 asleep: false,
+                ..body.going.unwrap_or_default()
             });
         }
         true

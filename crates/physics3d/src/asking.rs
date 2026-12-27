@@ -20,6 +20,8 @@ pub struct Among<'a> {
     pub but: &'a [Key],
     /// Only what doesn't fall.
     pub only_firm: bool,
+    /// What asks is any of these: not what never meets that.
+    pub tags: u32,
 }
 
 impl Default for Among<'_> {
@@ -28,6 +30,7 @@ impl Default for Among<'_> {
             layers: u32::MAX,
             but: &[],
             only_firm: false,
+            tags: 0,
         }
     }
 }

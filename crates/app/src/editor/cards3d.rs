@@ -68,16 +68,7 @@ pub(super) fn carried3(own: &In3d, before: &In3d, after: &In3d, dragged: bool) -
     }
     match (&mut now.collider, &before.collider, &after.collider) {
         (Some(own), Some(before), Some(after)) => {
-            for (own, before, after) in [
-                (&mut own.grip, before.grip, after.grip),
-                (&mut own.bounce, before.bounce, after.bounce),
-                (&mut own.rolls, before.rolls, after.rolls),
-                (&mut own.heavy, before.heavy, after.heavy),
-            ] {
-                if after != before {
-                    *own = after;
-                }
-            }
+            carry_collider(own, before, after);
         }
         (own @ None, None, Some(after)) => *own = Some(after.clone()),
         (own, Some(_), None) => *own = None,
@@ -136,7 +127,20 @@ fn carry_body(own: &mut Body3, before: &Body3, after: &Body3) {
             }
         )+ };
     }
-    carry!(moves weight gravity slows spin_slows sets_off locks turn_locks fast);
+    carry!(moves weight gravity slows spin_slows sets_off locks turn_locks fast push twist middle
+        wakeful off);
+}
+
+/// `own` with what changed from `before` to `after`.
+fn carry_collider(own: &mut Collider3, before: &Collider3, after: &Collider3) {
+    macro_rules! carry {
+        ($($field:ident)+) => { $(
+            if after.$field != before.$field {
+                own.$field.clone_from(&after.$field);
+            }
+        )+ };
+    }
+    carry!(grip bounce rolls heavy along wins layers never off);
 }
 
 /// The level's sun, if it has one.

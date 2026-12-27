@@ -56,6 +56,30 @@ impl Asked3 {
     }
 }
 
+/// What's asked about: what's on some layers, but for some.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Of3<'a> {
+    /// The layers, one bit each.
+    pub layers: u32,
+    /// None of these.
+    pub but: &'a [EntityId],
+}
+
+impl<'a> From<&'a [EntityId]> for Of3<'a> {
+    fn from(but: &'a [EntityId]) -> Self {
+        Self {
+            layers: u32::MAX,
+            but,
+        }
+    }
+}
+
+impl<'a, const N: usize> From<&'a [EntityId; N]> for Of3<'a> {
+    fn from(but: &'a [EntityId; N]) -> Self {
+        Self::from(but.as_slice())
+    }
+}
+
 fn place(at: V3) -> Place {
     Place::at(Way::of(at))
 }
@@ -78,10 +102,18 @@ impl Bodies3 {
 
 impl World {
     /// The first thing `asked` meets going from `from` to `to`, none of `but`.
-    pub fn sweep3(&mut self, asked: &Asked3, from: V3, to: V3, but: &[EntityId]) -> Option<Hit3> {
+    pub fn sweep3<'a>(
+        &mut self,
+        asked: &Asked3,
+        from: V3,
+        to: V3,
+        of: impl Into<Of3<'a>>,
+    ) -> Option<Hit3> {
+        let of = of.into();
         self.ask_bodies3(|bodies| {
-            let but = bodies.keys_of(but);
+            let but = bodies.keys_of(of.but);
             let among = Among {
+                layers: of.layers,
                 but: &but,
                 ..Among::default()
             };
@@ -95,13 +127,15 @@ impl World {
     }
 
     /// Everything on the line from `from` to `to`, the nearest first.
-    pub fn line_all3(&mut self, from: V3, to: V3, but: &[EntityId]) -> Vec<Hit3> {
+    pub fn line_all3<'a>(&mut self, from: V3, to: V3, of: impl Into<Of3<'a>>) -> Vec<Hit3> {
+        let of = of.into();
         self.ask_bodies3(|bodies| {
-            let mut but = bodies.keys_of(but);
+            let mut but = bodies.keys_of(of.but);
             let by = Way::of(along(to, from, -1.0));
             let mut found = Vec::new();
             while found.len() < MOST_THROUGH {
                 let among = Among {
+                    layers: of.layers,
                     but: &but,
                     ..Among::default()
                 };
@@ -117,9 +151,16 @@ impl World {
 
     /// Everything that overlaps `asked`, its middle at `at`, in the order of the
     /// level.
-    pub fn within_shape3(&mut self, asked: &Asked3, at: V3, but: &[EntityId]) -> Vec<EntityId> {
+    pub fn within_shape3<'a>(
+        &mut self,
+        asked: &Asked3,
+        at: V3,
+        of: impl Into<Of3<'a>>,
+    ) -> Vec<EntityId> {
+        let of = of.into();
         self.ask_bodies3(|bodies| {
-            let mut found = bodies.overlapping(asked, at, &bodies.keys_of(but), false);
+            let mut found =
+                bodies.overlapping(asked, at, of.layers, &bodies.keys_of(of.but), false);
             found.sort_unstable();
             found.dedup();
             let mut found: Vec<EntityId> = found
@@ -132,10 +173,12 @@ impl World {
     }
 
     /// The nearest place to `at` on anything within `far` of it.
-    pub fn nearest3(&mut self, at: V3, far: f32, but: &[EntityId]) -> Option<Hit3> {
+    pub fn nearest3<'a>(&mut self, at: V3, far: f32, of: impl Into<Of3<'a>>) -> Option<Hit3> {
+        let of = of.into();
         self.ask_bodies3(|bodies| {
-            let but = bodies.keys_of(but);
+            let but = bodies.keys_of(of.but);
             let among = Among {
+                layers: of.layers,
                 but: &but,
                 ..Among::default()
             };
@@ -167,14 +210,23 @@ impl World {
 
     /// The nearest place to `near`, within `far`, where a box measuring `size`
     /// standing on it overlaps nothing.
-    pub fn free_place3(&mut self, near: V3, size: V3, far: f32, but: &[EntityId]) -> Option<V3> {
+    pub fn free_place3<'a>(
+        &mut self,
+        near: V3,
+        size: V3,
+        far: f32,
+        of: impl Into<Of3<'a>>,
+    ) -> Option<V3> {
+        let of = of.into();
         self.ask_bodies3(|bodies| {
-            let but = bodies.keys_of(but);
+            let but = bodies.keys_of(of.but);
             // A hair smaller, so it stands on a floor without being in it.
             let asked = Asked3::Box(size.map(|v| (v - 0.02).max(0.01)), Turn3::NONE);
             let is_free = |feet: V3| {
                 let middle = along(feet, [0.0, 1.0, 0.0], 0.5 * size[1]);
-                bodies.overlapping(&asked, middle, &but, false).is_empty()
+                bodies
+                    .overlapping(&asked, middle, of.layers, &but, false)
+                    .is_empty()
             };
             let mut places = around(size, far);
             places.sort_by(|a, b| length(*a).total_cmp(&length(*b)));
@@ -191,8 +243,9 @@ impl World {
         let shape = Shape::ball(thrown.round.max(1.0e-4));
         let ticks = (thrown.lasts.clamp(0.0, LONGEST_THROW) / thrown.seconds).ceil() as usize;
         self.ask_bodies3(|bodies| {
-            let but = bodies.keys_of(thrown.but);
+            let but = bodies.keys_of(thrown.of.but);
             let among = Among {
+                layers: thrown.of.layers,
                 but: &but,
                 ..Among::default()
             };
@@ -218,7 +271,7 @@ impl World {
     pub fn blast3(&mut self, at: V3, radius: f32, strength: f32, sheltered: bool) -> Vec<EntityId> {
         let pushed = self.ask_bodies3(|bodies| {
             let mut found = Vec::new();
-            for key in bodies.overlapping(&Asked3::Ball(radius), at, &[], true) {
+            for key in bodies.overlapping(&Asked3::Ball(radius), at, u32::MAX, &[], true) {
                 let told = bodies
                     .name_of(key)
                     .zip(bodies.pushed_by(key, at, radius, sheltered));
@@ -263,8 +316,8 @@ pub struct Thrown3<'a> {
     pub gravity: f32,
     /// How big it is from its middle.
     pub round: f32,
-    /// What it passes.
-    pub but: &'a [EntityId],
+    /// What it can meet.
+    pub of: Of3<'a>,
 }
 
 /// Places round one, up to `far` off, as close as something measuring `size`
@@ -293,9 +346,17 @@ fn around(size: V3, far: f32) -> Vec<V3> {
 
 impl Bodies3 {
     /// What `asked`, its middle at `at`, overlaps: only what's loose, if so.
-    fn overlapping(&self, asked: &Asked3, at: V3, but: &[Key], loose: bool) -> Vec<Key> {
+    fn overlapping(
+        &self,
+        asked: &Asked3,
+        at: V3,
+        layers: u32,
+        but: &[Key],
+        loose: bool,
+    ) -> Vec<Key> {
         let (shape, turn) = asked.shape();
         let among = Among {
+            layers,
             but,
             ..Among::default()
         };

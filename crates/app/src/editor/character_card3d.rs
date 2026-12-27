@@ -31,7 +31,7 @@ pub(super) fn carry(own: &mut Character3, before: &Character3, after: &Character
         )+ };
     }
     carry!(high wide run_speed speed_up slow_down jump_height time_up lower_jump grace
-        early_press fastest_fall swims low creeps flies any_way steepest climbs pushes weight firm turns
+        early_press fastest_fall swims low creeps flies any_way steepest climbs pushes weight layers firm turns
         moves jump crouch on);
 }
 
@@ -97,7 +97,7 @@ fn keys(
 fn character_rows(
     ui: &mut egui::Ui,
     rows: &mut Rows<'_>,
-    actions: &Actions,
+    (actions, layers): (&Actions, &[String]),
     c: &mut Character3,
     running: bool,
 ) {
@@ -226,6 +226,11 @@ fn character_rows(
     let r = fields::checkbox_row(ui, "Stands firm", &mut c.firm);
     let r = r.on_hover_text("Nothing loose shoves it");
     rows.note(&r, "standing firm");
+    fields::row(ui, "Layers", |ui| {
+        if fields::layers(ui, &mut c.layers, layers) {
+            rows.step("layers");
+        }
+    });
     fields::group_heading(ui, "Keys (Project settings › Actions)");
     keys(ui, rows, actions, ("Moves with", true), &mut c.moves);
     keys(ui, rows, actions, ("Jump", false), &mut c.jump);
@@ -316,11 +321,13 @@ impl Editor {
         now: &mut In3d,
     ) -> bool {
         let running = self.game.is_some();
+        let layers = self.layer_names();
         let Some(character) = now.character.as_deref_mut() else {
             return false;
         };
         let mut rows = Rows::new(&mut self.pending, picked);
         let actions = &self.actions;
+        let layers = &layers;
         let remove = std::cell::Cell::new(false);
         fields::card_folding(
             ui,
@@ -331,7 +338,7 @@ impl Editor {
                     ui.close();
                 }
             },
-            |ui| character_rows(ui, &mut rows, actions, character, running),
+            |ui| character_rows(ui, &mut rows, (actions, layers), character, running),
         );
         if remove.get() {
             now.character = None;

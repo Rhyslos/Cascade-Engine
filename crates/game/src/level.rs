@@ -189,6 +189,9 @@ struct File {
     /// In a saved game: the gravity game code set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     gravity: Option<[f32; 2]>,
+    /// The same in a 3D game.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pull: Option<crate::in3d::V3>,
     #[serde(default, rename = "entity")]
     entities: Vec<Saved>,
 }
@@ -1628,6 +1631,7 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
             Vec::new()
         },
         gravity: played.and(world.gravity_by_code()),
+        pull: played.and(world.pull3),
         entities,
     };
     (file, order)
@@ -2681,6 +2685,9 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
         }
         world.pull_by_code(gravity);
     }
+    if let Some(pull) = file.pull {
+        world.set_gravity3(pull);
+    }
     Ok((world, ids))
 }
 
@@ -2760,10 +2767,11 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     if !own(Part::Breaks) {
         kept.breaks = None;
     }
-    if !own(Part::In3d)
-        && let Some(is) = kept.in3d.as_deref_mut()
-    {
-        *is = is.only_place();
+    if let Some(is) = kept.in3d.as_deref_mut() {
+        let nothing = crate::in3d::In3d::default();
+        for part in Part::ALL.into_iter().filter(|part| !own(*part)) {
+            is.take_part(&nothing, part);
+        }
     }
     if !own(Part::Text) {
         kept.text = None;
