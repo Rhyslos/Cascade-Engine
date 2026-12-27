@@ -127,7 +127,7 @@ What fails gets one more try, four hours at most. The project lead chose our own
 
 17. ✅ **Barrels, drawn outlines with depth, rounded edges, several on a body.** *Ends when:* a barrel stands six high, and rolls 50 metres straight.
 18. ✅ **Ground of heights,** dug while playing.
-19. **A model cut into solids,** and the shapes page over the model. *Ends when:* a mug, a chair and an arch keep their holes.
+19. ✅ **A model cut into solids,** drawn over the model: a mug, a chair and an arch keep their holes.
 
 ### Milestone 6: joined together (5 to 8 h)
 

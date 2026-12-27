@@ -75,8 +75,8 @@ enum As3 {
     Shape(Box<Shape3>),
     /// A model's own triangles.
     Model(Arc<Shell3>),
-    /// Wrapped round a model.
-    Wrapped(Arc<Shell3>),
+    /// Up to so many solids round a model.
+    Cut(Arc<Shell3>, u8),
     /// Ground of hills, and what each of its earths is like to touch.
     Hills(Box<Ground3>, Vec<Collider3>),
 }
@@ -85,9 +85,8 @@ impl PartialEq for As3 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Shape(a), Self::Shape(b)) => a == b,
-            (Self::Model(a), Self::Model(b)) | (Self::Wrapped(a), Self::Wrapped(b)) => {
-                Arc::ptr_eq(a, b)
-            }
+            (Self::Model(a), Self::Model(b)) => Arc::ptr_eq(a, b),
+            (Self::Cut(a, into_a), Self::Cut(b, into_b)) => Arc::ptr_eq(a, b) && into_a == into_b,
             (Self::Hills(a, of_a), Self::Hills(b, of_b)) => a.is_same(b) && of_a == of_b,
             _ => false,
         }
@@ -400,6 +399,36 @@ fn is_alike(a: &Body, b: &Body) -> bool {
     bare(a) == bare(b)
 }
 
+/// How many solids the model of `collider` is cut into at most, by whether it
+/// falls: none for one that's solid as it looks, which only what stands still
+/// or is moved by code can be.
+fn cut_into(collider: &Collider3, falls: bool) -> Option<u8> {
+    match collider.pieces {
+        0 => falls.then_some(1),
+        most => Some(most),
+    }
+}
+
+impl World {
+    /// Whether the collider of `id` falls: its own Body does, or that of what
+    /// it's in.
+    pub fn collider_falls3(&self, id: EntityId) -> bool {
+        let owner = self.in3d(Bodies3::owner(self, id));
+        let body = owner.and_then(|is| is.body.as_ref());
+        body.is_some_and(|b| b.moves == Moves::Falls)
+    }
+
+    /// How many solids the model of `id` is cut into at most, if it's solid and
+    /// not as it looks.
+    pub fn cut_into3(&self, id: EntityId) -> Option<u8> {
+        let is = self.in3d(id)?;
+        let (None, Some(_), Some(collider)) = (&is.shape, &is.model, &is.collider) else {
+            return None;
+        };
+        cut_into(collider, self.collider_falls3(id))
+    }
+}
+
 impl Bodies3 {
     fn new(gravity: V3) -> Self {
         Self {
@@ -472,8 +501,6 @@ impl Bodies3 {
                 let (is, stands) = world.in3d(id).zip(world.place3(id))?;
                 let collider = is.collider.as_ref().filter(|c| !c.off)?;
                 let own = straight.inside(&stands);
-                // A model is solid as it looks, but falls as what's wrapped round
-                // it.
                 let is = match &is.shape {
                     Some(shape) => {
                         // Its colour makes no difference to how solid it is.
@@ -496,8 +523,13 @@ impl Bodies3 {
                         });
                         As3::Hills(Box::new(ground.clone()), earths.collect())
                     }
-                    None if falls => As3::Wrapped(world.shell(id)?.clone()),
-                    None => As3::Model(world.shell(id)?.clone()),
+                    None => {
+                        let shell = world.shell(id)?.clone();
+                        match cut_into(collider, falls) {
+                            Some(most) => As3::Cut(shell, most),
+                            None => As3::Model(shell),
+                        }
+                    }
                 };
                 Some(From3 {
                     whose: id,
@@ -523,13 +555,14 @@ impl Bodies3 {
                     .map(|n| (hills(ground, earths, n, from.by), V3::ZERO))
                     .collect(),
                 As3::Shape(own) => solids_of(own, from.by).unwrap_or_default(),
-                As3::Wrapped(model) => {
-                    let wrapped = model.wrapped().and_then(|w| match from.by {
-                        1.0 => Some(Arc::clone(w)),
-                        by => w.sized(by).ok().map(Arc::new),
-                    });
-                    let solid = wrapped.map(|w| (Shape::Other(w), V3::ZERO));
-                    solid.into_iter().collect()
+                As3::Cut(model, most) => {
+                    let sized = |own: &Arc<Sided>| match from.by {
+                        1.0 => Some(Arc::clone(own)),
+                        by => own.sized(by).ok().map(Arc::new),
+                    };
+                    let cut = model.cut(*most);
+                    let cut = cut.0.iter().filter_map(sized);
+                    cut.map(|own| (Shape::Other(own), V3::ZERO)).collect()
                 }
                 As3::Model(model) => {
                     let ground = model.ground().map(|ground| match from.by {

@@ -261,12 +261,106 @@ f 1 2 3 4\nf 1 5 6 2\nf 4 3 6 5\nf 1 4 5\nf 2 6 3\n";
     // Upside down, and a hair off.
     (is.position, is.turn, is.size) = ([0.0, 0.8, 0.0], [176.0, 0.0, 0.0], 0.5);
     editor.play();
-    let room = editor.world.shell(id).unwrap().room();
+    let room = editor.world.shell(id).unwrap().cut(1).room();
     assert!((room - 2.0).abs() < 0.01, "half the box round it: {room}");
     for tick in 1..=300 {
         assert!(editor.run_tick(tick));
     }
     let up = editor.world.place3(id).unwrap().turn.0[1][1];
     assert!(up > -0.9, "it fell off its edge: {up}");
+    let _ = std::fs::remove_dir_all(root.parent().unwrap());
+}
+
+/// An open box, a unit each way with sides a tenth thick, as an obj file.
+fn open_box() -> String {
+    let mut text = String::new();
+    let mut count = 0;
+    for (low, high) in [
+        ([-0.5, 0.0, -0.5], [0.5, 0.1, 0.5]),
+        ([-0.5, 0.1, -0.5], [-0.4, 1.0, 0.5]),
+        ([0.4, 0.1, -0.5], [0.5, 1.0, 0.5]),
+        ([-0.4, 0.1, -0.5], [0.4, 1.0, -0.4]),
+        ([-0.4, 0.1, 0.4], [0.4, 1.0, 0.5]),
+    ] {
+        for n in 0..8 {
+            let at = |axis: usize| [low[axis], high[axis]][(n >> axis) & 1];
+            text += &format!("v {} {} {}\n", at(0), at(1), at(2));
+        }
+        for side in [
+            [1, 3, 4, 2],
+            [5, 6, 8, 7],
+            [1, 2, 6, 5],
+            [3, 7, 8, 4],
+            [1, 5, 7, 3],
+            [2, 4, 8, 6],
+        ] {
+            let [a, b, c, d] = side.map(|n| n + count);
+            text += &format!("f {a} {b} {c} {d}\n");
+        }
+        count += 8;
+    }
+    text
+}
+
+#[test]
+fn a_model_in_pieces_falls_with_what_lies_in_it_and_a_wrapped_one_holds_it_up() {
+    let (mut editor, root, outside) = project("pieces");
+    std::fs::write(outside.join("crate.obj"), open_box()).unwrap();
+    editor.import_files(&[outside.join("crate.obj")], None);
+    let floor = editor
+        .world
+        .spawn("Floor", game::world::Transform::default());
+    editor.world.get_mut(floor).unwrap().in3d = Some(Box::new(In3d {
+        shape: Some(game::in3d::Shape3 {
+            size: [20.0, 1.0, 20.0],
+            ..Default::default()
+        }),
+        collider: Some(Collider3::default()),
+        ..In3d::at([0.0, -1.0, 0.0])
+    }));
+    let mut put = |x: f32, pieces: u8| {
+        let id = place(&mut editor, "crate.obj", [x, 0.5, 0.0]);
+        let is = editor.world.get_mut(id).unwrap().in3d.as_mut().unwrap();
+        is.collider = Some(Collider3 {
+            pieces,
+            ..Collider3::default()
+        });
+        is.body = Some(Body3::default());
+        let ball = editor
+            .world
+            .spawn("Ball", game::world::Transform::default());
+        editor.world.get_mut(ball).unwrap().in3d = Some(Box::new(In3d {
+            shape: Some(game::in3d::Shape3 {
+                is: game::in3d::Is3::Ball,
+                size: [0.5; 3],
+                ..Default::default()
+            }),
+            collider: Some(Collider3::default()),
+            body: Some(Body3::default()),
+            ..In3d::at([x, 1.8, 0.0])
+        }));
+        (id, ball)
+    };
+    let (cut, inside) = put(0.0, 16);
+    let (whole, on_top) = put(4.0, 0);
+    read_all(&mut editor);
+    let room = |id| {
+        let most = editor.world.cut_into3(id).unwrap();
+        editor.world.shell(id).unwrap().cut(most).room()
+    };
+    assert!((room(cut) - 0.424).abs() < 0.04, "{}", room(cut));
+    assert!((room(whole) - 1.0).abs() < 0.01, "{}", room(whole));
+    editor.play();
+    let up = |editor: &Editor, id| editor.world.place3(id).unwrap().at[1];
+    for tick in 1..=30 {
+        assert!(editor.run_tick(tick));
+    }
+    let over = up(&editor, on_top) - up(&editor, whole);
+    assert!(over > 0.95, "it's on it: {over}");
+    for tick in 31..=240 {
+        assert!(editor.run_tick(tick));
+    }
+    let deep = up(&editor, inside) - up(&editor, cut);
+    assert!((deep - 0.1).abs() < 0.03, "it lies in it: {deep}");
     let _ = std::fs::remove_dir_all(root.parent().unwrap());
 }

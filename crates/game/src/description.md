@@ -14,6 +14,7 @@ The running game, apart from the editor and from drawing: everything a game need
 - **A way round what blocks:** `World::find_way`
 - **Boxes and points as something stands:** `Transform::then` and `into_local`; `grid::around`, `grid::meet`, `colliders::box_area`
 - **Places, turns and what a line meets in a 3D level:** `World::place3`, `put3`, `met3`, `below3`, `box3`, and `Turn3` (`in3d.rs`)
+- **A model as solids:** `Shell3::cut`, or `cut_soon` where nothing may wait for it (`in3d.rs`)
 - **Starting a level:** `World::start_level`, `World::start_saved`
 - **The games saved in a folder:** `saves::saved_in`, `saves::saved_on`, `saves::delete`
 - **Undo:** `History`

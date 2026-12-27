@@ -16,7 +16,7 @@ const MANY: usize = 400;
 /// How many ways that is.
 const WAYS: usize = 300;
 
-type D3 = [f64; 3];
+pub(crate) type D3 = [f64; 3];
 
 fn less(a: D3, b: D3) -> D3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -292,6 +292,26 @@ fn reaches(solid: &Sided, at: &[D3], flats: &[Flat], hair: f64) -> bool {
         let told = (solid.farthest(way) - middle).dot(way);
         f64::from(told) >= f64::from(far) - hair
     })
+}
+
+/// How much room is in the solid wrapped round `points`, which are whole steps
+/// apart: none for flat ones.
+pub(crate) fn room_round(points: &[D3]) -> f64 {
+    let Some(origin) = points.first().copied() else {
+        return 0.0;
+    };
+    let of = |flat: &Flat| {
+        let [a, b, c] = flat.corners.map(|n| less(points[n], origin));
+        dot(a, cross(b, c)) / 6.0
+    };
+    skin(points, 1.0e-3).map_or(0.0, |flats| flats.iter().map(of).sum())
+}
+
+/// The sides of the solid wrapped round `points`, which are whole steps apart:
+/// the way each faces and how far out it is. None for flat ones.
+pub(crate) fn sides_round(points: &[D3]) -> Vec<(D3, f64)> {
+    let flats = skin(points, 1.0e-3).unwrap_or_default();
+    flats.iter().map(|f| (f.out, f.level)).collect()
 }
 
 impl Sided {

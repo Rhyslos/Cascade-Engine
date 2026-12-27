@@ -46,9 +46,20 @@ pub struct Collider3 {
     /// The tags of what it never meets.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub never: Vec<String>,
+    /// How many solids its model is cut into, at most: 1 is one wrapped round
+    /// it all, and 0 as it looks, or wrapped round if it falls.
+    #[serde(skip_serializing_if = "is_uncut")]
+    pub pieces: u8,
     /// Switched off: as if it weren't there.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub off: bool,
+}
+
+/// The most solids a model's cut into.
+pub const MOST_PIECES: u8 = physics3d::carving::MOST_PIECES as u8;
+
+fn is_uncut(pieces: &u8) -> bool {
+    *pieces == 0
 }
 
 /// Whether `layers` is only the first, as made.
@@ -68,6 +79,7 @@ impl Default for Collider3 {
             wins: false,
             layers: 1,
             never: Vec::new(),
+            pieces: 0,
             off: false,
         }
     }
@@ -218,6 +230,9 @@ pub fn collider_problem(is: &Collider3) -> Option<String> {
             "a cubic metre of it weighs from {} to {}, where water is 1",
             HEAVY[0], HEAVY[1]
         ));
+    }
+    if is.pieces > MOST_PIECES {
+        return Some(format!("its model is cut into up to {MOST_PIECES} pieces"));
     }
     None
 }

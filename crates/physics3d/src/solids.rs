@@ -325,6 +325,18 @@ impl Sided {
         let sides = self.sides.iter().map(|(_, side)| side.clone()).collect();
         Self::with_hair(corners, sides, 0.02 * self.thin * by)
     }
+
+    /// The two ends of each of its edges, each edge once.
+    pub fn edges(&self) -> Vec<[V3; 2]> {
+        let mut found = Vec::new();
+        for (_, side) in &self.sides {
+            let next = side.iter().cycle().skip(1);
+            // Each edge goes one way round one side and the other round another.
+            let once = side.iter().zip(next).filter(|(a, b)| a < b);
+            found.extend(once.map(|(a, b)| [*a, *b].map(|n| self.corners[usize::from(n)])));
+        }
+        found
+    }
 }
 
 /// The lesser of two counts.
