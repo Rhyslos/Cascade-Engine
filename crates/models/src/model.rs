@@ -98,6 +98,15 @@ pub struct Material {
     pub rough: f32,
     /// How much like metal: 0 or 1, mostly.
     pub metal: f32,
+    /// The picture of both, multiplied with them: green says how rough, blue
+    /// how much like metal.
+    pub feel_picture: Option<usize>,
+    /// Red in that picture says how much light gets there.
+    pub has_dark: bool,
+    /// The picture of its bumps: which way each place leans, right, up and out.
+    pub bump_picture: Option<usize>,
+    /// How far they lean: 1 as the picture has them.
+    pub bumps: f32,
     /// Where it's less solid than this it's cut away: leaves, fences.
     pub cut: Option<f32>,
     /// What's behind it shines through: glass.
@@ -116,6 +125,10 @@ impl Default for Material {
             glow_picture: None,
             rough: 0.9,
             metal: 0.0,
+            feel_picture: None,
+            has_dark: false,
+            bump_picture: None,
+            bumps: 1.0,
             cut: None,
             is_clear: false,
             both_sides: false,

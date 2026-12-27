@@ -318,6 +318,7 @@ impl Drawn3 {
                 colour: [1.0, 1.0, 1.0, WATER_SOLID],
                 is_clear: true,
                 both_sides: true,
+                rough: 0.12,
                 ..Skin::default()
             },
         );

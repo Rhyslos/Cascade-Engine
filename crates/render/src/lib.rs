@@ -507,8 +507,15 @@ impl Target {
             },
         );
         queue.submit([encoder.finish()]);
-        buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        // Another thread waiting for the card may be the one told it's there.
+        let (here, ready) = std::sync::mpsc::channel();
+        buffer
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |done| {
+                let _ = here.send(done.is_ok());
+            });
         device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
+        ready.recv().ok().filter(|done| *done)?;
         let data = buffer.slice(..).get_mapped_range().ok()?;
         Some(
             data.chunks_exact(row as usize)

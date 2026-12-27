@@ -307,6 +307,13 @@ fn read_material(of: &gltf::Material<'_>, pictures: &mut Pictures<'_>) -> (Mater
     let pbr = of.pbr_metallic_roughness();
     let on = pbr.base_color_texture();
     let glows = of.emissive_texture();
+    let feels = pbr.metallic_roughness_texture();
+    let bumps = of.normal_texture();
+    // Where little light gets is most often kept in the same picture.
+    let has_dark = of.occlusion_texture().is_some_and(|dark| {
+        let same = |f: &gltf::texture::Info<'_>| f.texture().index() == dark.texture().index();
+        feels.as_ref().is_some_and(same)
+    });
     let strong = within(of.emissive_strength().unwrap_or(1.0), 0.0, 100.0, 1.0);
     let [r, g, b, a] = pbr.base_color_factor();
     let made = Material {
@@ -321,12 +328,24 @@ fn read_material(of: &gltf::Material<'_>, pictures: &mut Pictures<'_>) -> (Mater
             .and_then(|info| pictures.get(&info.texture())),
         rough: within(pbr.roughness_factor(), 0.0, 1.0, 1.0),
         metal: within(pbr.metallic_factor(), 0.0, 1.0, 0.0),
+        feel_picture: feels
+            .as_ref()
+            .and_then(|info| pictures.get(&info.texture())),
+        has_dark,
+        bump_picture: bumps
+            .as_ref()
+            .and_then(|info| pictures.get(&info.texture())),
+        bumps: bumps.map_or(1.0, |info| within(info.scale(), 0.0, 10.0, 1.0)),
         cut: (of.alpha_mode() == gltf::material::AlphaMode::Mask)
             .then(|| within(of.alpha_cutoff().unwrap_or(0.5), 0.0, 1.0, 0.5)),
         is_clear: of.alpha_mode() == gltf::material::AlphaMode::Blend,
         both_sides: of.double_sided(),
     };
-    (made, Moved::of(on.as_ref()))
+    // All of one material's pictures lie alike, as nearly every program has them.
+    (
+        made,
+        Moved::of(on.as_ref().or(feels.as_ref()).or(glows.as_ref())),
+    )
 }
 
 /// The bones a piece hangs on, as they stand.

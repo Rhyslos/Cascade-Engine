@@ -36,7 +36,7 @@ pub(crate) fn needs(bytes: &[u8]) -> Vec<String> {
 pub(crate) fn library_needs(bytes: &[u8]) -> Vec<String> {
     let text = text_of(bytes);
     let mut found: Vec<String> = lines(&text)
-        .filter(|(_, word, _)| matches!(*word, "map_Kd" | "map_Ke"))
+        .filter(|(_, word, _)| matches!(*word, "map_Kd" | "map_Ke" | "norm"))
         .map(|(_, _, rest)| picture_name(rest))
         .collect();
     found.sort();
@@ -147,7 +147,16 @@ fn read_library(
                     model.materials[now].is_clear = solid < 1.0;
                 }
             }
-            "map_Kd" | "map_Ke" => {
+            // How sharp its shine is, up to a thousand.
+            "Ns" => {
+                let ([sharp], count) = numbers::<1>(rest);
+                if count == 1 && sharp >= 0.0 {
+                    model.materials[now].rough = share((2.0 / (sharp + 2.0)).sqrt());
+                }
+            }
+            "Pr" => model.materials[now].rough = share(numbers::<1>(rest).0[0]),
+            "Pm" => model.materials[now].metal = share(numbers::<1>(rest).0[0]),
+            "map_Kd" | "map_Ke" | "norm" => {
                 let name = picture_name(rest);
                 let which = *pictures.entry(name.clone()).or_insert_with(|| {
                     let read = is_beside(&name)
@@ -173,6 +182,8 @@ fn read_library(
                         material.colour[..3].fill(1.0);
                     }
                     material.picture = which;
+                } else if word == "norm" {
+                    material.bump_picture = which;
                 } else {
                     material.glow_picture = which;
                 }
