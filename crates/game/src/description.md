@@ -83,6 +83,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `materials.rs` | The project's materials: how what's made of them grips, bounces and weighs, which hits are felt, and what's heard sliding. |
 | `traces.rs` | The Trace part: a line from an entity that says what's first in its way. |
 | `rays.rs` | The first thing along a line. |
+| `pointing3.rs` | What the mouse points at in a 3D level, and what an entity's Trace meets there. |
 | `zones.rs` | Trigger zones: who's inside. |
 | `character.rs` | The ready-made character, side-on and from above. |
 | `character3.rs` | The ready-made character of a 3D level (running, jumping, stairs, crouching, pushing, swimming, flying, standing any way up) and the camera that goes round what it's in. How it's moved is `physics3d`'s `walker.rs`. |

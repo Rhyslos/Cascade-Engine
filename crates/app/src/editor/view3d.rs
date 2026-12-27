@@ -976,6 +976,10 @@ impl Editor {
             if let Some(area) = is.area.as_deref() {
                 super::area_card3d::draw(&painter, view, &place, area, ink);
             }
+            if let Some(trace) = is.trace.as_deref() {
+                let ends = [trace.from, trace.to].map(|p| place.point(p));
+                line3(&painter, view, ends, ink);
+            }
             if let Some(character) = is.character.as_deref() {
                 super::character_card3d::draw(&painter, view, &place, character, ink);
             }

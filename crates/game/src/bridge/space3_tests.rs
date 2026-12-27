@@ -425,3 +425,38 @@ fn an_area_tells_who_comes_in_and_a_bump_how_hard() {
     assert_eq!(lines[1], "true 1 true true", "{said}");
     assert_eq!(*lines.last().unwrap(), "out 0", "{said}");
 }
+
+#[test]
+fn code_points_at_things_and_a_trace_looks_ahead() {
+    let (mut world, id) = yard([0.0, 0.0, 4.2]);
+    let camera = In3d {
+        camera: Some(crate::in3d::Camera3::default()),
+        ..In3d::at([0.0, 0.5, 0.0])
+    };
+    add(&mut world, "Camera", camera);
+    let eye = In3d {
+        trace: Some(Box::default()),
+        ..In3d::at([0.0, 0.0, 1.0])
+    };
+    let eye = add(&mut world, "Eye", eye);
+    world.get_mut(id).unwrap().tags.push("Crate".into());
+    let said = run(
+        &mut world,
+        eye,
+        "    init {
+        print(entity.traceTo, entity.trace().entity.hasTag(Tag.Crate), entity.trace().distance.round());
+        entity.traceTo: [0, 0.5, 1];
+        print(entity.trace());
+        entity.traceOn: false;
+        print(entity.traceOn);
+        print(Input.pointer().z.round(), Input.pointed() == nothing);
+    }",
+        1,
+    );
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(
+        lines,
+        ["[0.0, 0.5, 3.0] true 3", "nothing", "false", "4 true"],
+        "{said}"
+    );
+}

@@ -656,6 +656,11 @@ impl Editor {
                 | egui::Event::Ime(egui::ImeEvent::Commit(letters)) => {
                     self.devices.type_in(game::typing::Typed::Letters(letters));
                 }
+                egui::Event::PointerMoved(at) if self.in_3d() => {
+                    if let Some(at) = self.held_mouse.place_of(at) {
+                        self.devices.set_pointer(at);
+                    }
+                }
                 egui::Event::PointerMoved(at) => {
                     if let Some((_, view)) = inside(at) {
                         self.devices.set_pointer(view.world_at(at));
@@ -671,6 +676,9 @@ impl Editor {
                         continue;
                     };
                     if self.in_3d() {
+                        if let Some(at) = self.held_mouse.place_of(pos) {
+                            self.devices.set_pointer(at);
+                        }
                         if !pressed || self.held_mouse.hears(pos) {
                             self.devices.set(name, pressed);
                         }

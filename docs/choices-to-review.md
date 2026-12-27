@@ -1403,3 +1403,5 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **"Carries along" on a 3D collider is along its own sides,** so a belt that's turned carries the way it's turned. *Alternative:* the world's ways.
 - **A zone in 3D is an area,** one that "Only notices", and every other area notices too: `Entered` and `Exited` come from water as from a doorway. They notice what moves (bodies and characters), not walls. *Alternative:* a Zone card of its own beside Area.
 - **An area's room may be a ball,** for a planet's pull or a circle round a camp, and it's felt only on its layers. *Alternative:* boxes alone.
+- **The mouse in 3D points at the first solid thing under it,** never at who the camera goes round; while the game holds the mouse, the middle of the picture points, as a crosshair does. `Clicked`, `PointerEntered` and dragging are the same events as in 2D, and `Input.pointed()` is the `Hit` itself. *Alternative:* areas answer to the mouse too, though an unseen one could then be in the way.
+- **A Trace in 3D is the same part as in 2D,** half a metre up and three ahead as made. *Alternative:* only `entity.lineTrace` in code.

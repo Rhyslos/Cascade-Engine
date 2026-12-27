@@ -215,6 +215,10 @@ pub const CALLS: &[&str] = &[
     "free_place3",
     "blast3",
     "throw_path3",
+    "pointed3",
+    "pointer3",
+    "traced3",
+    "trace_to3",
     "ray",
     // A collider's layers, one bit each (layer 1 the lowest), read and set.
     "layers",

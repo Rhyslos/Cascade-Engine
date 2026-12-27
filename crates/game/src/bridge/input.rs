@@ -193,17 +193,27 @@ pub(super) const ENTITY_EVENTS: &str = "    -- Sent as the mouse comes onto it.
     event DragEnded();
 ";
 
+/// A pixel of a 3D game's picture, half as high as 1: what it measures doesn't
+/// change how far a drag is.
+const PIXEL3: f32 = 1.0 / 270.0;
+
 impl Context {
     /// What the mouse did to game things since the last tick, added to
     /// the events told this tick (after the zones'). The mouse on a
     /// screen's part points at nothing in the world.
     pub(super) fn point(&mut self) {
         let at = self.frame.pointer;
+        let in_3d = self.world.camera3().is_some();
         let over = match at {
+            Some(at) if !self.frame.on_screen && in_3d => self.world.pointed3(at).map(|hit| hit.id),
             Some(at) if !self.frame.on_screen => self.world.pointed_at(at, self.per_unit),
             _ => None,
         };
-        let pixel = 1.0 / self.per_unit.max(1.0);
+        let pixel = if in_3d {
+            PIXEL3
+        } else {
+            1.0 / self.per_unit.max(1.0)
+        };
         let button = self.frame.button;
         for (id, event) in self.pointing.step(at, over, button, pixel) {
             if self.world.get(id).is_some() {

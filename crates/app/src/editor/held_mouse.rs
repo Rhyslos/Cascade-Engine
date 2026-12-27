@@ -23,6 +23,18 @@ impl HeldMouse {
         self.held
     }
 
+    /// Where `at` is on the game's picture, from its middle, right and up, half
+    /// its height being 1: always the middle while the game has the mouse.
+    pub(super) fn place_of(&self, at: egui::Pos2) -> Option<[f32; 2]> {
+        if self.held {
+            return Some([0.0; 2]);
+        }
+        let picture = self.picture.filter(|p| p.contains(at))?;
+        let from = at - picture.center();
+        let half = 0.5 * picture.height().max(1.0);
+        Some([from.x / half, -from.y / half])
+    }
+
     /// Whether a click at `at` is the game's.
     pub(super) fn hears(&self, at: egui::Pos2) -> bool {
         self.held || self.picture.is_some_and(|p| p.contains(at))
@@ -50,6 +62,7 @@ impl Editor {
         if holds {
             ui.ctx().set_cursor_icon(egui::CursorIcon::None);
             if mouse.held {
+                self.devices.set_pointer([0.0; 2]);
                 let egui::Vec2 { x, y } = ui.input(|i| moved_by(&i.pointer));
                 self.devices.move_mouse([x, y]);
             }
