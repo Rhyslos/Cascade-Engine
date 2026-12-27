@@ -248,7 +248,7 @@ pub(super) struct Drawn3 {
 impl Drawn3 {
     fn new(gpu: &egui_wgpu::RenderState) -> Self {
         let without = crate::graphics::is_without_a_card(&gpu.adapter);
-        let mut solids = Solids::new(&gpu.device, without);
+        let mut solids = Solids::new(&gpu.device, &gpu.queue, without);
         let shapes = Is3::ALL
             .iter()
             .map(|is| {
@@ -261,9 +261,11 @@ impl Drawn3 {
                             at: *at,
                             out: *out,
                             colour: [255; 4],
+                            on: [0.0; 2],
                         })
                         .collect(),
                     triangles: known.each.clone(),
+                    skin: None,
                 };
                 solids.add_mesh(&gpu.device, &gpu.queue, &mesh)
             })
