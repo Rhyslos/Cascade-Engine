@@ -8,6 +8,8 @@ use crate::solid3::{Body3, Collider3, body_problem, collider_problem};
 use crate::world::{EntityId, World};
 use physics::maths::{angle_of, sine_and_cosine};
 use physics3d::ground::Ground;
+use physics3d::shapes::Convex;
+use physics3d::solids::Sided;
 use serde::{Deserialize, Serialize};
 
 /// Three numbers: a place, a way, or a size.
@@ -446,8 +448,11 @@ pub struct Model3 {
 pub struct Shell3 {
     shell: models::Shell,
     ground: std::sync::OnceLock<Option<std::sync::Arc<Ground>>>,
+    wrapped: Option<std::sync::Arc<Sided>>,
 }
 
+/// How thick a flat model is made to fall, in units.
+const THIN: f32 = 0.01;
 /// More triangles than this are made ready to stand on only once something
 /// does.
 const READY: usize = 200_000;
@@ -455,9 +460,22 @@ const READY: usize = 200_000;
 impl Shell3 {
     /// The model with these triangles.
     pub fn new(shell: models::Shell) -> Self {
+        let corners = shell.triangles().iter().flatten();
+        let mut corners: Vec<physics3d::maths::V3> =
+            corners.map(|c| physics3d::maths::V3::of(*c)).collect();
+        // Flat things are given a centimetre's thickness.
+        let wrapped = Sided::wrapped(&corners).or_else(|_| {
+            for n in 0..corners.len() {
+                for by in [[THIN, 0.0, 0.0], [0.0, THIN, 0.0], [0.0, 0.0, THIN]] {
+                    corners.push(corners[n] + physics3d::maths::V3::of(by));
+                }
+            }
+            Sided::wrapped(&corners)
+        });
         let made = Self {
             shell,
             ground: std::sync::OnceLock::new(),
+            wrapped: wrapped.ok().map(std::sync::Arc::new),
         };
         if made.shell.triangles().len() <= READY {
             made.ground();
@@ -468,6 +486,16 @@ impl Shell3 {
     /// Its triangles.
     pub fn shell(&self) -> &models::Shell {
         &self.shell
+    }
+
+    /// As a solid wrapped round it, at its own size: how it falls.
+    pub(crate) fn wrapped(&self) -> Option<&std::sync::Arc<Sided>> {
+        self.wrapped.as_ref()
+    }
+
+    /// How much room it takes wrapped so.
+    pub fn room(&self) -> f32 {
+        self.wrapped.as_ref().map_or(0.0, |w| w.bulk().size)
     }
 
     /// As ground, at its own size: none for one with nothing to stand on.

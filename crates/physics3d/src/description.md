@@ -5,6 +5,7 @@
 - **Places, ways, turns, tables and boxes in 3D:** `maths.rs`; its plain sums (sines, angles, square roots) are `physics::maths`'s
 - **A new shape:** answer `Convex` (`shapes.rs`), and it lands on everything else at once
 - **Something new that pushes things:** answer `Force` (`forces.rs`), and give it to `Space::put_force`
+- **A solid round any points:** `Sided::wrapped` (`wrapping.rs`)
 - **Ground, caves and models to stand on:** `Ground` (`ground.rs`)
 - **How far apart two shapes are, and what one meets as it moves:** `far_apart` and `cast` (`general.rs`)
 - **Finding what's near a place among many boxes:** `Tree` (`tree.rs`)
@@ -18,6 +19,7 @@
 | `maths.rs` | Places kept finely, ways, turns, tables, and boxes. |
 | `shapes.rs` | Balls, pills, boxes, and any other solid that answers `Convex`: how big and heavy each is, where its middle is and how hard it is to turn. |
 | `solids.rs` | A barrel, an egg and one with flat sides all round, each only answering `Convex`. |
+| `wrapping.rs` | A solid wrapped tightly round points, for rocks, furniture and whatever else falls. |
 | `spinning.rs` | Carrying a spin on, so long things tumble as real ones do. |
 | `touching.rs` | Where two shapes touch: which way, and at up to four named points. The quick ways for balls and pills. |
 | `boxes.rs` | Where two boxes touch. |

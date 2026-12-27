@@ -51,13 +51,17 @@ enum As3 {
     Shape(Is3),
     /// A model's own triangles.
     Model(Arc<Shell3>),
+    /// Wrapped round a model.
+    Wrapped(Arc<Shell3>),
 }
 
 impl PartialEq for As3 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Shape(a), Self::Shape(b)) => a == b,
-            (Self::Model(a), Self::Model(b)) => Arc::ptr_eq(a, b),
+            (Self::Model(a), Self::Model(b)) | (Self::Wrapped(a), Self::Wrapped(b)) => {
+                Arc::ptr_eq(a, b)
+            }
             _ => false,
         }
     }
@@ -296,17 +300,12 @@ impl Bodies3 {
             .filter_map(|id| {
                 let (is, stands) = world.in3d(id).zip(world.place3(id))?;
                 let collider = is.collider.as_ref()?;
-                let mut own = straight.inside(&stands);
-                // A model is solid as it looks, but falls as the box round it.
+                let own = straight.inside(&stands);
+                // A model is solid as it looks, but falls as what's wrapped round
+                // it.
                 let (is, size) = match &is.shape {
                     Some(shape) => (As3::Shape(shape.is), shape.size),
-                    None if falls => {
-                        let [low, high] = world.shell(id)?.shell().bounds();
-                        let foot = [(low[0] + high[0]) / 2.0, low[1], (low[2] + high[2]) / 2.0];
-                        own.at = own.point(foot);
-                        let size = [0, 1, 2].map(|n| high[n] - low[n]);
-                        (As3::Shape(Is3::Box), size)
-                    }
+                    None if falls => (As3::Wrapped(world.shell(id)?.clone()), [1.0; 3]),
                     None => (As3::Model(world.shell(id)?.clone()), [1.0; 3]),
                 };
                 Some(From3 {
@@ -329,6 +328,14 @@ impl Bodies3 {
             let turn = turn_of(&from.turn);
             let solids = match &from.is {
                 As3::Shape(is) => solids_of(*is, from.size, from.by).unwrap_or_default(),
+                As3::Wrapped(model) => {
+                    let wrapped = model.wrapped().and_then(|w| match from.by {
+                        1.0 => Some(Arc::clone(w)),
+                        by => w.sized(by).ok().map(Arc::new),
+                    });
+                    let solid = wrapped.map(|w| (Shape::Other(w), V3::ZERO));
+                    solid.into_iter().collect()
+                }
                 As3::Model(model) => {
                     let ground = model.ground().map(|ground| match from.by {
                         1.0 => Arc::clone(ground),

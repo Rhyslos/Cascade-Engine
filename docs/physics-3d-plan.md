@@ -90,7 +90,7 @@ One pull request each. The hours are by the clock, worked out from how 2D went (
 ### Milestone 2: the riskiest things (9 to 14 h)
 
 6. ✅ **Ground of triangles,** and joins between separate still things. *Ends when:* on level ground nothing hops over a millimetre at 2, 10 and 25 units a second, for four shapes; on valleys, creases and hills it goes as it does over the same ground cut finer; 100 floors of random boxes don't trip a box, a long box or a ball, and steps up to a centimetre pass smoothly; a crate across ice and grass.
-7. ⬜ **Solids round points.** *Ends when:* 100,000 clouds of points each give a sound solid or a reason in words, and never hang; edges that pass 2 mm apart don't touch; 200 rocks come to rest in 6 seconds, timed while they fall too (the library's take 0.65 ms falling and 0.4 lying: a hard mark).
+7. ✅ **Solids round points.** *Ends when:* 100,000 clouds of points each give a sound solid or a reason in words, and never hang; edges that pass 2 mm apart don't touch; 200 rocks come to rest in 6 seconds, timed while they fall too (the library's take 0.65 ms falling and 0.4 lying: a hard mark).
 8. ⬜ **Fast and spinning things,** and the questions the hero needs: what's in the way, how deep, how near. *Ends when:* a thin wall and a single triangle each stop 50 of 50 balls and 50 of 50 spinning poles; 1,000 things dropped on rough ground, none lost.
 9. ⬜ **The hero's feet:** slopes, stairs up and down, corners, edges, walls, pushing; and swimming, in and out of the water. *Ends when:* he stands an hour of ticks on every slope, on a crest and between two steep things, and climbs stairs at any angle at a steady pace. **The project lead walks a course.**
 10. ⬜ **Speed.** *Ends when:* the numbers below.

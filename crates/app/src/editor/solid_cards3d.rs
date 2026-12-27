@@ -113,22 +113,19 @@ impl Editor {
             picked,
             holding: false,
         };
-        // Of what it's solid as: its shape, or the box round its model.
-        let as_a_box = || {
-            let about = self.models.about(&now.model.as_ref()?.file)?;
-            Some((1.0, about.measures))
-        };
-        let solid = now.shape.as_ref().map(|s| (s.is.share(), s.size));
-        let solid = solid.or_else(as_a_box);
-        let weighs = solid
+        // Of what it's solid as: its shape, or what's wrapped round its model.
+        let of_shape = now.shape.as_ref().map(|s| {
+            let [w, h, d] = s.size;
+            s.is.share() * w * h * d
+        });
+        let of_model = || Some(world.shells().get(&now.model.as_ref()?.file)?.room());
+        let weighs = of_shape
+            .or_else(of_model)
             .filter(|_| now.collider.is_some())
-            .map(|(share, size)| {
-                let [w, h, d] = size.map(|s| s * now.size);
-                share * w * h * d
-            });
+            .map(|room| room * now.size.powi(3));
         let is = match (&now.shape, &now.model) {
             (Some(_), _) => SolidAs::Shape,
-            (None, Some(_)) => SolidAs::BoxRoundModel,
+            (None, Some(_)) => SolidAs::Model,
             (None, None) => SolidAs::Nothing,
         };
         collider_card3(ui, world, &mut rows, &mut now.collider, is);
@@ -145,7 +142,7 @@ impl Editor {
 enum SolidAs {
     Nothing,
     Shape,
-    BoxRoundModel,
+    Model,
 }
 
 fn collider_card3(
@@ -192,10 +189,10 @@ fn collider_card3(
             let row = ("Heavy", " t/m³", "weight");
             rows.number(ui, row, &mut shown.heavy, HEAVY, mixed(|c| c.heavy));
             widgets::sentence(ui, "Water is 1, wood 0.6, stone 2.5, iron 7.8.");
-            if is == SolidAs::BoxRoundModel {
+            if is == SolidAs::Model {
                 widgets::sentence(
                     ui,
-                    "Standing still, a model is solid as it looks. One that falls is the box round it.",
+                    "Standing still, a model is solid as it looks. One that falls is as if wrapped tightly round.",
                 );
             }
         },

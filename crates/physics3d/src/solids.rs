@@ -208,6 +208,15 @@ impl Sided {
     /// `sides` name their corners in order, going round the way they face as x
     /// goes to y round z.
     pub fn new(corners: Vec<V3>, sides: Vec<Vec<u16>>) -> Result<Self, Unfit> {
+        Self::with_hair(corners, sides, 0.0)
+    }
+
+    /// The same, a corner `hair` out of a side being as good as in it.
+    pub(crate) fn with_hair(
+        corners: Vec<V3>,
+        sides: Vec<Vec<u16>>,
+        hair: f32,
+    ) -> Result<Self, Unfit> {
         let is_known = |n: &u16| usize::from(*n) < corners.len();
         if corners.len() < 4 || sides.len() < 4 || !corners.iter().all(|c| c.is_finite()) {
             return Err(Unfit::new("A solid needs four corners and four sides."));
@@ -240,7 +249,7 @@ impl Sided {
             let level = at(side[0]).dot(out);
             let deep = corners.iter().fold(0.0, |d, c| most(d, level - c.dot(out)));
             let off = corners.iter().fold(0.0, |d, c| most(d, c.dot(out) - level));
-            if off > 0.001 * deep + 1.0e-5 {
+            if off > 0.001 * deep + 1.0e-5 + hair {
                 return Err(Unfit::new("A solid may not bend inwards."));
             }
             thin = least(thin, 0.5 * deep);
@@ -256,6 +265,15 @@ impl Sided {
             bulk,
             thin,
         })
+    }
+}
+
+impl Sided {
+    /// The same, `by` times its size.
+    pub fn sized(&self, by: f32) -> Result<Self, Unfit> {
+        let corners = self.corners.iter().map(|c| *c * by).collect();
+        let sides = self.sides.iter().map(|(_, side)| side.clone()).collect();
+        Self::with_hair(corners, sides, 0.02 * self.thin * by)
     }
 }
 
