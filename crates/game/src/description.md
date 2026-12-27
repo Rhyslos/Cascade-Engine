@@ -67,6 +67,8 @@ The running game, apart from the editor and from drawing: everything a game need
 | `tanks3.rs` | Water in a 3D level that's only so much: tanks, baths and ships' holds, and how it runs between them and the sea through what's open. |
 | `areas.rs` | Zones that move what's in them, for bodies and characters; gusts; and blasts. |
 | `breaking.rs` | Things broken into bits that wear their part of the picture; tiles broken out of their map, and what's left hanging coming down. |
+| `breaking3.rs` | Breaking in 3D: shapes and models shattered or sliced into bodies of their own, or only what's near a hit knocked out, the rest standing while it's held. |
+| `broken3.rs` | What a broken bit is in 3D, its solids and the cuts that made it, and how it looks: a model cut down to it, closed where it broke. |
 | `carrying.rs` | Carrying, dropping and tossing things, and pulling a body to the mouse. |
 | `strands.rs` | Ropes, grass and capes for looks alone, bent by the wind and by what passes. |
 | `ripples.rs` | The surface of water, rippling, for looks alone. |

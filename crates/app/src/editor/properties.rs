@@ -156,10 +156,6 @@ impl Editor {
             self.commit(&step);
             self.message = Some(step);
         }
-        if self.in_3d() && ids.len() == 1 {
-            let kept = joint_card(ui, &mut self.world, &mut self.pending, id, adding.joint);
-            self.keep_step(kept);
-        }
         if let Some(align) = adding.align {
             self.align(align);
         }

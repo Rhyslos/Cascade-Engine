@@ -326,6 +326,11 @@ impl Sided {
         Self::with_hair(corners, sides, 0.02 * self.thin * by)
     }
 
+    /// Its corners.
+    pub fn corners(&self) -> &[V3] {
+        &self.corners
+    }
+
     /// The two ends of each of its edges, each edge once.
     pub fn edges(&self) -> Vec<[V3; 2]> {
         let mut found = Vec::new();

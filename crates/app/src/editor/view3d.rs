@@ -256,6 +256,7 @@ pub(super) struct Drawn3 {
     own: std::collections::BTreeMap<OwnShape, Option<MeshId>>,
     grounds: super::ground_card3d::GroundsOnCard,
     pub(super) models: OnCard,
+    bits: super::bits3d::BitsOnCard,
     last: Option<(Scene, Vec<Solid>)>,
 }
 
@@ -333,6 +334,7 @@ impl Drawn3 {
             own: std::collections::BTreeMap::new(),
             grounds: Default::default(),
             models: OnCard::default(),
+            bits: super::bits3d::BitsOnCard::default(),
             last: None,
         }
     }
@@ -565,6 +567,10 @@ impl Editor {
             drawn.last = None;
         }
         drawn.keep_own_shapes(gpu, &self.world);
+        let on_card = (&mut drawn.solids, &drawn.models);
+        if drawn.bits.follow(gpu, on_card, &self.world) {
+            drawn.last = None;
+        }
         if drawn.grounds.follow(gpu, &mut drawn.solids, &self.world) {
             drawn.last = None;
         }
@@ -601,7 +607,8 @@ impl Editor {
             .into_iter()
             .filter(|id| !world.hidden(*id))
             .filter_map(|id| {
-                let model = world.in3d(id)?.model.as_ref()?;
+                let is = world.in3d(id).filter(|is| is.broken.is_none())?;
+                let model = is.model.as_ref()?;
                 let place = place_of(id)?;
                 let felt = stretched(world, id);
                 let ways = [0, 1, 2].map(|n| place.turn.0[n].map(|v| v * place.size * felt[n]));
@@ -631,6 +638,36 @@ impl Editor {
                     stands: Stands { ways, at: place.at },
                     tint,
                     shades: true,
+                    picked: is_picked,
+                    stays_out: false,
+                }))
+            })
+            .flatten();
+        let of_bits = world.having(Kind::Shape3).into_iter();
+        let of_bits = of_bits.chain(world.having(Kind::Model3));
+        let bits = of_bits
+            .filter(|id| !world.hidden(*id))
+            .filter_map(|id| {
+                let is = world.in3d(id)?;
+                let (bit, place) = is.broken.as_deref().zip(place_of(id))?;
+                let [low, high] = bit.bounds()?;
+                // About to go for good, it shrinks to its middle.
+                let share = world.lies3(id);
+                let middle = [0, 1, 2].map(|n| 0.5 * (low[n] + high[n]) * (1.0 - share));
+                let ways = place.turn.0.map(|way| way.map(|v| v * place.size * share));
+                let no_shadow = match (&is.model, &is.shape) {
+                    (Some(model), _) => model.no_shadow,
+                    (None, shape) => shape.as_ref().is_some_and(|s| s.no_shadow),
+                };
+                let is_picked = is_picked(world, picked, id);
+                Some(drawn.bits.parts(id).iter().map(move |part| Solid {
+                    mesh: *part,
+                    stands: Stands {
+                        ways,
+                        at: place.point(middle),
+                    },
+                    tint: flashed(world, id, if plain { [0.5; 3] } else { [1.0; 3] }),
+                    shades: !no_shadow,
                     picked: is_picked,
                     stays_out: false,
                 }))
@@ -684,7 +721,8 @@ impl Editor {
             .into_iter()
             .filter(|id| !world.hidden(*id))
             .filter_map(|id| {
-                let shape = world.in3d(id)?.shape.as_ref()?;
+                let is = world.in3d(id).filter(|is| is.broken.is_none())?;
+                let shape = is.shape.as_ref()?;
                 let place = place_of(id)?;
                 let own = own_shape(shape).map(|own| drawn.own.get(&own).copied().flatten());
                 let mesh = match own {
@@ -713,6 +751,7 @@ impl Editor {
             .chain(of_models)
             .chain(grounds)
             .chain(pools)
+            .chain(bits)
             .collect();
         let grid = (edit && self.snapping.show_grid).then(|| Grid {
             height: 0.0,

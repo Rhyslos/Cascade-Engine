@@ -256,6 +256,7 @@ impl Editor {
                 !picked.many() && after.sun.is_none() && sun_of(&self.world).is_none(),
             ),
             ("Camera", !picked.many() && after.camera.is_none()),
+            ("Breaks", !picked.many() && entity.breaks.is_none()),
             ("Sound", !picked.many() && entity.sound.is_none()),
         ];
         ui.horizontal(|ui| {
@@ -304,6 +305,10 @@ impl Editor {
                             "Camera" => after.camera = Some(Camera3::default()),
                             "Joint" => {
                                 adding.joint = true;
+                                continue;
+                            }
+                            "Breaks" => {
+                                adding.breaks = true;
                                 continue;
                             }
                             _ => {

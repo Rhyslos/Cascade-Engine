@@ -125,6 +125,8 @@ const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes in
     event LeftZone(Entity zone);
     -- Sent as something in its way holds up its body, which code moves only so hard.
     event HeldUp();
+    -- Sent as a hit breaks it, just before it's gone: its bits are there already.
+    event Broken();
     -- Where it is, in metres, across, up and forward; relative to its parent, if it has one.
     Vector3 position: [0, 0, 0];
     -- How it's turned, in degrees about x, y and z; relative to its parent, if it has one.
@@ -194,6 +196,11 @@ const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes in
     method bool isCrouching() { return false; }
     -- Whether something in its way holds up its body, which code moves only so hard.
     method bool isHeldUp() { return false; }
+    -- Breaks it into bits, more of them near a place in the world if one's given, and gives them.
+    -- If its What breaks card says Only near, that's all that comes off.
+    method Array(Entity) breakApart(int bits: 6, Vector3 at: nothing) { return []; }
+    -- Slices it flat through a place in the world, facing a way: its parts, none if that misses it.
+    method Array(Entity) slice(Vector3 at, Vector3 facing) { return []; }
     -- How deep under water its place is, in metres: 0 out of it.
     method float depth() { return 0; }
     -- Joins its body to another's as the two stand, or to the world where it is. At is where on it, and
@@ -668,6 +675,18 @@ return {
 			local runs, problem = engine.number3(ids[e], "waterRuns")
 			check(problem)
 			return runs
+		end,
+		breakApart = function(e, bits, at)
+			local x, y, z
+			if at ~= nil then
+				x, y, z = needs(at, "entity.breakApart( … )", PLACE)
+			end
+			return entities(engine.break_apart3(ids[e], bits or 6, x, y, z))
+		end,
+		slice = function(e, at, facing)
+			local x, y, z = needs(at, "entity.slice( … )", PLACE)
+			local a, b, c = needs(facing, "entity.slice( … )", "the way the cut faces, like `[0, 1, 0]`")
+			return entities(engine.slice3(ids[e], { x, y, z, a, b, c }))
 		end,
 		isHeldUp = function(e)
 			return engine.is3(ids[e], "heldUp")
@@ -1993,6 +2012,40 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         context(lua, |c| {
             let all = within(&c.world, at, distance as f32, &tag).into_iter();
             all.map(to_number).collect::<Vec<f64>>()
+        })
+    });
+    call!(lua, engine, "break_apart3", |lua,
+                                        (id, bits, x, y, z): (
+        f64,
+        f64,
+        Option<f64>,
+        Option<f64>,
+        Option<f64>
+    )| {
+        let at = match (x, y, z) {
+            (Some(x), Some(y), Some(z)) => Some(kept("entity.breakApart", x, y, z)?),
+            _ => None,
+        };
+        context(lua, |c| {
+            let Ok(id) = found(c, id) else {
+                return Vec::new();
+            };
+            let made = c.world.shatter3(id, bits.clamp(2.0, 1000.0) as u32, at);
+            c.broke(id, made)
+        })
+    });
+    call!(lua, engine, "slice3", |lua, (id, line): (f64, Vec<f64>)| {
+        let [x, y, z, a, b, d] = line[..] else {
+            return Ok(Vec::new());
+        };
+        let at = kept("entity.slice", x, y, z)?;
+        let facing = kept("entity.slice", a, b, d)?;
+        context(lua, |c| {
+            let Ok(id) = found(c, id) else {
+                return Vec::new();
+            };
+            let made = c.world.slice3(id, at, facing);
+            c.broke(id, made)
         })
     });
     call!(lua, engine, "stir_water3", |lua,

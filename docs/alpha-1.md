@@ -345,5 +345,5 @@ Asked for by the project lead on 2026-12-26, built in full, by [its own plan](ph
 - **Networking,** and everything not purely 2D, built once for 2D and 3D.
 - **Big worlds** and **strategy games with 1,000 units**, as the plan's direction.
 - **3D.** Being built since 2026-12-27: a project is 2D or 3D, chosen in the launcher, with our own physics ([3d-plan.md](3d-plan.md), and what's done step by step in [physics-3d-plan.md](physics-3d-plan.md)).
-  - **3D physics:** ✅ milestones 1 to 4 (it stands, the riskiest things, in the game) · milestone 5, every shape: ✅ 17 barrels and the rest · ✅ 18 ground of heights · ✅ 19 a model cut into solids · milestone 6, joined together: ✅ 20 joints · ✅ 21 limbs and machines · ✅ 22 made by hand · milestone 7: ✅ 23 more water · ⬜ 24 breaking · ⬜ milestone 8, bones.
+  - **3D physics:** ✅ milestones 1 to 4 (it stands, the riskiest things, in the game) · milestone 5, every shape: ✅ 17 barrels and the rest · ✅ 18 ground of heights · ✅ 19 a model cut into solids · milestone 6, joined together: ✅ 20 joints · ✅ 21 limbs and machines · ✅ 22 made by hand · ✅ milestone 7, more water, and breaking · ⬜ milestone 8, bones.
   - **Milestone 9, finished:** ⬜ 27 shown and looked back at · ⬜ 28 more than one core · ⬜ 29 feel, a yard, the words.

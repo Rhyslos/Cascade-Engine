@@ -141,7 +141,7 @@ What fails gets one more try, four hours at most. The project lead chose our own
     - ✅ Waves: high, long and going some way, the same for what floats, for the hero, for code and for the picture.
     - ✅ Wakes and splashes: what goes through water pushes it aside, and that goes on as ripples others bob on.
     - ✅ Water that flows from place to place: tanks and holds with so much water in them, openings between them, and ships that float by their air and sink as they fill.
-24. **Breaking.**
+24. ✅ **Breaking:** shapes and models shatter or are sliced, and a hit may knock out only what's near it.
 
 ### Milestone 8: bones (4 to 5 h)
 

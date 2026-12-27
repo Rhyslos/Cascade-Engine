@@ -32,7 +32,7 @@ impl World {
     }
 
     /// Runs `with` on the 3D physics and what `id`'s body is called there.
-    fn on_body3<T>(
+    pub(crate) fn on_body3<T>(
         &mut self,
         id: EntityId,
         with: impl FnOnce(&mut Bodies3, Key) -> T,

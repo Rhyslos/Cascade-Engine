@@ -296,12 +296,48 @@ impl World {
             }
             found
         });
+        self.blast_breaks3(at, radius, strength, sheltered);
         for (id, knock, hit) in &pushed {
             self.knock3(*id, *knock, Some(*hit), crate::body_calls3::Hits::Once);
         }
         let mut pushed: Vec<EntityId> = pushed.into_iter().map(|(id, ..)| id).collect();
         pushed.sort_unstable();
         pushed
+    }
+}
+
+impl World {
+    /// Has a blast at `at` break what breaks that easily, if it reaches it.
+    fn blast_breaks3(&mut self, at: V3, radius: f32, strength: f32, sheltered: bool) {
+        let all = self.having(crate::kinds::Kind::Breaks);
+        if all.is_empty() {
+            return;
+        }
+        let felt = self.ask_bodies3(|bodies| {
+            let felt = |id: EntityId| {
+                let key = bodies.key_of(id)?;
+                let on = bodies.space().nearest_on(key, place(at))?;
+                let to = on.at.near().three();
+                let far = length(along(to, at, -1.0));
+                let but = [key];
+                let among = Among {
+                    but: &but,
+                    only_firm: true,
+                    ..Among::default()
+                };
+                let by = Way::of(along(to, at, -1.0));
+                let is_sheltered =
+                    || sheltered && bodies.space().line(place(at), by, &among).is_some();
+                (far < radius && !is_sheltered()).then(|| {
+                    let way = by.unit_or(Way::UP).three();
+                    (id, [to, way], strength * (1.0 - far / radius.max(1.0e-3)))
+                })
+            };
+            all.into_iter().filter_map(felt).collect::<Vec<_>>()
+        });
+        for (id, to, knock) in felt {
+            self.note_break3(id, to, knock);
+        }
     }
 }
 

@@ -5,6 +5,7 @@
 use super::Editor;
 use crate::library::{AssetId, Entry, Library};
 use eframe::{egui, egui_wgpu};
+use game::broken3::Broken3;
 use game::in3d::{Shell3, Shells};
 use game::kinds::Kind;
 use game::world::World;
@@ -351,6 +352,9 @@ struct Worn {
     serial: u64,
     parts: Vec<MeshId>,
     skins: Vec<SkinId>,
+    /// Its triangles, for the bits it breaks into, and its colour inside.
+    model: Model,
+    inside: [u8; 4],
 }
 
 impl OnCard {
@@ -358,6 +362,28 @@ impl OnCard {
     pub(super) fn parts(&self, file: &str) -> &[MeshId] {
         let known = AssetId::parse(file).and_then(|id| self.models.get(&id));
         known.map_or(&[], |worn| &worn.parts)
+    }
+
+    /// Which reading of the model `file` is there.
+    pub(super) fn serial(&self, file: &str) -> Option<u64> {
+        let worn = self.models.get(&AssetId::parse(file)?)?;
+        Some(worn.serial)
+    }
+
+    /// What's left of the model `file` in `bit`, to put on the card.
+    pub(super) fn cut_down(&self, file: &str, bit: &Broken3) -> Vec<Mesh> {
+        let Some(worn) = AssetId::parse(file).and_then(|id| self.models.get(&id)) else {
+            return Vec::new();
+        };
+        let inside = bit.inside.map(|c| c.map(|v| (v * 255.0).round() as u8));
+        let inside = inside.map_or(worn.inside, |[r, g, b]| [r, g, b, 255]);
+        let (parts, within) = bit.of_model(&worn.model, inside);
+        let outside = parts
+            .iter()
+            .map(|part| mesh_of(part, worn.skins.get(part.material).copied()));
+        outside
+            .chain(within.iter().map(|part| mesh_of(part, None)))
+            .collect()
     }
 
     fn forget(&mut self, solids: &mut Solids, id: &AssetId) {
@@ -409,24 +435,56 @@ fn put(gpu: &egui_wgpu::RenderState, solids: &mut Solids, model: &Model, serial:
         })
         .collect();
     let parts = model.parts.iter().filter_map(|part| {
-        let corners = part.corners.iter().map(|c| Corner {
-            at: c.at,
-            out: c.out,
-            colour: c.colour,
-            on: c.on,
-        });
-        let mesh = Mesh {
-            corners: corners.collect(),
-            triangles: part.triangles.clone(),
-            skin: skins.get(part.material).copied(),
-        };
+        let mesh = mesh_of(part, skins.get(part.material).copied());
         solids.add_mesh(device, queue, &mesh)
     });
     Worn {
         serial,
         parts: parts.collect(),
         skins,
+        inside: inside_of(model),
+        model: Model {
+            parts: model.parts.clone(),
+            ..Model::default()
+        },
     }
+}
+
+fn mesh_of(part: &models::Part, skin: Option<SkinId>) -> Mesh {
+    let corners = part.corners.iter().map(|c| Corner {
+        at: c.at,
+        out: c.out,
+        colour: c.colour,
+        on: c.on,
+    });
+    Mesh {
+        corners: corners.collect(),
+        triangles: part.triangles.clone(),
+        skin,
+    }
+}
+
+/// The colour `model` has inside as it breaks: about what its most used
+/// material has outside.
+fn inside_of(model: &Model) -> [u8; 4] {
+    let most = model.parts.iter().max_by_key(|part| part.triangles.len());
+    let material = most.and_then(|part| model.materials.get(part.material));
+    let Some(material) = material else {
+        return [128, 128, 128, 255];
+    };
+    let picture = material.picture.and_then(|n| model.pictures.get(n));
+    let mean = picture.map_or([1.0; 3], |picture| {
+        // Some hundreds of its dots are enough.
+        let step = (picture.pixels.len() / 4 / 512).max(1);
+        let dots = picture.pixels.chunks_exact(4).step_by(step);
+        let count = dots.len().max(1) as f32;
+        let all = dots.fold([0.0; 3], |all: [f32; 3], dot| {
+            [0, 1, 2].map(|n| all[n] + f32::from(dot[n]) / 255.0)
+        });
+        all.map(|v| v / count)
+    });
+    let one = |n: usize| (mean[n] * material.colour[n].clamp(0.0, 1.0) * 255.0) as u8;
+    [one(0), one(1), one(2), 255]
 }
 
 impl Editor {
