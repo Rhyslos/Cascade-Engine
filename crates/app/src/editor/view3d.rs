@@ -750,6 +750,16 @@ impl Editor {
         self.look3.go(along(middle, forward, -far), right, up);
     }
 
+    /// Whether it looks from that end of an axis already.
+    fn looks_from3(&self, axis: usize, plus: bool) -> bool {
+        let forward = self.look3.eye().ways[2][axis];
+        if plus {
+            forward < -0.999
+        } else {
+            forward > 0.999
+        }
+    }
+
     /// Looks from the end of an axis: `axis` 0 to 2, and whether it's the end
     /// it counts up towards.
     fn look_from3(&mut self, view: &View3, axis: usize, plus: bool) {
@@ -1078,11 +1088,17 @@ impl Editor {
                 painter.line_segment([centre, to], Stroke::new(1.0, ink.gamma_multiply(0.35)));
             }
             if *plus || lit {
-                let letter = ["X", "Y", "Z"][*axis];
+                let letters = if *plus {
+                    ["X", "Y", "Z"]
+                } else {
+                    ["-X", "-Y", "-Z"]
+                };
+                let letter = letters[*axis];
                 painter.text(*at, Align2::CENTER_CENTER, letter, text::mono(), ink);
             }
         }
         let response = response.on_hover_text(match under {
+            Some((axis, plus)) if self.looks_from3(axis, plus) => "Look from the other side",
             Some((0, true)) => "Look from the right",
             Some((0, false)) => "Look from the left",
             Some((1, true)) => "Look from above",
@@ -1094,6 +1110,7 @@ impl Editor {
         if response.clicked()
             && let Some((axis, plus)) = under
         {
+            let plus = plus != self.looks_from3(axis, plus);
             self.look_from3(view, axis, plus);
         }
     }

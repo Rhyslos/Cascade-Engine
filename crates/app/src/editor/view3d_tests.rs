@@ -135,6 +135,7 @@ fn an_end_of_the_compass_looks_from_there() {
         let out = along(editor.look3.at, [0.0, -0.25, 0.0], -1.0);
         let most = if plus { out[axis] } else { -out[axis] };
         assert!(most > 0.99 * length(out), "{axis} {plus}: {out:?}");
+        assert!(editor.looks_from3(axis, plus) && !editor.looks_from3(axis, !plus));
     }
 }
 
