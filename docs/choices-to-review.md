@@ -1344,3 +1344,8 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **A new camera sees what the view sees as it's made,** and its card has "Put it where I look from" and "Look from it". *Alternative:* a camera in the middle of the view.
 - **A level has one sun and sky.** *Alternative:* several suns.
 - **The view can be Lit or Plain,** all in one grey, to see shapes alone.
+- **The handles are where the thing stands,** as in 2D, so a turn goes about the same point as the numbers. *Alternative:* in its middle, as drawn.
+- **Things land on every ¼ metre and turn by 15°,** and Ctrl held lands anywhere. The magnet's menu changes both. *Alternative:* anywhere, unless Ctrl is held.
+- **Dragging the thing itself slides it over the level at its height,** once it's picked; otherwise a drag draws a box, so the floor never moves by mistake. *Alternative:* whatever's under the mouse moves.
+- **Size has a dot on each side of a shape,** which makes it measure more that way, both sides alike and up from its foot; the middle dot is its whole size. *Alternative:* only the whole size.
+- **End stands what's picked on what's under it.**

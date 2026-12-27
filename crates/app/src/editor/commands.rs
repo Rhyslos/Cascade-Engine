@@ -61,6 +61,8 @@ pub(super) enum Command {
     /// Adds a camera in the middle of the view.
     AddCamera,
     AddSprite,
+    /// Stands what's picked in a 3D level on what's under it.
+    PutDown,
     /// Adds a shape to a 3D level.
     AddShape(game::in3d::Is3),
     /// Adds the sun and sky to a 3D level.
@@ -147,6 +149,9 @@ pub(super) fn keys(input: &mut egui::InputState, typing: bool) -> Option<Command
         }
         if plain(input, egui::Key::F) {
             return Some(Command::Frame);
+        }
+        if plain(input, egui::Key::End) {
+            return Some(Command::PutDown);
         }
         if plain(input, egui::Key::Escape) {
             return Some(Command::Deselect);
@@ -288,6 +293,7 @@ impl Editor {
     /// or redo comes, so it isn't written over by the drag going on.
     pub(super) fn let_go_of_drags(&mut self) {
         self.path_points.let_go();
+        self.dragged3 = None;
         self.area_shaping.let_go();
         self.shaping.let_go();
         self.collider_shaping.let_go();
@@ -380,6 +386,7 @@ impl Editor {
             (Command::Undo, _) => self.step(true),
             (Command::Redo, _) => self.step(false),
             (Command::AddShape(is), _) => self.add_shape3(is),
+            (Command::PutDown, _) => self.put_down3(),
             (Command::AddSun, _) => self.add_sun3(),
             (Command::AddCamera, _) if self.in_3d() => self.add_camera3(),
             (Command::AddEntity, _) if self.in_3d() => {

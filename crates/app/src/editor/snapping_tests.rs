@@ -56,6 +56,7 @@ fn the_grid_is_kept_in_the_project_file_and_read_back_as_it_was() {
         show_grid: false,
         snap: Snap::Grid,
         lock: [true, false],
+        in_3d: Grid3::default(),
     };
     let back = Snapping::from_kept(&snapping.kept());
     assert_eq!(back.grid, 32);

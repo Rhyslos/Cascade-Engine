@@ -65,6 +65,7 @@ mod flow_page;
 mod flow_watch;
 mod frame_picker;
 mod graphics_page;
+mod handles3d;
 mod headless;
 mod importing;
 mod input_devices_page;
@@ -287,6 +288,9 @@ pub(crate) struct Editor {
     camera: Camera,
     /// Where a 3D level's looked at from.
     look3: view3d::Look3,
+    /// The handle being dragged in a 3D level, and the one under the mouse.
+    dragged3: Option<handles3d::Drag3>,
+    over_handle3: Option<handles3d::Handle3>,
     /// What a 3D level is drawn with, once one has been.
     drawn3: Option<view3d::Drawn3>,
     /// The camera the Game tab sees through while playing: the game's own,
@@ -688,6 +692,8 @@ impl Editor {
             camera: Camera::default(),
             look3: view3d::Look3::default(),
             drawn3: None,
+            dragged3: None,
+            over_handle3: None,
             game_camera: Camera::default(),
             game_tab: false,
             looked_before_play: None,
@@ -1010,8 +1016,9 @@ impl Editor {
             || self.typing_last
             || egui::Popup::is_any_open(ui.ctx())
             || self.front() != Front::Level
-            // Flying, the keys fly.
-            || self.look3.flying;
+            // Flying, the keys fly; dragging, Esc lets go.
+            || self.look3.flying
+            || self.dragged3.is_some();
         let painted = !typing
             && ui.input(|input| {
                 self.path_keys(input)

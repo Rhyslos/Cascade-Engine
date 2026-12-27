@@ -53,6 +53,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `properties.rs` | Properties: which cards show for what's picked, and the Transform card. |
 | `component_menu.rs` | Properties' top row: what's picked, + Component and + Code. Open it to offer a new part. |
 | `look_card.rs` | The Look card, and choosing pictures, pieces and clips. |
+| `handles3d.rs` | A 3D level's handles: moving, turning and sizing what's picked, the line down to what's under it, and its tool bar. |
 | `cards3d.rs` | Properties in a 3D level: Place, Shape, Sky and light, and Camera; and adding new things there. |
 | `camera_card.rs` | The Camera and Parallax cards. |
 | `body_card.rs` | The Body card: how an entity falls and is pushed about, and giving it a body with a shape. |
