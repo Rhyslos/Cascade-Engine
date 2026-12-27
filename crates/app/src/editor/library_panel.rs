@@ -609,12 +609,21 @@ impl Editor {
             self.keep_tag(super::templates::PLAYER_TAG);
         }
         let folder = self.new_file_folder();
+        let in_3d = self.in_3d();
         let library = self.library.as_mut()?;
         let extension = crate::level_file::ENTITY_EXTENSION;
         let name = format!("{stem}.{extension}");
         let full = library.root().join(&folder).join(&name);
         let module = crate::code::module_name(stem);
-        let world = template.world(stem, &module);
+        let mut world = template.world(stem, &module);
+        if in_3d {
+            let ids: Vec<_> = world.iter().map(|(id, _)| id).collect();
+            for id in ids {
+                if let Some(entity) = world.get_mut(id) {
+                    entity.in3d = Some(Box::default());
+                }
+            }
+        }
         let code = template.code(&module);
         if let Err(why) = crate::level_file::save_with_built_in(&full, &world, code.as_deref()) {
             self.message = Some(format!("Couldn't make {name}: {why}"));

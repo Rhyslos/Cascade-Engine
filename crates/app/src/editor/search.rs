@@ -15,6 +15,7 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Align2, CornerRadius, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
+use game::in3d::Is3;
 use game::world::EntityId;
 
 /// Everything the editor can do by name: the command, its name in the
@@ -49,6 +50,12 @@ pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
     (Command::AddCamera, "Add a camera", ""),
     (Command::AddSprite, "Add a sprite", ""),
     (Command::AddPath, "Add a path", ""),
+    (Command::AddShape(Is3::Box), "Add a box", ""),
+    (Command::AddShape(Is3::Ball), "Add a ball", ""),
+    (Command::AddShape(Is3::Cylinder), "Add a cylinder", ""),
+    (Command::AddShape(Is3::Ramp), "Add a ramp", ""),
+    (Command::AddShape(Is3::Stairs), "Add stairs", ""),
+    (Command::AddSun, "Add the sun and sky", ""),
     (Command::Duplicate, "Duplicate what's picked", "Ctrl + D"),
     (Command::Delete, "Delete what's picked", "Delete"),
     (Command::Rename, "Rename what's picked", "F2"),
@@ -217,7 +224,16 @@ impl Editor {
         match command {
             Command::Play => !self.running(),
             Command::Stop | Command::Pause | Command::Step => self.running(),
-            Command::Settle => !self.running(),
+            // What only a 2D game has, and only a 3D one.
+            Command::Scatter
+            | Command::Align(_)
+            | Command::AddSprite
+            | Command::AddPath
+            | Command::New(
+                NewFile::Sprite | NewFile::Skeleton | NewFile::Effect | NewFile::TileMap,
+            ) => !self.in_3d(),
+            Command::AddShape(_) | Command::AddSun => self.in_3d(),
+            Command::Settle => !self.running() && !self.in_3d(),
             _ => true,
         }
     }

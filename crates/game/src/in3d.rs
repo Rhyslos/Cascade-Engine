@@ -368,7 +368,7 @@ impl Is3 {
     }
 
     /// Its triangles, worked out once.
-    fn known(self) -> &'static Triangles {
+    pub fn known(self) -> &'static Triangles {
         static KNOWN: std::sync::OnceLock<Vec<Triangles>> = std::sync::OnceLock::new();
         let known = KNOWN.get_or_init(|| Self::ALL.map(Self::triangles).into());
         &known[Self::ALL.iter().position(|is| *is == self).unwrap_or(0)]
@@ -436,8 +436,32 @@ impl Default for Sun3 {
     }
 }
 
-/// How a new sun is turned: from up on the left, behind the one looking.
-pub const SUN_TURN: V3 = [48.0, 47.0, 0.0];
+/// How a new sun is turned: as at nine in the morning.
+pub const SUN_TURN: V3 = [45.25, 45.0, 0.0];
+
+/// How high the sun gets, at twelve, in degrees.
+const HIGHEST: f32 = 64.0;
+
+/// How the sun's turned at `hour`, from 6 to 18: up on the left in the
+/// morning, overhead and behind at twelve, down on the right in the evening.
+pub fn sun_at(hour: f32) -> V3 {
+    let hour = hour.clamp(6.0, 18.0);
+    let (rise, _) = sine_and_cosine(f64::from(hour - 6.0) / 12.0 * std::f64::consts::PI);
+    let hundredths = |v: f32| (v * 100.0).round() / 100.0;
+    [
+        hundredths(HIGHEST * rise as f32),
+        hundredths((12.0 - hour) * 15.0),
+        0.0,
+    ]
+}
+
+/// The hour a sun turned so shines at, if [`sun_at`] turned it.
+pub fn hour_of(turn: V3) -> Option<f32> {
+    let hour = 12.0 - turn[1] / 15.0;
+    let as_at = sun_at(hour);
+    let same = (0..3).all(|n| (as_at[n] - turn[n]).abs() < 0.1);
+    (same && (6.0..=18.0).contains(&hour)).then_some(hour)
+}
 
 /// A camera: the game's seen from its place, the way it's turned.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -546,6 +570,49 @@ impl In3d {
         self.shape == other.shape && self.sun == other.sun && self.camera == other.camera
     }
 }
+
+/// The level a new 3D game starts with: a sun, a floor with its top at 0, and
+/// a camera looking at it.
+pub fn first_level() -> World {
+    let mut world = World::default();
+    let mut add = |name: &str, is: In3d| {
+        let id = world.spawn(name, crate::world::Transform::at([0.0; 2]));
+        if let Some(entity) = world.get_mut(id) {
+            entity.in3d = Some(Box::new(is));
+        }
+    };
+    add(
+        "Sun",
+        In3d {
+            turn: SUN_TURN,
+            sun: Some(Sun3::default()),
+            ..In3d::at([-4.0, 6.0, -4.0])
+        },
+    );
+    add(
+        "Floor",
+        In3d {
+            shape: Some(Shape3 {
+                size: [20.0, 0.5, 20.0],
+                colour: FLOOR,
+                ..Shape3::default()
+            }),
+            ..In3d::at([0.0, -0.5, 0.0])
+        },
+    );
+    add(
+        "Camera",
+        In3d {
+            turn: [15.0, 0.0, 0.0],
+            camera: Some(Camera3::default()),
+            ..In3d::at([0.0, 3.5, -9.0])
+        },
+    );
+    world
+}
+
+/// A new floor's colour.
+const FLOOR: [f32; 3] = [0.36, 0.44, 0.27];
 
 /// Why `is` can't be used as it is, if it can't.
 pub fn problem(is: &In3d) -> Option<String> {

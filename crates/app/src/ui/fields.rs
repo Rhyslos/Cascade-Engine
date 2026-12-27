@@ -28,8 +28,12 @@ pub(crate) enum Axis {
     Y,
     /// A width: red, as X.
     W,
+    /// Forward: blue.
+    Z,
     /// A height: green, as Y.
     H,
+    /// A depth: blue, as Z.
+    D,
 }
 
 impl Axis {
@@ -39,6 +43,8 @@ impl Axis {
             Self::Y => "Y",
             Self::W => "W",
             Self::H => "H",
+            Self::Z => "Z",
+            Self::D => "D",
         }
     }
 
@@ -46,6 +52,7 @@ impl Axis {
         match self {
             Self::X | Self::W => colour::AXIS_X_TEXT,
             Self::Y | Self::H => colour::AXIS_Y_TEXT,
+            Self::Z | Self::D => colour::AXIS_Z_TEXT,
         }
     }
 }

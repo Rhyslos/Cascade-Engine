@@ -34,6 +34,9 @@ pub(crate) struct ProjectFile {
     /// The level opened first, by its place in the folder.
     #[serde(default = "main")]
     pub(crate) main: String,
+    /// Whether the game is in 3D: chosen as it's made, and never changed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) in_3d: bool,
     #[serde(default)]
     pub(crate) game: Game,
     /// The game's tags, in order: labels entities can have, which game
@@ -1033,9 +1036,11 @@ pub(crate) fn open(path: &Path) -> Result<Project, String> {
 }
 
 /// Makes a project called `name` in a new folder of that name inside
-/// `inside`: its project file, named after it, and an empty first level. Refuses a name
-/// that won't work as a folder's, or a folder that's there already.
-pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
+/// `inside`, for a game in 3D if `in_3d`: its project file, named after it,
+/// and a first level, empty or, in 3D, with a sun, a floor and a camera.
+/// Refuses a name that won't work as a folder's, or a folder that's there
+/// already.
+pub(crate) fn create_in(inside: &Path, name: &str, in_3d: bool) -> Result<Project, String> {
     let name = name.trim();
     if !crate::library::valid_name(name) {
         return Err(format!("\"{name}\" can't be a folder's name"));
@@ -1056,6 +1061,7 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
             name: name.to_string(),
             version: first_version(),
             main: main(),
+            in_3d,
             game: Game::default(),
             tags: Vec::new(),
             draw_layers: Vec::new(),
@@ -1080,8 +1086,19 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
         },
     };
     project.save()?;
-    crate::level_file::save(&project.main_level(), &game::World::default())?;
+    let level = if in_3d {
+        game::in3d::first_level()
+    } else {
+        game::World::default()
+    };
+    crate::level_file::save(&project.main_level(), &level)?;
     Ok(project)
+}
+
+/// [`create_in`], for a game in 2D.
+#[cfg(test)]
+pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
+    create_in(inside, name, false)
 }
 
 /// Renames the project in the folder `root` to `name`: its name in its

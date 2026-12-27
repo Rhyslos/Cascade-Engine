@@ -169,7 +169,7 @@ proptest! {
     #[test]
     fn a_damaged_real_project_file_never_crashes(cut in 0usize..400, junk in ".{0,10}") {
         let actions = Some(saved_actions(&game::input::Actions::default()));
-        let text = write(&ProjectFile { format: FORMAT, name: "Meadow".into(), version: "0.1.0".into(), main: "main.clevel".into(), game: Game::default(), tags: vec!["Enemy".into()], layers: vec!["Ground".into()], draw_layers: Vec::new(), default_draw_layer: None, actions, languages: vec!["en".into(), "nb".into()], palettes: Vec::new(), materials: Vec::new(), speakers: Vec::new(), debug: Debugging::default(), sound: GameSound::default(), graphics: Default::default(), exports: Vec::new(), about: Default::default(), saving: Default::default(), logs: Default::default(), window: Default::default(), gamepad: Default::default(), mouse: Default::default(), grid: ViewGrid::default() });
+        let text = write(&ProjectFile { format: FORMAT, name: "Meadow".into(), version: "0.1.0".into(), main: "main.clevel".into(), in_3d: false, game: Game::default(), tags: vec!["Enemy".into()], layers: vec!["Ground".into()], draw_layers: Vec::new(), default_draw_layer: None, actions, languages: vec!["en".into(), "nb".into()], palettes: Vec::new(), materials: Vec::new(), speakers: Vec::new(), debug: Debugging::default(), sound: GameSound::default(), graphics: Default::default(), exports: Vec::new(), about: Default::default(), saving: Default::default(), logs: Default::default(), window: Default::default(), gamepad: Default::default(), mouse: Default::default(), grid: ViewGrid::default() });
         let cut = cut.min(text.len());
         let cut = (0..=cut).rev().find(|n| text.is_char_boundary(*n)).unwrap_or(0);
         let _ = read(&format!("{}{junk}{}", &text[..cut], &text[cut..]));
@@ -257,6 +257,7 @@ fn actions_are_kept_in_the_project_file_and_read_back() {
         name: "Meadow".into(),
         version: "0.1.0".into(),
         main: "main.clevel".into(),
+        in_3d: false,
         game: Game::default(),
         tags: Vec::new(),
         layers: Vec::new(),
@@ -417,6 +418,7 @@ fn the_new_game_settings_are_kept_and_left_out_while_as_a_new_project_has_them()
         name: "Meadow".into(),
         version: "0.1.0".into(),
         main: "main.clevel".into(),
+        in_3d: false,
         game: Game::default(),
         tags: Vec::new(),
         layers: Vec::new(),
@@ -581,4 +583,22 @@ fn screens_of_other_shapes_are_kept_bars_and_a_filled_editor_when_not_written() 
         "name = \"A\"\n[game]\nresolution = [320, 180]\nper_unit = 16.0\nscaling = \"smooth\"\nshapes = \"wobble\"",
     );
     assert!(wrong.is_err(), "an unknown way is a mistake, not a guess");
+}
+
+#[test]
+fn a_3d_project_starts_with_something_to_see_and_stays_3d() {
+    let inside = std::env::temp_dir().join(format!("project-3d-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&inside);
+    std::fs::create_dir_all(&inside).unwrap();
+    let made = create_in(&inside, "Lowfield", true).unwrap();
+    let opened = open(&made.root).unwrap();
+    assert!(opened.file.in_3d);
+    let level = crate::level_file::read(&opened.main_level()).unwrap();
+    let names: Vec<_> = level.iter().map(|(_, e)| e.name.clone()).collect();
+    assert_eq!(names, ["Sun", "Floor", "Camera"]);
+    let flat = create_in(&inside, "Yard", false).unwrap();
+    assert!(!open(&flat.root).unwrap().file.in_3d);
+    let text = std::fs::read_to_string(flat.root.join(&flat.file_name)).unwrap();
+    assert!(!text.contains("in_3d"), "a 2D one is written as ever");
+    let _ = std::fs::remove_dir_all(&inside);
 }

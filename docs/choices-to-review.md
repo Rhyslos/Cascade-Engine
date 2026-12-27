@@ -1334,3 +1334,13 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Bits flash as what they're bits of did,** when a moment or code has them flash. *Alternative:* never.
 - **What lies where it was put sleeps after a tenth of a second,** not half a second, so a level with thousands of loose things opens without a slow start. Something leaning by more than a hair still falls. *Alternative:* half a second for everything.
 - **An arm loosened for good stays loose after a blow,** and only the rest goes back to the animation. *Alternative:* everything back, the arm too.
+
+## 3D
+
+- **A new 3D level has a floor 20 metres wide** with its top at 0, a sun as at nine in the morning, and a camera behind looking at it. *Alternative:* an empty level.
+- **The sun's turned by the time of day,** from 6 to 18, on its card; its turn can be typed too. Its colour stays as chosen. *Alternative:* the colours following the hour.
+- **The grid lies on what's in the middle of the view while nothing's picked,** so an empty floor has a scale. *Alternative:* only under something picked.
+- **Alt and a drag go round what's picked,** the middle button moves the view along, and the wheel goes nearer what's under the mouse. *Alternative:* only flying.
+- **A new camera sees what the view sees as it's made,** and its card has "Put it where I look from" and "Look from it". *Alternative:* a camera in the middle of the view.
+- **A level has one sun and sky.** *Alternative:* several suns.
+- **The view can be Lit or Plain,** all in one grey, to see shapes alone.

@@ -24,9 +24,8 @@ pub(super) struct ProjectsPage {
     pub(super) recent: Recent,
     /// The folder new projects are made in.
     pub(super) folder: PathBuf,
-    /// The New project pop-up, while it's open: the name typed, and why
-    /// the last try failed.
-    making: Option<(String, Option<String>)>,
+    /// The New project pop-up, while it's open.
+    making: Option<Making>,
     /// The system's folder window, for Open… and for choosing where new
     /// projects go; and which it was opened for.
     window: FileWindow,
@@ -39,6 +38,17 @@ pub(super) struct ProjectsPage {
     /// A project being renamed or deleted from its card, while its pop-up
     /// is open.
     card: Option<CardAsk>,
+}
+
+/// A project about to be made.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Making {
+    /// The name typed.
+    name: String,
+    /// Whether its game is in 3D.
+    in_3d: bool,
+    /// Why the last try failed.
+    problem: Option<String>,
 }
 
 /// What a project card's right-click asked for.
@@ -86,7 +96,7 @@ impl Launcher {
             "Each game is a folder of its own. Open one, or make a new one.",
             |ui| {
                 if widgets::primary(ui, "New project").clicked() {
-                    self.projects.making = Some((String::new(), None));
+                    self.projects.making = Some(Making::default());
                 }
                 if widgets::plain(ui, "Open…").clicked() {
                     self.projects.choosing_folder = false;
@@ -195,11 +205,8 @@ impl Launcher {
             // No window came up: the folder is typed instead.
             Some((Purpose::Folder, None)) if self.projects.window.never_shown() => {
                 if self.projects.choosing_folder {
-                    if let Some((name, _)) = self.projects.making.take() {
-                        self.projects.making = Some((
-                            name,
-                            Some("This computer showed no folder window: type the folder in the box above.".to_string()),
-                        ));
+                    if let Some(making) = &mut self.projects.making {
+                        making.problem = Some("This computer showed no folder window: type the folder in the box above.".to_string());
                     }
                 } else {
                     self.projects.typing_place = Some(String::new());
@@ -216,7 +223,11 @@ impl Launcher {
     /// The New project pop-up while it's open: the project made, once it
     /// is.
     fn new_project(&mut self, ctx: &egui::Context) -> Option<PathBuf> {
-        let (mut name, mut problem) = self.projects.making.clone()?;
+        let Making {
+            mut name,
+            mut in_3d,
+            mut problem,
+        } = self.projects.making.clone()?;
         let mut asked = None;
         let frame = widgets::dialog_frame();
         let folder = self.projects.folder.display().to_string();
@@ -226,10 +237,6 @@ impl Launcher {
                 ui.set_width(size::NEW_PROJECT_W);
                 ui.spacing_mut().item_spacing.y = size::GAP;
                 widgets::label(ui, "New project", text::card_name(), colour::TEXT_EMPHASIS);
-                widgets::sentence(
-                    ui,
-                    "Its name makes its folder, with its first level inside.",
-                );
                 ui.add_space(size::GAP);
                 fields::row(ui, "Name", |ui| {
                     let field =
@@ -241,6 +248,16 @@ impl Launcher {
                         asked = Some(true);
                     }
                 });
+                ui.add_space(size::GAP);
+                widgets::label(ui, "The game is", text::row(), colour::TEXT_LABEL);
+                kind_cards(ui, &mut in_3d);
+                widgets::label(
+                    ui,
+                    "A project is one or the other. This can't be changed later.",
+                    text::small(),
+                    colour::TEXT_META,
+                );
+                ui.add_space(size::GAP);
                 // The folder it goes in, typed or chosen: typing works
                 // whatever windows the computer offers.
                 fields::row(ui, "Make it in", |ui| {
@@ -273,6 +290,16 @@ impl Launcher {
                 if let Some(problem) = &problem {
                     widgets::label(ui, problem, text::row(), colour::ERROR_TEXT);
                 }
+                widgets::label(
+                    ui,
+                    if in_3d {
+                        "Starts with a sun, a floor and a camera."
+                    } else {
+                        "Starts with an empty level."
+                    },
+                    text::small(),
+                    colour::TEXT_META,
+                );
                 ui.add_space(size::GAP);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 2.0 * size::GAP;
@@ -302,20 +329,28 @@ impl Launcher {
                 if !self.projects.folder.exists() {
                     let _ = std::fs::create_dir_all(&self.projects.folder);
                 }
-                match project::create(&self.projects.folder, &name) {
+                match project::create_in(&self.projects.folder, &name, in_3d) {
                     Ok(made) => {
                         self.projects.making = None;
                         Some(made.root)
                     }
                     Err(why) => {
-                        self.projects.making = Some((name, Some(why)));
+                        self.projects.making = Some(Making {
+                            name,
+                            in_3d,
+                            problem: Some(why),
+                        });
                         None
                     }
                 }
             }
             None => {
                 problem = problem.filter(|_| !name.is_empty());
-                self.projects.making = Some((name, problem));
+                self.projects.making = Some(Making {
+                    name,
+                    in_3d,
+                    problem,
+                });
                 None
             }
         }
@@ -446,6 +481,146 @@ impl Launcher {
     }
 }
 
+/// The two kinds of game side by side, the one chosen outlined.
+fn kind_cards(ui: &mut Ui, in_3d: &mut bool) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0 * size::GAP;
+        let width = (ui.available_width() - 2.0 * size::GAP) / 2.0;
+        for (is, name, words) in [
+            (
+                false,
+                "2D",
+                "Pictures and tile maps, seen from the side or from above.",
+            ),
+            (
+                true,
+                "3D",
+                "Shapes, lights and cameras, in a world you go round in.",
+            ),
+        ] {
+            let on = *in_3d == is;
+            let (rect, response) = ui.allocate_exact_size(
+                vec2(width, size::launcher::KIND_CARD_H),
+                egui::Sense::click(),
+            );
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, on, name)
+            });
+            #[cfg(test)]
+            crate::ui::test_window::note(&response, name);
+            if response.clicked() {
+                *in_3d = is;
+            }
+            let line = if on {
+                egui::Stroke::new(1.5, colour::ACCENT)
+            } else {
+                egui::Stroke::new(size::LINE, colour::CARD_BORDER)
+            };
+            let fill = if response.hovered() {
+                colour::HOVER
+            } else {
+                colour::CARD
+            };
+            let round = egui::CornerRadius::same(size::radius::CARD);
+            ui.painter().rect_filled(rect, round, fill);
+            let split = rect.top() + size::launcher::KIND_PICTURE_H;
+            let picture = egui::Rect::from_min_max(rect.min, egui::pos2(rect.right(), split));
+            paint_kind(&ui.painter_at(picture), picture, is);
+            ui.painter()
+                .rect_stroke(rect, round, line, egui::StrokeKind::Inside);
+            let under = egui::Rect::from_min_max(egui::pos2(rect.left(), split), rect.max)
+                .shrink2(vec2(size::CARD_PAD, size::GAP));
+            let mut inside = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(under)
+                    .layout(egui::Layout::top_down(egui::Align::Min)),
+            );
+            inside.spacing_mut().item_spacing.y = 2.0;
+            widgets::label(&mut inside, name, text::card_name(), colour::TEXT_EMPHASIS);
+            inside.add(
+                egui::Label::new(
+                    egui::RichText::new(words)
+                        .font(text::small())
+                        .color(colour::TEXT_META),
+                )
+                .selectable(false)
+                .wrap(),
+            );
+        }
+    });
+}
+
+/// A small picture of a game in 2D, or in 3D, filling `room`.
+fn paint_kind(painter: &egui::Painter, room: egui::Rect, in_3d: bool) {
+    let rgb = egui::Color32::from_rgb;
+    let at = |x: f32, y: f32| room.min + vec2(x * room.width(), y * room.height());
+    let flat = |x0: f32, y0: f32, x1: f32, y1: f32, ink| {
+        painter.rect_filled(egui::Rect::from_min_max(at(x0, y0), at(x1, y1)), 0.0, ink);
+    };
+    let side = |points: [[f32; 2]; 4], ink| {
+        painter.add(egui::Shape::convex_polygon(
+            points.map(|[x, y]| at(x, y)).to_vec(),
+            ink,
+            egui::Stroke::NONE,
+        ));
+    };
+    let round = egui::CornerRadius {
+        nw: size::radius::CARD,
+        ne: size::radius::CARD,
+        ..egui::CornerRadius::ZERO
+    };
+    painter.rect_filled(room, round, rgb(0x9c, 0xc6, 0xe0));
+    if !in_3d {
+        for (x, y) in [(0.12, 0.2), (0.62, 0.12)] {
+            flat(x, y, x + 0.16, y + 0.07, rgb(0xe8, 0xf1, 0xf4));
+        }
+        flat(0.0, 0.72, 1.0, 1.0, rgb(0x8a, 0x5c, 0x3c));
+        flat(0.0, 0.72, 1.0, 0.79, rgb(0x74, 0xa8, 0x4c));
+        flat(0.55, 0.44, 0.84, 0.51, rgb(0xb0, 0x74, 0x40));
+        flat(0.66, 0.31, 0.72, 0.41, rgb(0xf2, 0xc2, 0x4e));
+        flat(0.26, 0.56, 0.34, 0.72, rgb(0x46, 0x78, 0xb4));
+        flat(0.26, 0.44, 0.34, 0.56, rgb(0xe8, 0xb8, 0x90));
+        return;
+    }
+    flat(0.0, 0.46, 1.0, 1.0, rgb(0x9f, 0xb8, 0x78));
+    side(
+        [[0.5, 0.44], [1.06, 0.66], [0.5, 0.98], [-0.06, 0.66]],
+        rgb(0xb0, 0xc4, 0x80),
+    );
+    side(
+        [[0.42, 0.73], [0.64, 0.62], [0.86, 0.7], [0.64, 0.82]],
+        rgb(0x7e, 0x94, 0x62),
+    );
+    for ([x, y], [w, h], ink) in [
+        ([0.42, 0.72], [0.17, 0.42], [0xd9, 0x92, 0x52]),
+        ([0.24, 0.8], [0.1, 0.2], [0x5e, 0x94, 0xd2]),
+    ] {
+        let shade = |by: f32| {
+            let [r, g, b] = ink.map(|v: u8| (f32::from(v) * by) as u8);
+            rgb(r, g, b)
+        };
+        // As wide for its height as the ground is.
+        let up = w * 0.42;
+        side(
+            [[x - w, y - h - up], [x, y - h], [x, y], [x - w, y - up]],
+            shade(0.92),
+        );
+        side(
+            [[x, y - h], [x + w, y - h - up], [x + w, y - up], [x, y]],
+            shade(0.68),
+        );
+        side(
+            [
+                [x, y - h - 2.0 * up],
+                [x + w, y - h - up],
+                [x, y - h],
+                [x - w, y - h - up],
+            ],
+            shade(1.12),
+        );
+    }
+}
+
 /// A recent project's card: its name (read from its file) and its folder,
 /// or why it can't be opened now.
 fn project_card(ui: &mut Ui, root: &std::path::Path) -> egui::Response {
@@ -492,6 +667,17 @@ fn project_card(ui: &mut Ui, root: &std::path::Path) -> egui::Response {
         text::card_name(),
         colour::TEXT_EMPHASIS,
     );
+    if let Ok(p) = &read {
+        let kind = if p.file.in_3d { "3D" } else { "2D" };
+        widgets::words(
+            ui,
+            inner,
+            egui::Align2::RIGHT_TOP,
+            kind,
+            text::small(),
+            colour::TEXT_META,
+        );
+    }
     let below = egui::Rect::from_min_max(inner.min + vec2(0.0, 22.0), inner.max);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(below));
     child.add(

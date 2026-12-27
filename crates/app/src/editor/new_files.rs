@@ -359,6 +359,10 @@ impl Editor {
     /// one and offering its name, and what the one picked does and is made
     /// of under them.
     fn template_picker(&self, ui: &mut Ui, naming: &mut Naming) {
+        // They're all of 2D things.
+        if self.in_3d() {
+            return;
+        }
         widgets::label(ui, "Start from", text::small(), colour::TEXT_META);
         let across = 4;
         let gap = size::TEMPLATE_GAP;
@@ -584,10 +588,15 @@ impl Editor {
         }
     }
 
-    /// Makes an empty level called `stem` in the folder asked for, and
-    /// opens it on a tab of its own.
+    /// Makes a level called `stem` in the folder asked for, empty or, in 3D,
+    /// with a sun, a floor and a camera, and opens it on a tab of its own.
     pub(super) fn new_level_file(&mut self, stem: &str) {
         let folder = self.new_file_folder();
+        let level = if self.in_3d() {
+            game::in3d::first_level()
+        } else {
+            game::World::default()
+        };
         let Some(library) = &mut self.library else {
             return;
         };
@@ -595,7 +604,7 @@ impl Editor {
             .root()
             .join(&folder)
             .join(format!("{stem}{}", NewFile::Level.ending()));
-        if let Err(why) = crate::level_file::save(&full, &game::World::default()) {
+        if let Err(why) = crate::level_file::save(&full, &level) {
             self.message = Some(format!("Couldn't make {stem}: {why}"));
             return;
         }

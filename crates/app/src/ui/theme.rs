@@ -110,6 +110,9 @@ pub(crate) mod colour {
     /// The axes' arrows in the view: across red, up green.
     pub(crate) const AXIS_X: Color32 = Color32::from_rgb(0xe5, 0x53, 0x4b);
     pub(crate) const AXIS_Y: Color32 = Color32::from_rgb(0x6c, 0xc2, 0x4a);
+    /// Forward: blue.
+    pub(crate) const AXIS_Z: Color32 = Color32::from_rgb(0x4d, 0x8b, 0xf0);
+    pub(crate) const AXIS_Z_TEXT: Color32 = Color32::from_rgb(0x8c, 0xb4, 0xf0);
     /// The tools' bar floating in the view: #121212 at 85%.
     pub(crate) const TOOL_BAR: Color32 = Color32::from_rgba_premultiplied(0x0f, 0x0f, 0x0f, 0xd9);
     pub(crate) const AXIS_Y_TEXT: Color32 = Color32::from_rgb(0x8f, 0xd4, 0x7a);
@@ -427,6 +430,10 @@ pub(crate) mod size {
         pub(crate) const PROJECT_CARD_W: f32 = 260.0;
         pub(crate) const PROJECT_CARD_H: f32 = 96.0;
         pub(crate) const CARD_GAP: f32 = 16.0;
+        /// A kind of game to choose for a new project: its card, and the
+        /// picture at its top.
+        pub(crate) const KIND_CARD_H: f32 = 168.0;
+        pub(crate) const KIND_PICTURE_H: f32 = 100.0;
     }
 }
 

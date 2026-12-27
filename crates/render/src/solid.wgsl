@@ -190,6 +190,8 @@ fn vs_grid(@builtin(vertex_index) n: u32) -> OnGrid {
     let at = middle + corner * (GRID_REACH + 1.0) * cell;
     o.at = at / cell;
     o.clip = world.clip * vec4(at.x, world.grid.y, at.y, 1.0);
+    // A hair nearer than what it lies on.
+    o.clip.z += select(0.003 * o.clip.z, 0.00001, world.eye.w > 0.5);
     return o;
 }
 

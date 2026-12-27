@@ -404,7 +404,8 @@ impl Editor {
                 ui.close();
             }
             widgets::menu_line(ui);
-            let can = self.library.is_some();
+            // The templates are of 2D things.
+            let can = self.library.is_some() && !self.in_3d();
             for template in templates::Template::ALL
                 .into_iter()
                 .filter(|t| *t != templates::Template::Empty)
@@ -430,6 +431,11 @@ impl Editor {
         entity.on_hover_text(
             "Add an entity in the middle of the view: an empty one (a place to group things under, or to mark a spot), or one made from a template, saved as its own file",
         );
+        if self.in_3d() {
+            self.create3(row, command);
+            self.grid_ribbon(row);
+            return;
+        }
         let sprite = ribbon::row(row, Icon::Sprite, "Sprite");
         if sprite.clicked() {
             self.create_sprite(command);
@@ -452,6 +458,33 @@ impl Editor {
             "Add a path, then click its points in the view: a route for platforms and patrols to follow",
         );
         self.grid_ribbon(row);
+    }
+
+    /// Create's buttons in a 3D game, after Entity: a shape, the sun and a
+    /// camera.
+    fn create3(&mut self, row: &mut egui::Ui, command: &mut Option<Command>) {
+        let shape = ribbon::row(row, Icon::Cube, "Shape");
+        egui::Popup::menu(&shape).show(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.set_width(size::FILE_MENU_W);
+            for is in game::in3d::Is3::ALL {
+                if widgets::menu_row(ui, is.name(), "").clicked() {
+                    *command = Some(Command::AddShape(is));
+                    ui.close();
+                }
+            }
+        });
+        shape.on_hover_text("Add a shape where the view looks: a box, a ball, a ramp…");
+        let sun = ribbon::row(row, Icon::Sun, "Sun");
+        if sun.clicked() {
+            *command = Some(Command::AddSun);
+        }
+        sun.on_hover_text("Add the sun and sky, or pick them if the level has them");
+        let camera = ribbon::row(row, Icon::Camera, "Camera");
+        if camera.clicked() {
+            *command = Some(Command::AddCamera);
+        }
+        camera.on_hover_text("Add a camera that sees what the view sees now");
     }
 
     /// The play strip at the ribbon's right end, over Properties.

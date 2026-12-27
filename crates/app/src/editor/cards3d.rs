@@ -1,0 +1,627 @@
+//! Properties of what's in a 3D level: its name and what can be added, its
+//! place, its shape, the sky and light, and what a camera sees. And making new
+//! things in one.
+
+use super::Editor;
+use super::component_menu::{Adding, ask_for_code, named};
+use super::properties::{Picked, RENAME_ASKED};
+use super::view3d::kind_of;
+use crate::ui::fields::{self, Axis, Number};
+use crate::ui::theme::{colour, size, text};
+use crate::ui::widgets;
+use eframe::egui;
+use game::in3d::{self, Camera3, In3d, Is3, Shape3, Sun3, V3};
+use game::kinds::Kind;
+use game::world::{EntityId, Transform, World};
+
+/// The axes, with the letter before each number.
+const AXES: [(Axis, &str); 3] = [(Axis::X, "across"), (Axis::Y, "up"), (Axis::Z, "forward")];
+
+/// `number` without what isn't needed after the point: 1.5, 2.
+fn short(number: f32) -> String {
+    let rounded = (number * 100.0).round() / 100.0;
+    format!("{}", if rounded == 0.0 { 0.0 } else { rounded })
+}
+
+/// `own` after the one shown went from `before` to `after`: what changed is
+/// set to the same, or, `dragged`, moved as much.
+pub(super) fn carried3(own: &In3d, before: &In3d, after: &In3d, dragged: bool) -> In3d {
+    let mut now = own.clone();
+    let each = |own: &mut V3, before: V3, after: V3| {
+        for n in 0..3 {
+            if after[n] != before[n] {
+                own[n] = if dragged {
+                    own[n] + after[n] - before[n]
+                } else {
+                    after[n]
+                };
+            }
+        }
+    };
+    each(&mut now.position, before.position, after.position);
+    each(&mut now.turn, before.turn, after.turn);
+    if after.size != before.size {
+        now.size = if dragged && before.size > 0.0 {
+            own.size * after.size / before.size
+        } else {
+            after.size
+        };
+    }
+    match (&mut now.shape, &before.shape, &after.shape) {
+        (Some(own), Some(before), Some(after)) => {
+            each(&mut own.size, before.size, after.size);
+            own.size = own.size.map(|v| v.clamp(in3d::SIZES[0], in3d::SIZES[1]));
+            if after.is != before.is {
+                own.is = after.is;
+            }
+            if after.colour != before.colour {
+                own.colour = after.colour;
+            }
+            if after.no_shadow != before.no_shadow {
+                own.no_shadow = after.no_shadow;
+            }
+        }
+        (own @ None, None, Some(after)) => *own = Some(after.clone()),
+        (own, Some(_), None) => *own = None,
+        _ => {}
+    }
+    if after.sun != before.sun {
+        now.sun.clone_from(&after.sun);
+    }
+    if after.camera != before.camera {
+        now.camera.clone_from(&after.camera);
+    }
+    now
+}
+
+/// The level's sun, if it has one.
+fn sun_of(world: &World) -> Option<EntityId> {
+    world.having(Kind::Sun3).first().copied()
+}
+
+impl Editor {
+    /// The cards of what's picked in a 3D level: its name, its place and what
+    /// it is. Gives the finished change's name, if one was.
+    pub(super) fn cards3(
+        &mut self,
+        ui: &mut egui::Ui,
+        ids: &[EntityId],
+        adding: &mut Adding,
+    ) -> Option<String> {
+        ui.spacing_mut().item_spacing.y = size::CARD_GAP;
+        let id = *ids.first()?;
+        let first = self.world.get(id)?;
+        let picked = Picked {
+            name: first.name.clone(),
+            ids: ids.to_vec(),
+        };
+        let tags = first.tags.clone();
+        let before = first.in3d.as_deref().cloned().unwrap_or_default();
+        let mut after = before.clone();
+        self.name_row3(ui, id, &picked, &mut after, adding);
+        if let Some(all) = &adding.tags {
+            adding.tag_change = super::tags::chip_row(ui, &tags, all);
+        }
+        let (mut holding, dragged) = self.place_card3(ui, &picked, &mut after);
+        holding |= self.shape_card3(ui, &picked, &mut after);
+        if !picked.many() {
+            holding |= self.sun_card3(ui, &picked, &mut after);
+            holding |= self.camera_card3(ui, id, &picked, &mut after);
+        }
+        self.keep3(&picked.ids, &before, &after, dragged);
+        if holding { None } else { self.pending.take() }
+    }
+
+    /// Gives each of `ids` what changed in the one shown.
+    fn keep3(&mut self, ids: &[EntityId], before: &In3d, after: &In3d, dragged: bool) {
+        if before == after {
+            return;
+        }
+        for id in ids {
+            let Some(entity) = self.world.get_mut(*id) else {
+                continue;
+            };
+            let own = entity.in3d.as_deref().cloned().unwrap_or_default();
+            let now = carried3(&own, before, after, dragged);
+            if in3d::problem(&now).is_none() {
+                entity.in3d = Some(Box::new(now));
+            }
+        }
+    }
+
+    /// The icon, name and kind, + Component and + Code.
+    fn name_row3(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: EntityId,
+        picked: &Picked,
+        after: &mut In3d,
+        adding: &mut Adding,
+    ) {
+        let Some(entity) = self.world.get(id) else {
+            return;
+        };
+        let (icon, kind) = kind_of(entity);
+        let parent = entity.parent().and_then(|p| self.world.get(p));
+        let quiet = match parent.filter(|_| !picked.many()) {
+            Some(parent) => format!("{kind} · in {}", parent.name),
+            None => kind.to_string(),
+        };
+        let title = if picked.many() {
+            format!("{} and {} more", picked.name, picked.ids.len() - 1)
+        } else {
+            picked.name.clone()
+        };
+        let can = [
+            ("Shape", after.shape.is_none()),
+            (
+                "Sun and sky",
+                !picked.many() && after.sun.is_none() && sun_of(&self.world).is_none(),
+            ),
+            ("Camera", !picked.many() && after.camera.is_none()),
+            ("Sound", !picked.many() && entity.sound.is_none()),
+        ];
+        ui.horizontal(|ui| {
+            if named(ui, icon, &title).double_clicked() && !picked.many() {
+                ui.data_mut(|d| d.insert_temp(egui::Id::new(RENAME_ASKED), id));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ask_for_code(ui, adding);
+                let button = widgets::plain(ui, "+ Component");
+                #[cfg(test)]
+                crate::ui::test_window::note(&button, "+ Component");
+                egui::Popup::menu(&button).show(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.set_width(size::FILE_MENU_W);
+                    for (name, can) in can {
+                        let row = ui
+                            .add_enabled_ui(can, |ui| widgets::menu_row(ui, name, ""))
+                            .inner;
+                        #[cfg(test)]
+                        crate::ui::test_window::note(&row, &format!("+ Component › {name}"));
+                        if !row.clicked() {
+                            continue;
+                        }
+                        ui.close();
+                        match name {
+                            "Shape" => after.shape = Some(Shape3::default()),
+                            "Sun and sky" => after.sun = Some(Sun3::default()),
+                            "Camera" => after.camera = Some(Camera3::default()),
+                            _ => {
+                                adding.sound = true;
+                                continue;
+                            }
+                        }
+                        self.pending.step = Some(picked.change("parts"));
+                    }
+                });
+                widgets::shortened(ui, &quiet, text::row(), colour::TEXT_META);
+            });
+        });
+    }
+
+    /// Where it stands, how it's turned and how big it is. Whether a field's
+    /// held, and whether it's dragged.
+    fn place_card3(&mut self, ui: &mut egui::Ui, picked: &Picked, now: &mut In3d) -> (bool, bool) {
+        let all: Vec<&In3d> = picked
+            .ids
+            .iter()
+            .filter_map(|id| self.world.in3d(*id))
+            .collect();
+        let differ = |value: &dyn Fn(&In3d) -> f32| {
+            let one = all.first().map(|is| value(is));
+            all.iter().any(|is| Some(value(is)) != one)
+        };
+        let mixed = [
+            [0, 1, 2].map(|n| differ(&|is| is.position[n])),
+            [0, 1, 2].map(|n| differ(&|is| is.turn[n])),
+            [differ(&|is| is.size); 3],
+        ];
+        let measures = self
+            .world
+            .box3(picked.ids[0])
+            .filter(|_| !picked.many())
+            .map(|[low, high]| {
+                let [w, h, d] = [0, 1, 2].map(|n| short(high[n] - low[n]));
+                format!("{w} × {h} × {d} m")
+            });
+        let pending = &mut self.pending;
+        let (mut holding, mut dragged) = (false, false);
+        fields::card(ui, "Place", |ui| {
+            for (row, name, what) in [(0, "Position", "position"), (1, "Turned", "turn")] {
+                fields::row(ui, name, |ui| {
+                    let width = fields::share_of(ui, 3);
+                    let value = if row == 0 {
+                        &mut now.position
+                    } else {
+                        &mut now.turn
+                    };
+                    for (n, (axis, way)) in AXES.into_iter().enumerate() {
+                        let number = Number {
+                            speed: if row == 0 { 0.05 } else { 1.0 },
+                            unit: if row == 0 { "" } else { "°" },
+                            decimals: if row == 0 { 2 } else { 1 },
+                            ..Number::default()
+                        }
+                        .on(axis)
+                        .mixed(mixed[row][n]);
+                        let label = format!("{name} {way}");
+                        let r = fields::number_box(ui, &label, &mut value[n], &number, width);
+                        dragged |= r.dragged();
+                        holding |= pending.note(&r, || picked.change(what));
+                    }
+                });
+            }
+            fields::row(ui, "Size", |ui| {
+                let number = Number {
+                    speed: 0.01,
+                    range: 0.01..=1000.0,
+                    ..Number::default()
+                }
+                .mixed(mixed[2][0]);
+                let width = fields::share_of(ui, 3);
+                let r = fields::number_box(ui, "Size", &mut now.size, &number, width);
+                dragged |= r.dragged();
+                holding |= pending.note(&r, || picked.change("size"));
+                if let Some(measures) = &measures {
+                    widgets::shortened(ui, measures, text::small(), colour::TEXT_META);
+                }
+            });
+        });
+        (holding, dragged)
+    }
+
+    /// What shape it is. Whether a field's held.
+    fn shape_card3(&mut self, ui: &mut egui::Ui, picked: &Picked, now: &mut In3d) -> bool {
+        let all: Vec<&Shape3> = picked
+            .ids
+            .iter()
+            .filter_map(|id| self.world.in3d(*id)?.shape.as_ref())
+            .collect();
+        let differ = [0, 1, 2].map(|n| {
+            all.first()
+                .is_some_and(|f| all.iter().any(|s| s.size[n] != f.size[n]))
+        });
+        let mixed_colour = all.windows(2).any(|w| w[0].colour != w[1].colour);
+        let pending = &mut self.pending;
+        let Some(shape) = &mut now.shape else {
+            return false;
+        };
+        let mut holding = false;
+        let remove = std::cell::Cell::new(false);
+        fields::card_folding(
+            ui,
+            "Shape",
+            |ui| {
+                if widgets::menu_row(ui, "Remove the shape", "").clicked() {
+                    remove.set(true);
+                    ui.close();
+                }
+            },
+            |ui| {
+                fields::row(ui, "Shape", |ui| {
+                    let mut at = Is3::ALL.iter().position(|is| *is == shape.is).unwrap_or(0);
+                    let names = Is3::ALL.map(Is3::name);
+                    if fields::dropdown(ui, "Shape", &mut at, &names, f32::INFINITY) {
+                        shape.is = Is3::ALL[at];
+                        pending.step = Some(picked.change("shape"));
+                    }
+                });
+                fields::row(ui, "Measures", |ui| {
+                    let width = fields::share_of(ui, 3);
+                    let ways = [(Axis::W, "Wide"), (Axis::H, "High"), (Axis::D, "Deep")];
+                    for (n, (axis, name)) in ways.into_iter().enumerate() {
+                        let number = Number {
+                            range: f64::from(in3d::SIZES[0])..=f64::from(in3d::SIZES[1]),
+                            ..Number::default()
+                        }
+                        .on(axis)
+                        .mixed(differ[n]);
+                        let r = fields::number_box(ui, name, &mut shape.size[n], &number, width);
+                        holding |= pending.note(&r, || picked.change("measures"));
+                    }
+                });
+                fields::row(ui, "Colour", |ui| {
+                    holding |= colour_field(
+                        ui,
+                        "Shape's colour",
+                        &mut shape.colour,
+                        mixed_colour,
+                        || {
+                            pending.step = Some(picked.change("colour"));
+                        },
+                    );
+                });
+                fields::row(ui, "Shadow", |ui| {
+                    let mut throws = !shape.no_shadow;
+                    let r =
+                        fields::checkbox_words(ui, "Throws a shadow", "Throws one", &mut throws);
+                    shape.no_shadow = !throws;
+                    pending.note(&r, || picked.change("shadow"));
+                });
+            },
+        );
+        if remove.get() {
+            now.shape = None;
+            pending.step = Some(format!("Take {}'s shape", picked.name));
+        }
+        holding
+    }
+
+    /// The sun and the sky. Whether a field's held.
+    fn sun_card3(&mut self, ui: &mut egui::Ui, picked: &Picked, now: &mut In3d) -> bool {
+        let pending = &mut self.pending;
+        let Some(sun) = &mut now.sun else {
+            return false;
+        };
+        let turn = &mut now.turn;
+        let mut holding = false;
+        let remove = std::cell::Cell::new(false);
+        let step = || picked.change("light");
+        fields::card_folding(
+            ui,
+            "Sky and light",
+            |ui| {
+                if widgets::menu_row(ui, "Remove the sun and sky", "").clicked() {
+                    remove.set(true);
+                    ui.close();
+                }
+            },
+            |ui| {
+                fields::row(ui, "Time of day", |ui| {
+                    let hour = in3d::hour_of(*turn);
+                    let mut shown = hour.unwrap_or(12.0);
+                    let number = Number {
+                        range: 6.0..=18.0,
+                        speed: 0.02,
+                        ..Number::default()
+                    }
+                    .unit(" h")
+                    .mixed(hour.is_none());
+                    let r =
+                        fields::number_box(ui, "Time of day", &mut shown, &number, f32::INFINITY);
+                    if r.changed() {
+                        *turn = in3d::sun_at(shown);
+                    }
+                    holding |= pending.note(&r, || picked.change("time of day"));
+                });
+                for (label, name, colour) in [
+                    ("Sun", "Sun's colour", &mut sun.colour),
+                    ("Sky", "Sky's colour", &mut sun.sky),
+                    ("Horizon", "Horizon's colour", &mut sun.foot),
+                ] {
+                    fields::row(ui, label, |ui| {
+                        holding |= colour_field(ui, name, colour, false, || {
+                            pending.step = Some(step());
+                        });
+                    });
+                }
+                fields::row(ui, "Brightness", |ui| {
+                    let number = Number {
+                        range: 0.0..=20.0,
+                        speed: 0.01,
+                        ..Number::default()
+                    };
+                    let r = fields::number_box(
+                        ui,
+                        "Brightness",
+                        &mut sun.bright,
+                        &number,
+                        f32::INFINITY,
+                    );
+                    holding |= pending.note(&r, step);
+                });
+                fields::row(ui, "Fog", |ui| {
+                    let mut on = sun.fog.is_some();
+                    let r = fields::checkbox_words(ui, "Fog", "From", &mut on);
+                    pending.note(&r, step);
+                    if on != sun.fog.is_some() {
+                        sun.fog = on.then_some(FOG_FROM);
+                    }
+                    let mut from = sun.fog.unwrap_or(FOG_FROM);
+                    ui.add_enabled_ui(on, |ui| {
+                        let number = Number {
+                            range: 0.0..=f64::from(in3d::FARTHEST),
+                            speed: 0.5,
+                            decimals: 0,
+                            ..Number::default()
+                        }
+                        .unit(" m");
+                        let r =
+                            fields::number_box(ui, "Fog from", &mut from, &number, f32::INFINITY);
+                        if r.changed() {
+                            sun.fog = Some(from);
+                        }
+                        holding |= pending.note(&r, step);
+                    });
+                });
+            },
+        );
+        if remove.get() {
+            now.sun = None;
+            pending.step = Some(format!("Take {}'s sun and sky", picked.name));
+        }
+        holding
+    }
+
+    /// What a camera sees. Whether a field's held.
+    fn camera_card3(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: EntityId,
+        picked: &Picked,
+        now: &mut In3d,
+    ) -> bool {
+        let pending = &mut self.pending;
+        let Some(camera) = &mut now.camera else {
+            return false;
+        };
+        let mut holding = false;
+        let (mut remove, mut here, mut through) = (false, false, false);
+        fields::card_folding(
+            ui,
+            "Camera",
+            |ui| {
+                if widgets::menu_row(ui, "Remove the camera", "").clicked() {
+                    remove = true;
+                    ui.close();
+                }
+            },
+            |ui| {
+                fields::row(ui, "Sees", |ui| {
+                    let number = Number {
+                        range: 1.0..=170.0,
+                        speed: 0.5,
+                        decimals: 0,
+                        ..Number::default()
+                    }
+                    .unit("° from top to bottom");
+                    let r = fields::number_box(
+                        ui,
+                        "Camera's angle",
+                        &mut camera.angle,
+                        &number,
+                        f32::INFINITY,
+                    );
+                    holding |= pending.note(&r, || picked.change("angle"));
+                });
+                ui.horizontal(|ui| {
+                    here = widgets::plain(ui, "Put it where I look from").clicked();
+                    through = widgets::plain(ui, "Look from it").clicked();
+                });
+            },
+        );
+        if remove {
+            now.camera = None;
+            pending.step = Some(format!("Take {}'s camera", picked.name));
+        }
+        if here {
+            let look = &self.look3;
+            let place = in3d::Place3 {
+                at: look.at,
+                turn: in3d::Turn3::from_degrees([-look.up, look.right, 0.0]),
+                size: now.size,
+            };
+            let parent = self.world.get(id).and_then(|e| e.parent());
+            let own = match parent.and_then(|p| self.world.place3(p)) {
+                Some(parent) => parent.inside(&place),
+                None => place,
+            };
+            now.put(&in3d::Place3 {
+                size: now.size,
+                ..own
+            });
+            self.pending.step = Some(format!("Move {}", picked.name));
+        }
+        if through && let Some(place) = self.world.place3(id) {
+            self.look3.look_as(&place);
+        }
+        holding
+    }
+
+    /// With nothing picked, the level's sky and light.
+    pub(super) fn sky_card3(&mut self, ui: &mut egui::Ui) {
+        let Some(id) = sun_of(&self.world) else {
+            if !self.entity_file {
+                fields::card(ui, "Sky and light", |ui| {
+                    widgets::sentence(ui, "This level has no sun: Create › Sun gives it one.");
+                });
+            }
+            return;
+        };
+        let Some(entity) = self.world.get(id) else {
+            return;
+        };
+        let picked = Picked {
+            name: entity.name.clone(),
+            ids: vec![id],
+        };
+        let before = entity.in3d.as_deref().cloned().unwrap_or_default();
+        let mut after = before.clone();
+        let holding = self.sun_card3(ui, &picked, &mut after);
+        self.keep3(&picked.ids, &before, &after, false);
+        if !holding && let Some(step) = self.pending.take() {
+            self.commit(&step);
+            self.message = Some(step);
+        }
+    }
+
+    /// Adds an entity in 3D, called `name`, in the middle of the view: picked,
+    /// its row waiting for a name; one undo step.
+    pub(super) fn add3(&mut self, name: &str, step: &str, is: In3d) {
+        let name = super::commands::free_name(&self.world, name);
+        let id = self.world.spawn(&name, Transform::at([0.0; 2]));
+        if let Some(entity) = self.world.get_mut(id) {
+            entity.in3d = Some(Box::new(is));
+        }
+        self.put_under_the_top(id);
+        self.commit(step);
+        self.selection.only(id);
+        self.level.rename(id, &name);
+    }
+
+    /// Adds the shape `is`, standing where the view looks.
+    pub(super) fn add_shape3(&mut self, is: Is3) {
+        let shape = Shape3 {
+            is,
+            ..Shape3::default()
+        };
+        let made = In3d {
+            shape: Some(shape),
+            ..In3d::at(self.new_place3())
+        };
+        self.add3(is.name(), "Add a shape", made);
+    }
+
+    /// Adds the sun and sky, or picks the one there is.
+    pub(super) fn add_sun3(&mut self) {
+        if let Some(id) = sun_of(&self.world) {
+            self.selection.only(id);
+            self.message = Some("The level has its sun already: it's picked now".to_string());
+            return;
+        }
+        let [x, y, z] = self.new_place3();
+        let made = In3d {
+            turn: in3d::SUN_TURN,
+            sun: Some(Sun3::default()),
+            ..In3d::at([x, y + 5.0, z])
+        };
+        self.add3("Sun", "Add a sun", made);
+    }
+
+    /// Adds a camera seeing what the view sees.
+    pub(super) fn add_camera3(&mut self) {
+        let made = In3d {
+            turn: [-self.look3.up, self.look3.right, 0.0],
+            camera: Some(Camera3::default()),
+            ..In3d::at(self.look3.at)
+        };
+        self.add3("Camera", "Add a camera", made);
+        self.message = Some("Added a camera that sees what you see now".to_string());
+    }
+}
+
+/// How far off fog begins when it's turned on, in units.
+const FOG_FROM: f32 = 40.0;
+
+/// A colour's box; `changed` hears a change. Whether it's held.
+fn colour_field(
+    ui: &mut egui::Ui,
+    name: &str,
+    colour: &mut [f32; 3],
+    mixed: bool,
+    changed: impl FnOnce(),
+) -> bool {
+    let [r, g, b] = *colour;
+    let mut rgba = [r, g, b, 1.0];
+    let (is, held) = fields::colour_box(ui, name, &mut rgba, mixed);
+    if is {
+        *colour = [rgba[0], rgba[1], rgba[2]];
+        changed();
+    }
+    held
+}
+
+#[cfg(test)]
+#[path = "cards3d_tests.rs"]
+mod tests;

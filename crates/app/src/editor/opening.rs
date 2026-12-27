@@ -44,7 +44,12 @@ impl Editor {
     /// Entity, at the world's middle.
     pub(super) fn new_entity(&mut self) {
         let mut world = game::World::default();
-        world.spawn("Entity", Transform::default());
+        let id = world.spawn("Entity", Transform::default());
+        if self.in_3d()
+            && let Some(entity) = world.get_mut(id)
+        {
+            entity.in3d = Some(Box::default());
+        }
         self.show_level(world);
         self.path = None;
         self.entity_file = true;

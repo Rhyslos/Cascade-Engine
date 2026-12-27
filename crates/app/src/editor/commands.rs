@@ -61,6 +61,10 @@ pub(super) enum Command {
     /// Adds a camera in the middle of the view.
     AddCamera,
     AddSprite,
+    /// Adds a shape to a 3D level.
+    AddShape(game::in3d::Is3),
+    /// Adds the sun and sky to a 3D level.
+    AddSun,
     /// Adds a path in the middle of the view, to draw its points.
     AddPath,
     Play,
@@ -246,11 +250,15 @@ pub(super) fn under_the_top(world: &mut game::World, id: game::world::EntityId) 
         return;
     };
     let at = world.world_transform(id).map(|t| t.position);
+    let in_3d = world.place3(id);
     if world.set_parent(id, Some(root)).is_ok()
         && let (Some(at), Some(parent)) = (at, world.world_transform(root))
         && let Some(place) = world.place_mut(id)
     {
         place.position = parent.into_local(at);
+    }
+    if let Some(place) = in_3d {
+        world.put3(id, &place);
     }
 }
 
@@ -371,6 +379,13 @@ impl Editor {
             }
             (Command::Undo, _) => self.step(true),
             (Command::Redo, _) => self.step(false),
+            (Command::AddShape(is), _) => self.add_shape3(is),
+            (Command::AddSun, _) => self.add_sun3(),
+            (Command::AddCamera, _) if self.in_3d() => self.add_camera3(),
+            (Command::AddEntity, _) if self.in_3d() => {
+                let made = game::in3d::In3d::at(self.new_place3());
+                self.add3("Entity", "Add an entity", made);
+            }
             (Command::AddEntity, _) => self.add_entity(self.camera.centre),
             (Command::AddCamera, _) => self.add_camera(self.camera.centre),
             (Command::AddSprite, _) => self.add_sprite(self.camera.centre),
@@ -586,6 +601,10 @@ impl Editor {
     /// Centres the view on what's picked (a tile map's painted cells), at
     /// the closest zoom step that shows all of it.
     pub(super) fn frame_selection(&mut self) {
+        if self.in_3d() {
+            self.frame3();
+            return;
+        }
         let mut points: Vec<[f32; 2]> = Vec::new();
         for id in self.selection.ids() {
             // A tile map: its painted cells, not where it stands.

@@ -20,6 +20,7 @@ use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Align2, Id, Rect, Sense, pos2, vec2};
+use game::in3d::Is3;
 use game::world::{EntityId, Transform, World};
 use std::collections::HashSet;
 
@@ -280,6 +281,7 @@ pub(super) fn reparent(world: &mut World, id: EntityId, parent: Option<EntityId>
     if world.get(id).and_then(|e| e.parent()) == parent {
         return false;
     }
+    let in_3d = world.place3(id);
     let from_file = |id: Option<EntityId>| id.and_then(|i| world.get(i)).is_some_and(|e| e.in_copy);
     if from_file(Some(id)) || from_file(parent) {
         return false;
@@ -292,6 +294,9 @@ pub(super) fn reparent(world: &mut World, id: EntityId, parent: Option<EntityId>
     }
     if let Some(place) = world.place_mut(id) {
         *place = local;
+    }
+    if let Some(place) = in_3d {
+        world.put3(id, &place);
     }
     true
 }
@@ -421,12 +426,21 @@ impl Editor {
                 // Add: what the ribbon's Create makes, in the middle of
                 // the view.
                 widgets::menu_heading(ui, "Add");
-                let adds = [
-                    (Icon::Empty, "Empty entity", Some(Command::AddEntity)),
-                    (Icon::Sprite, "Sprite", None),
-                    (Icon::Camera, "Camera", Some(Command::AddCamera)),
-                    (Icon::Route, "Path", Some(Command::AddPath)),
-                ];
+                let adds = if self.in_3d() {
+                    [
+                        (Icon::Empty, "Empty entity", Some(Command::AddEntity)),
+                        (Icon::Cube, "Box", Some(Command::AddShape(Is3::Box))),
+                        (Icon::Sun, "Sun and sky", Some(Command::AddSun)),
+                        (Icon::Camera, "Camera", Some(Command::AddCamera)),
+                    ]
+                } else {
+                    [
+                        (Icon::Empty, "Empty entity", Some(Command::AddEntity)),
+                        (Icon::Sprite, "Sprite", None),
+                        (Icon::Camera, "Camera", Some(Command::AddCamera)),
+                        (Icon::Route, "Path", Some(Command::AddPath)),
+                    ]
+                };
                 for (icon, label, asked) in adds {
                     if widgets::menu_row_icon(ui, icon, colour::KIND_ENTITY, label, "").clicked() {
                         match asked {
@@ -535,7 +549,13 @@ impl Editor {
     ) -> Option<EntityId> {
         let entity = self.world.get(row.id)?;
         let name = entity.name.clone();
-        let has_look = entity.look.is_some();
+        let icon = if entity.in3d.is_some() {
+            super::view3d::kind_of(entity).0
+        } else if entity.look.is_some() {
+            Icon::Sprite
+        } else {
+            Icon::Empty
+        };
         let is_copy = entity.link.is_some() && !entity.in_copy;
         let from_file = entity.in_copy;
         let picked = self.selection.has(row.id);
@@ -555,7 +575,7 @@ impl Editor {
             ui,
             &frame::TreeRow {
                 name: if renaming { "" } else { &name },
-                icon: if has_look { Icon::Sprite } else { Icon::Empty },
+                icon,
                 depth: row.depth,
                 fold_room: true,
                 folded: row.has_children.then_some(folded),
@@ -807,7 +827,9 @@ impl Editor {
             *command = Some(Command::Duplicate);
             ui.close();
         }
-        if widgets::menu_row(ui, "Copies in a grid…", "").clicked() {
+        // Neither knows of a third way yet.
+        let flat = !self.in_3d();
+        if flat && widgets::menu_row(ui, "Copies in a grid…", "").clicked() {
             // A picture's size apart, so copies sit side by side.
             let step = self.look_units(id).unwrap_or([1.0, 1.0]);
             self.level.grid_copies = Some(GridCopies {
@@ -818,9 +840,10 @@ impl Editor {
             });
             ui.close();
         }
-        if widgets::menu_row(ui, "Scatter with a brush", "")
-            .on_hover_text("Drag across the level to drop copies, each a little different")
-            .clicked()
+        if flat
+            && widgets::menu_row(ui, "Scatter with a brush", "")
+                .on_hover_text("Drag across the level to drop copies, each a little different")
+                .clicked()
         {
             *command = Some(Command::Scatter);
             ui.close();
