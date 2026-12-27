@@ -1,6 +1,6 @@
 # render/src
 
-Draws sprites seen through a camera into a picture off screen.
+Draws a level into a picture off screen: sprites seen through a camera, or solid shapes in 3D.
 
 ## Already here, use it
 
@@ -9,7 +9,9 @@ Draws sprites seen through a camera into a picture off screen.
 - **Many pictures at once, made ready:** `Renderer::add_sheet`, and `add_trimmed` for one without its see-through edges
 - **A picture drawn, as its pixels:** `Target::pixels`
 - **The dark, and lights through it:** `Renderer::shade`
-- **World points to pixels and back:** `Camera::to_clip`, `Camera::to_world`
+- **World points to pixels and back:** `Camera::to_clip`, `Camera::to_world`; in 3D `Eye::to_pixel`, `Eye::line`
+- **Drawing in 3D:** `Solids::draw` with a list of `Solid`s, their shapes put on the card by `Solids::add_mesh`
+- **Sums with places in 3D:** `eye::dot`, `cross`, `along`, `unit`
 
 ## The files
 
@@ -17,7 +19,9 @@ Draws sprites seen through a camera into a picture off screen.
 | --- | --- |
 | `lib.rs` | The renderer: pictures packed into sheets, and sprites sorted and drawn. |
 | `camera.rs` | The camera: which part of the world shows, dragged and zoomed. |
+| `eye.rs` | Seeing in 3D: from where, which way, how wide, and the line under a pixel. |
 | `lights.rs`, `lights.wgsl` | Lights added up and laid over the dark. |
 | `pixels.rs` | The game's pixels: its resolution, and how its picture fits a screen. |
+| `solid.rs`, `solid.wgsl` | Drawing in 3D: shapes in the light of a sun, shadows, sky, fog, the grid, and the line round what's picked. |
 | `sprite.wgsl` | The graphics card's program for a sprite. |
 | `tests.rs` | The crate's tests, some drawing on the graphics card. |

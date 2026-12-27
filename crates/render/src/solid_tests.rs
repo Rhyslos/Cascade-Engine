@@ -1,0 +1,274 @@
+use super::*;
+use crate::tests::{gpu, read};
+
+/// A box one unit each way, standing on its place, in one colour.
+pub(crate) fn box_mesh(colour: [u8; 4]) -> Mesh {
+    let mut mesh = Mesh::default();
+    for axis in 0..3 {
+        for sign in [-1.0_f32, 1.0] {
+            let mut out = [0.0; 3];
+            out[axis] = sign;
+            let (mut a, mut b) = ([0.0; 3], [0.0; 3]);
+            a[(axis + 1) % 3] = 0.5;
+            b[(axis + 2) % 3] = 0.5 * sign;
+            let first = mesh.corners.len() as u32;
+            for (i, j) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                let mut at = along(along(out.map(|n| n * 0.5), a, i), b, j);
+                at[1] += 0.5;
+                mesh.corners.push(Corner { at, out, colour });
+            }
+            mesh.triangles.push([first, first + 1, first + 2]);
+            mesh.triangles.push([first, first + 2, first + 3]);
+        }
+    }
+    mesh
+}
+
+fn stands(at: V3, size: V3) -> Stands {
+    let [x, y, z] = size;
+    Stands {
+        ways: [[x, 0.0, 0.0], [0.0, y, 0.0], [0.0, 0.0, z]],
+        at,
+    }
+}
+
+fn solid(mesh: MeshId, at: V3, size: V3) -> Solid {
+    Solid {
+        mesh,
+        stands: stands(at, size),
+        tint: [1.0; 3],
+        shades: true,
+        picked: false,
+    }
+}
+
+fn scene(eye: Eye) -> Scene {
+    Scene {
+        eye,
+        day: Day {
+            fog: None,
+            ..Day::default()
+        },
+        grid: None,
+        outline: ([0.36, 0.61, 1.0], 2.0),
+    }
+}
+
+const SIZE: [u32; 2] = [160, 120];
+
+fn pixel(pixels: &[u8], [x, y]: [f32; 2]) -> [i32; 3] {
+    let n = (y as usize * SIZE[0] as usize + x as usize) * 4;
+    [0, 1, 2].map(|c| i32::from(pixels[n + c]))
+}
+
+#[test]
+fn a_box_turns_its_sides_outwards() {
+    for [a, b, c] in box_mesh([255; 4]).triangles {
+        let mesh = box_mesh([255; 4]);
+        let [a, b, c] = [a, b, c].map(|n| mesh.corners[n as usize]);
+        let out = cross(along(b.at, a.at, -1.0), along(c.at, a.at, -1.0));
+        assert!(dot(out, a.out) > 0.9, "{:?} for {:?}", out, a.out);
+    }
+}
+
+#[test]
+fn a_point_seen_is_found_again_under_its_pixel() {
+    for width in [Width::Angle(48.0), Width::Flat(12.0)] {
+        for (right, up) in [(0.0, 0.0), (35.0, -20.0), (190.0, 60.0), (0.0, -90.0)] {
+            let eye = Eye::looking([1.0, 2.0, -3.0], right, up, width);
+            let point = along(
+                along(along(eye.at, eye.ways[2], 7.0), eye.ways[0], 1.5),
+                eye.ways[1],
+                -1.0,
+            );
+            let (at, ahead) = eye.to_pixel(point, SIZE).unwrap();
+            assert!((ahead - 7.0).abs() < 1.0e-3);
+            let (from, way) = eye.line(at, SIZE);
+            let along_it = dot(along(point, from, -1.0), way);
+            let nearest = along(from, way, along_it);
+            let off = along(point, nearest, -1.0);
+            assert!(
+                dot(off, off).sqrt() < 2.0e-3,
+                "{width:?} {right} {up}: {off:?}"
+            );
+            // As the graphics card has it.
+            let c = eye.to_clip(SIZE);
+            let put =
+                |r: usize| c[0][r] * point[0] + c[1][r] * point[1] + c[2][r] * point[2] + c[3][r];
+            let [x, y] = [
+                (put(0) / put(3) + 1.0) * 80.0,
+                (1.0 - put(1) / put(3)) * 60.0,
+            ];
+            assert!((x - at[0]).abs() < 0.05 && (y - at[1]).abs() < 0.05);
+            assert!((0.0..=1.0).contains(&(put(2) / put(3))));
+        }
+    }
+    let eye = Eye::looking([0.0; 3], 0.0, 0.0, Width::Angle(48.0));
+    assert!(eye.to_pixel([0.0, 0.0, -2.0], SIZE).is_none(), "behind it");
+}
+
+#[test]
+fn a_box_is_drawn_where_its_seen_and_throws_its_shadow_away_from_the_sun() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the drawing test didn't run");
+        return;
+    };
+    for without_a_card in [false, true] {
+        let mut solids = Solids::new(&device, without_a_card);
+        let red = solids
+            .add_mesh(&device, &queue, &box_mesh([230, 40, 40, 255]))
+            .unwrap();
+        let grey = solids
+            .add_mesh(&device, &queue, &box_mesh([200, 200, 200, 255]))
+            .unwrap();
+        let target = Target::new(&device, SIZE);
+        // Seen from above and before, the sun to the left.
+        let eye = Eye::looking([0.0, 7.0, -8.0], 0.0, -40.0, Width::Angle(48.0));
+        let mut scene = scene(eye);
+        scene.day.to_sun = [-0.7, 0.7, 0.0];
+        let floor = solid(grey, [0.0, -1.0, 0.0], [30.0, 1.0, 30.0]);
+        let crate_ = solid(red, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]);
+        solids.draw(&device, &queue, &target, &scene, &[crate_, floor]);
+        let pixels = read(&device, &queue, &target);
+        let at = |p: V3| pixel(&pixels, eye.to_pixel(p, SIZE).unwrap().0);
+        let [r, g, _] = at([0.0, 1.0, 0.0]);
+        assert!(r > 150 && g < 120, "its top is red and lit: {r} {g}");
+        let (left, right) = (at([-1.2, 0.0, 0.0]), at([1.0, 0.0, 0.0]));
+        assert!(
+            left[0] > right[0] + 60,
+            "lit {left:?}, in its shadow {right:?}"
+        );
+        let beyond = at([2.2, 0.0, 0.0]);
+        assert!(
+            (beyond[0] - left[0]).abs() < 12,
+            "past it: {beyond:?} {left:?}"
+        );
+        // Something that throws none.
+        let bright = Solid {
+            shades: false,
+            ..crate_
+        };
+        solids.draw(&device, &queue, &target, &scene, &[bright, floor]);
+        let pixels = read(&device, &queue, &target);
+        let under = pixel(&pixels, eye.to_pixel([1.0, 0.0, 0.0], SIZE).unwrap().0);
+        assert!((under[0] - left[0]).abs() < 12, "{under:?}");
+    }
+}
+
+#[test]
+fn whats_nearer_is_in_front_whatever_the_order() {
+    let Some((device, queue)) = gpu() else {
+        return;
+    };
+    let mut solids = Solids::new(&device, false);
+    let red = solids
+        .add_mesh(&device, &queue, &box_mesh([230, 30, 30, 255]))
+        .unwrap();
+    let blue = solids
+        .add_mesh(&device, &queue, &box_mesh([30, 30, 230, 255]))
+        .unwrap();
+    let target = Target::new(&device, SIZE);
+    for width in [Width::Angle(40.0), Width::Flat(4.0)] {
+        let eye = Eye::looking([0.0, 0.5, -6.0], 0.0, 0.0, width);
+        let near = solid(red, [0.0; 3], [1.0; 3]);
+        let far = solid(blue, [0.0, 0.0, 3.0], [1.0; 3]);
+        for list in [[near, far], [far, near]] {
+            solids.draw(&device, &queue, &target, &scene(eye), &list);
+            let [r, _, b] = pixel(&read(&device, &queue, &target), [80.0, 60.0]);
+            assert!(r > b + 40, "{width:?}: {r} {b}");
+        }
+    }
+    // Nothing to draw is only sky; one taken away isn't drawn.
+    solids.forget(red);
+    let eye = Eye::looking([0.0, 0.5, -6.0], 0.0, 0.0, Width::Angle(40.0));
+    solids.draw(
+        &device,
+        &queue,
+        &target,
+        &scene(eye),
+        &[solid(red, [0.0; 3], [1.0; 3])],
+    );
+    let [r, g, b] = pixel(&read(&device, &queue, &target), [80.0, 60.0]);
+    assert!(b >= r && g > 100);
+}
+
+#[test]
+fn whats_picked_has_a_line_round_it_and_the_grid_lies_on_the_floor() {
+    let Some((device, queue)) = gpu() else {
+        return;
+    };
+    let mut solids = Solids::new(&device, false);
+    let grey = solids
+        .add_mesh(&device, &queue, &box_mesh([90, 90, 90, 255]))
+        .unwrap();
+    let target = Target::new(&device, SIZE);
+    let eye = Eye::looking([0.0, 0.5, -6.0], 0.0, 0.0, Width::Flat(3.0));
+    let mut picked = solid(grey, [0.0; 3], [1.0; 3]);
+    picked.picked = true;
+    solids.draw(&device, &queue, &target, &scene(eye), &[picked]);
+    let pixels = read(&device, &queue, &target);
+    // Forty pixels a unit: its right edge is at 100.
+    let [r, _, b] = pixel(&pixels, [100.0, 60.0]);
+    assert!(b > 200 && r < 140, "the line: {r} {b}");
+    let inside = pixel(&pixels, [97.0, 60.0]);
+    assert!((inside[0] - inside[2]).abs() < 60, "not inside: {inside:?}");
+
+    let floor = solid(grey, [0.0, -1.0, 0.0], [30.0, 1.0, 30.0]);
+    let eye = Eye::looking([0.0, 5.0, 0.0], 0.0, -90.0, Width::Flat(6.0));
+    let mut seen = scene(eye);
+    seen.grid = Some(Grid {
+        at: [0.0, 0.02, 0.0],
+        cell: 1.0,
+    });
+    solids.draw(&device, &queue, &target, &seen, &[floor]);
+    let pixels = read(&device, &queue, &target);
+    // Twenty pixels a unit: a line through the middle, and none beside it.
+    let (line, beside) = (pixel(&pixels, [80.0, 50.0]), pixel(&pixels, [90.0, 50.0]));
+    assert!(line[0] > beside[0] + 30, "{line:?} {beside:?}");
+}
+
+#[test]
+fn a_shape_thats_broken_isnt_taken() {
+    let Some((device, queue)) = gpu() else {
+        return;
+    };
+    let mut solids = Solids::new(&device, true);
+    assert!(solids.add_mesh(&device, &queue, &Mesh::default()).is_none());
+    let mut lost = box_mesh([255; 4]);
+    lost.triangles.push([0, 1, 99]);
+    assert!(solids.add_mesh(&device, &queue, &lost).is_none());
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_5000_boxes_in_3d() {
+    let Some((device, queue)) = gpu() else {
+        return;
+    };
+    let mut solids = Solids::new(&device, false);
+    let mesh = solids
+        .add_mesh(&device, &queue, &box_mesh([200; 4]))
+        .unwrap();
+    let target = Target::new(&device, [1280, 720]);
+    let all: Vec<Solid> = (0..5_000)
+        .map(|n| {
+            solid(
+                mesh,
+                [(n % 71) as f32 * 1.4 - 50.0, 0.0, (n / 71) as f32 * 1.4],
+                [1.0; 3],
+            )
+        })
+        .collect();
+    let eye = Eye::looking([0.0, 12.0, -20.0], 0.0, -20.0, Width::Angle(48.0));
+    let mut took = Vec::new();
+    for _ in 0..11 {
+        solids.draw(&device, &queue, &target, &scene(eye), &all);
+        took.push(solids.ready_ms());
+    }
+    took.sort_by(f64::total_cmp);
+    println!(
+        "scale | 5,000 boxes in 3D, a frame before the graphics card | {:.3} ms (budget 2 ms)",
+        took[5]
+    );
+    assert!(took[5] < 2.0);
+}

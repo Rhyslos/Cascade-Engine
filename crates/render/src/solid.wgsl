@@ -1,0 +1,231 @@
+// Solid things in the light of a sun, with shadows, a sky and fog.
+
+struct World {
+    clip: mat4x4<f32>,
+    // From the world to the sun's own picture of it.
+    sun_clip: mat4x4<f32>,
+    // The eye's place; and 1 if it's a flat view.
+    eye: vec4<f32>,
+    // The eye's right and up as far as the picture's edge goes one unit
+    // ahead, and its forward.
+    right: vec4<f32>,
+    up: vec4<f32>,
+    ahead: vec4<f32>,
+    // Towards the sun; and how big one of its picture's dots is, in units.
+    sun_way: vec4<f32>,
+    sun: vec4<f32>,
+    // The sky straight up and at its foot, as they're written; and the light
+    // the ground gives back.
+    top: vec4<f32>,
+    foot: vec4<f32>,
+    ground: vec4<f32>,
+    // Where fog begins and is thickest, whether there's any, and how much a
+    // dot of the sun's picture is of all of it.
+    fog: vec4<f32>,
+    // The grid's middle, and how wide a cell is: 0 for none.
+    grid: vec4<f32>,
+}
+
+@group(0) @binding(0) var<uniform> world: World;
+@group(1) @binding(0) var shadow: texture_depth_2d;
+@group(1) @binding(1) var shadow_reader: sampler_comparison;
+
+struct Solid {
+    @location(0) at: vec3<f32>,
+    @location(1) out: vec3<f32>,
+    @location(2) colour: vec4<f32>,
+    @location(3) x: vec3<f32>,
+    @location(4) y: vec3<f32>,
+    @location(5) z: vec3<f32>,
+    @location(6) place: vec3<f32>,
+    @location(7) tint: vec4<f32>,
+}
+
+struct Seen {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) at: vec3<f32>,
+    @location(1) out: vec3<f32>,
+    @location(2) colour: vec4<f32>,
+}
+
+fn placed(s: Solid) -> vec3<f32> {
+    return s.x * s.at.x + s.y * s.at.y + s.z * s.at.z + s.place;
+}
+
+@vertex
+fn vs_solid(s: Solid) -> Seen {
+    var o: Seen;
+    o.at = placed(s);
+    // A side of something stretched leans the other way than it's stretched.
+    let by = s.out / max(vec3(dot(s.x, s.x), dot(s.y, s.y), dot(s.z, s.z)), vec3(1.0e-12));
+    o.out = s.x * by.x + s.y * by.y + s.z * by.z;
+    o.colour = s.colour * s.tint;
+    o.clip = world.clip * vec4(o.at, 1.0);
+    return o;
+}
+
+@vertex
+fn vs_shadow(s: Solid) -> @builtin(position) vec4<f32> {
+    return world.sun_clip * vec4(placed(s), 1.0);
+}
+
+@vertex
+fn vs_mask(s: Solid) -> @builtin(position) vec4<f32> {
+    return world.clip * vec4(placed(s), 1.0);
+}
+
+@fragment
+fn fs_mask() -> @location(0) vec4<f32> {
+    return vec4(1.0);
+}
+
+// A colour as it's written, as light.
+fn light_of(c: vec3<f32>) -> vec3<f32> {
+    return select(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, c <= vec3(0.04045));
+}
+
+// Light as a colour the screen shows: bright light softly held back, so
+// nothing's burnt out.
+fn shown(light: vec3<f32>) -> vec3<f32> {
+    let c = light * 1.12 / 0.6;
+    let a = vec3(
+        dot(vec3(0.59719, 0.35458, 0.04823), c),
+        dot(vec3(0.07600, 0.90834, 0.01566), c),
+        dot(vec3(0.02840, 0.13383, 0.83777), c),
+    );
+    let b = (a * (a + 0.0245786) - 0.000090537) / (a * (0.983729 * a + 0.4329510) + 0.238081);
+    let d = clamp(vec3(
+        dot(vec3(1.60475, -0.53108, -0.07367), b),
+        dot(vec3(-0.10208, 1.10813, -0.00605), b),
+        dot(vec3(-0.00327, -0.07276, 1.07602), b),
+    ), vec3(0.0), vec3(1.0));
+    return select(1.055 * pow(d, vec3(1.0 / 2.4)) - 0.055, d * 12.92, d <= vec3(0.0031308));
+}
+
+// The sky that way, as the screen shows it.
+fn sky(way: vec3<f32>) -> vec3<f32> {
+    let h = way.y;
+    let up = mix(world.foot.rgb, world.top.rgb, pow(clamp(h * 1.5, 0.0, 1.0), 0.7));
+    return select(world.foot.rgb, up, h > 0.0);
+}
+
+// How much of the sun gets to `at`, whose side is turned `out`: 0 to 1.
+fn sunlit(at: vec3<f32>, out: vec3<f32>) -> f32 {
+    // A little off the side, so it doesn't shade itself.
+    let p = world.sun_clip * vec4(at + out * world.sun_way.w * 1.5, 1.0);
+    let uv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
+    let dot_size = world.fog.w;
+    var lit = 0.0;
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let by = vec2(f32(x), f32(y)) * dot_size;
+            lit += textureSampleCompareLevel(shadow, shadow_reader, uv + by, p.z);
+        }
+    }
+    // Past the edge of the sun's picture there are no shadows, and they fade
+    // out before it.
+    let edge = max(abs(p.x), abs(p.y));
+    return mix(lit / 9.0, 1.0, smoothstep(0.85, 1.0, edge));
+}
+
+@fragment
+fn fs_solid(s: Seen) -> @location(0) vec4<f32> {
+    let out = normalize(s.out);
+    let facing = max(dot(out, world.sun_way.xyz), 0.0);
+    var sun = 0.0;
+    if facing > 0.0 {
+        sun = facing * sunlit(s.at, out);
+    }
+    let round = mix(world.ground.rgb, light_of(mix(world.foot.rgb, world.top.rgb, 0.5)), out.y * 0.5 + 0.5);
+    let light = light_of(s.colour.rgb) * (world.sun.rgb * sun + round);
+    var seen = shown(light);
+    if world.fog.z > 0.0 {
+        let by = s.at - world.eye.xyz;
+        let far = length(by);
+        let thick = smoothstep(world.fog.x, world.fog.y, far);
+        seen = mix(seen, sky(vec3(by.x, max(by.y, 0.0), by.z) / max(far, 1.0e-3)), thick);
+    }
+    return vec4(seen, 1.0);
+}
+
+struct All {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) at: vec2<f32>,
+}
+
+// One triangle over the whole picture.
+@vertex
+fn vs_all(@builtin(vertex_index) n: u32) -> All {
+    var o: All;
+    let p = vec2(f32((n << 1u) & 2u), f32(n & 2u)) * 2.0 - 1.0;
+    o.at = p;
+    o.clip = vec4(p, 0.0, 1.0);
+    return o;
+}
+
+@fragment
+fn fs_sky(a: All) -> @location(0) vec4<f32> {
+    if world.eye.w > 0.0 {
+        return vec4(world.foot.rgb, 1.0);
+    }
+    let way = world.ahead.xyz + world.right.xyz * a.at.x + world.up.xyz * a.at.y;
+    return vec4(sky(normalize(way)), 1.0);
+}
+
+struct OnGrid {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) at: vec2<f32>,
+}
+
+const GRID_REACH = 6.0;
+
+// The grid lying round its middle, six cells each way.
+@vertex
+fn vs_grid(@builtin(vertex_index) n: u32) -> OnGrid {
+    var o: OnGrid;
+    let corner = vec2(f32(n & 1u), f32((n >> 1u) & 1u)) * 2.0 - 1.0;
+    let cell = world.grid.w;
+    // On whole cells, with room for the picked thing to move within one.
+    let middle = round(world.grid.xz / cell) * cell;
+    let at = middle + corner * (GRID_REACH + 1.0) * cell;
+    o.at = at / cell;
+    o.clip = world.clip * vec4(at.x, world.grid.y, at.y, 1.0);
+    return o;
+}
+
+@fragment
+fn fs_grid(g: OnGrid) -> @location(0) vec4<f32> {
+    let wide = max(fwidth(g.at), vec2(1.0e-5));
+    let off = abs(fract(g.at - 0.5) - 0.5) / wide;
+    let line = 1.0 - min(min(off.x, off.y) / 1.1, 1.0);
+    // Lines too close to tell apart are left out.
+    let close = 1.0 - smoothstep(0.2, 0.6, max(wide.x, wide.y));
+    let far = length(g.at - world.grid.xz / world.grid.w) / GRID_REACH;
+    let see = line * close * (1.0 - smoothstep(0.1, 1.0, far)) * 0.75;
+    return vec4(vec3(see), see);
+}
+
+@group(0) @binding(0) var mask: texture_2d<f32>;
+@group(0) @binding(1) var<uniform> outline: vec4<f32>;
+
+// A line round whatever's in the mask, two pixels wide.
+@fragment
+fn fs_outline(a: All) -> @location(0) vec4<f32> {
+    let here = vec2<i32>(a.clip.xy);
+    if textureLoad(mask, here, 0).r > 0.5 {
+        discard;
+    }
+    let most = vec2<i32>(textureDimensions(mask)) - 1;
+    var near = 0.0;
+    for (var y = -3; y <= 3; y++) {
+        for (var x = -3; x <= 3; x++) {
+            let far = length(vec2(f32(x), f32(y)));
+            let share = clamp(outline.w + 0.5 - far, 0.0, 1.0);
+            if share > near {
+                let at = clamp(here + vec2(x, y), vec2(0), most);
+                near = max(near, share * textureLoad(mask, at, 0).r);
+            }
+        }
+    }
+    return vec4(outline.rgb * near, near);
+}
