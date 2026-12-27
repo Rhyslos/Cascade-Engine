@@ -9,5 +9,6 @@ Cascade's code, one crate for each job.
 | `pack/` | A finished game's files in one: written by an export, read by the player. |
 | `sound/` | Sound: WAV and Ogg Vorbis files read within limits, sounds made from a few numbers, the sound card (or silence without one), previews, and the game's sounds and music. |
 | `physics/` | Bodies that fall, stack, roll, swing and break, worked out by Cascade's own engine, apart from entities and Cas. |
+| `physics3d/` | The same in 3D, by an engine of its own that shares only plain sums with 2D's. Not used by the game yet. |
 | `render/` | Draws a level into an off-screen picture the window shows: 2D's sprites, seen through a camera, and 3D's solid shapes in the light of a sun. |
 | `updater/` | Finding, downloading and checking new builds of Cascade on GitHub, and starting their installer. Used only by `app`. |
