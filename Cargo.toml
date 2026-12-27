@@ -18,6 +18,7 @@ game = { path = "crates/game" }
 sound = { path = "crates/sound" }
 physics = { path = "crates/physics" }
 physics3d = { path = "crates/physics3d" }
+models = { path = "crates/models" }
 
 # The window and frame loop, drawing with wgpu.
 eframe = { version = "0.36", features = ["persistence", "wgpu"] }
@@ -28,8 +29,13 @@ egui-winit = { version = "0.36", default-features = false }
 # share one GPU device.
 wgpu = "30.0"
 bytemuck = { version = "1.25", features = ["derive"] }
-# Reads pictures.
-image = { version = "0.25", default-features = false, features = ["png"] }
+# Reads pictures: PNG, and JPEG for models.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+# Reads the structure of glTF model files; their numbers and pictures are read
+# by the `models` crate, within limits.
+gltf = { version = "1.4", default-features = false, features = ["names", "utils", "KHR_texture_transform", "KHR_materials_unlit", "KHR_materials_emissive_strength", "KHR_lights_punctual"] }
+base64 = "0.23"
+percent-encoding = "2.3"
 # Waits for the graphics card to answer.
 pollster = "1.0"
 rustc-hash = "2"

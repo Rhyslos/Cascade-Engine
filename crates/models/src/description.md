@@ -1,0 +1,18 @@
+# models/src
+
+## Already here, use it
+
+- **Reading a model:** `read` (`lib.rs`), with `Folder` for the files beside it
+- **Which other files a model needs, to bring along:** `needs` and `library_needs` (`lib.rs`)
+
+## The files
+
+| File | What it's for |
+| --- | --- |
+| `lib.rs` | What the crate offers, and which endings are models. |
+| `model.rs` | A model as it comes out, the limits it's held to, and why one can't be read. |
+| `gltf_file.rs` | glTF: `.glb`, and `.gltf` with its files. Shapes put where the scene has them, hung on their bones as they stand. |
+| `obj_file.rs` | OBJ, and the materials in its `.mtl`. |
+| `pictures.rs` | A model's pictures: PNG and JPEG, made smaller if they're too big. |
+| `beside.rs` | Which files beside a model may be read. |
+| `tests.rs` | Small models of each kind, and thousands of damaged ones. |
