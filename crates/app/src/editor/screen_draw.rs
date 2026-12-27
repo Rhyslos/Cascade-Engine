@@ -1114,6 +1114,11 @@ pub(super) struct Drawn {
     pub(super) fade: f32,
 }
 
+/// Whether game code hears `drawn`, a part of `screen`, clicked.
+fn takes_clicks(screen: &Screen, drawn: &Drawn) -> bool {
+    drawn.fade > 0.01 && screen.elements[drawn.element].heard().is_some()
+}
+
 /// What the mouse at `at` is on, among `drawn` parts of `screen` (called
 /// `name`): the last drawn of those that take it (a panel, a pop-up, and
 /// anything game code hears clicked), if any.
@@ -1123,8 +1128,7 @@ pub(super) fn on_screen(
     drawn: &[Drawn],
     at: egui::Pos2,
 ) -> Option<game::input::OnScreen> {
-    let clicked = |d: &Drawn| d.fade > 0.01 && screen.elements[d.element].heard().is_some();
-    let keeps_clicks = drawn.iter().any(clicked);
+    let keeps_clicks = drawn.iter().any(|d| takes_clicks(screen, d));
     drawn.iter().rev().find_map(|d| {
         let element = &screen.elements[d.element];
         let takes = element.is_box() || element.heard().is_some();
@@ -1208,6 +1212,15 @@ impl Editor {
         if !self.running() {
             return;
         }
+        let per_unit = self.pixels.per_unit.max(1.0);
+        let game = frame_on_screen(view, self.camera.centre, seen, per_unit * zoom);
+        self.hud_in(ui, game, seen);
+    }
+
+    /// The screens the game shows, drawn in `game`, that shows `seen` game
+    /// pixels.
+    pub(super) fn hud_in(&mut self, ui: &Ui, game: Rect, seen: [u32; 2]) {
+        self.held_mouse.needed = false;
         let Some(bridge) = &self.game else {
             return;
         };
@@ -1220,9 +1233,7 @@ impl Editor {
         }
         let mut pictures = self.screen_pictures(ui.ctx(), &screens, Some(&state));
         self.add_save_pictures(ui.ctx(), &state, &mut pictures);
-        let per_unit = self.pixels.per_unit.max(1.0);
         let resolution = self.pixels.resolution;
-        let game = frame_on_screen(view, self.camera.centre, seen, per_unit * zoom);
         let frame = Frame {
             rect: game,
             resolution,
@@ -1234,10 +1245,12 @@ impl Editor {
         let pointer = ui
             .ctx()
             .pointer_latest_pos()
-            .filter(|p| game.contains(*p) && self.front() == Front::Game);
-        let mut on = None;
+            .filter(|p| game.contains(*p) && self.front() == Front::Game)
+            .filter(|_| !self.held_mouse.is_held());
+        let (mut on, mut needed) = (None, false);
         for (name, screen) in &screens {
             let drawn = draw(ui, &frame, name, screen, &pictures, &values);
+            needed |= drawn.iter().any(|d| takes_clicks(screen, d));
             if let Some(at) = pointer
                 && let Some(mut found) = on_screen(name, screen, &drawn, at)
             {
@@ -1247,6 +1260,7 @@ impl Editor {
                 on = Some(found);
             }
         }
+        self.held_mouse.needed = needed;
         self.devices.set_on_screen(on);
     }
 

@@ -447,6 +447,22 @@ impl Editor {
         };
         let view = View3::over(area, eye, ui.ctx().pixels_per_point());
         self.draw3(ui, gpu, &view, false);
+        let game = self.game.as_ref();
+        let [flash, fade] = game.map_or([None; 2], |g| [g.flashing(), g.faded()]);
+        super::viewport::lay_over(ui, area, flash);
+        // As big as they'd be over a flat picture that fills the view.
+        let per_point = ui.ctx().pixels_per_point();
+        let room = [area.width() * per_point, area.height() * per_point];
+        let fit = render::PixelSettings {
+            scaling: render::Scaling::Smooth,
+            ..self.pixels
+        }
+        .fit_shape(room, render::Shapes::ShowMore);
+        self.hud_in(ui, area, fit.resolution);
+        super::viewport::lay_over(ui, area, fade);
+        if !self.held_mouse.is_held() {
+            self.show_pointer(ui, area, fit.scale[0] / per_point);
+        }
         if !self.is_alone() {
             self.game_pill(ui, area);
         }

@@ -13,6 +13,10 @@ pub(super) struct HeldMouse {
     held: bool,
     /// Where the pointer was, and goes back to.
     from: Option<egui::Pos2>,
+    /// A screen shown has something to click: the player has the mouse back.
+    pub(super) needed: bool,
+    /// Given back for a screen, to be taken again once that's gone.
+    lent: bool,
     /// Where the game's picture is.
     pub(super) picture: Option<egui::Rect>,
 }
@@ -53,11 +57,15 @@ impl Editor {
             )
         });
         let mouse = &mut self.held_mouse;
+        let was_lent = mouse.lent;
         let begins = clicked.filter(|at| mouse.picture.is_some_and(|p| p.contains(*at)));
-        let holds = if self.alone.is_some() {
+        mouse.lent = wants && !escape && mouse.needed && (mouse.held || mouse.lent);
+        let holds = if mouse.needed {
+            false
+        } else if self.alone.is_some() {
             wants
         } else {
-            wants && !escape && (mouse.held || begins.is_some())
+            wants && !escape && (mouse.held || begins.is_some() || was_lent)
         };
         if holds {
             ui.ctx().set_cursor_icon(egui::CursorIcon::None);
@@ -86,5 +94,26 @@ impl Editor {
         if !holds && let Some(at) = mouse.from.take() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CursorPosition(at));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn where_the_mouse_is_goes_by_the_pictures_height_and_held_its_the_middle() {
+        let mut mouse = HeldMouse {
+            picture: Some(egui::Rect::from_min_size(
+                egui::pos2(100.0, 50.0),
+                egui::vec2(400.0, 200.0),
+            )),
+            ..HeldMouse::default()
+        };
+        assert_eq!(mouse.place_of(egui::pos2(300.0, 150.0)), Some([0.0, 0.0]));
+        assert_eq!(mouse.place_of(egui::pos2(500.0, 50.0)), Some([2.0, 1.0]));
+        assert_eq!(mouse.place_of(egui::pos2(50.0, 50.0)), None);
+        mouse.held = true;
+        assert_eq!(mouse.place_of(egui::pos2(50.0, 50.0)), Some([0.0, 0.0]));
     }
 }

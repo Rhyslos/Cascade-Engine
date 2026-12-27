@@ -1405,3 +1405,5 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **An area's room may be a ball,** for a planet's pull or a circle round a camp, and it's felt only on its layers. *Alternative:* boxes alone.
 - **The mouse in 3D points at the first solid thing under it,** never at who the camera goes round; while the game holds the mouse, the middle of the picture points, as a crosshair does. `Clicked`, `PointerEntered` and dragging are the same events as in 2D, and `Input.pointed()` is the `Hit` itself. *Alternative:* areas answer to the mouse too, though an unseen one could then be in the way.
 - **A Trace in 3D is the same part as in 2D,** half a metre up and three ahead as made. *Alternative:* only `entity.lineTrace` in code.
+- **A game that turns its camera with the mouse gives it back while a screen has something to click,** and takes it again once that's gone. *Alternative:* game code says when the mouse is free.
+- **A new 3D game's picture is 1280 by 720 and smooth,** which only decides how big its screens' parts are: the level is always drawn as finely as the window. *Alternative:* 320 by 180, as in 2D.
