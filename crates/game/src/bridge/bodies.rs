@@ -1126,15 +1126,17 @@ impl Context {
                     way,
                     speed,
                     knock,
+                    made_of,
                 } => {
-                    let bump = |other, side: f32| Carried::Bump {
+                    let bump = |other, side: f32, made_of| Carried::Bump {
                         other,
                         how: [at, way.map(|v| v * side), [speed, knock, 0.0]].concat()[..8]
                             .to_vec(),
-                        made_of: String::new(),
+                        made_of,
                     };
-                    tell(a, "Bumped", bump(b, -1.0));
-                    tell(b, "Bumped", bump(a, 1.0));
+                    let [of_a, of_b] = made_of;
+                    tell(a, "Bumped", bump(b, -1.0, of_b));
+                    tell(b, "Bumped", bump(a, 1.0, of_a));
                 }
                 Happened::Dropped { by, what } => tell(by, "Dropped", Carried::Entity(what)),
                 Happened::Broke(id) => tell(id, "JointBroke", Carried::Nothing),

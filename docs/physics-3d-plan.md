@@ -119,7 +119,7 @@ What fails gets one more try, four hours at most. The project lead chose our own
 13. ✅ **Bodies in the game, whole:** copies, children, visits to other levels, saved games, and everything on their cards.
 14. ✅ **Events and calls; zones, the mouse, the Trace part.** Its flow nodes come before milestone 9.
 15. ✅ **The hero and his camera;** carrying and throwing.
-16. **Materials** seen and heard.
+16. ✅ **Materials** seen and heard.
 
 *Ends with* a small game made with it. **The first good place to stop.**
 

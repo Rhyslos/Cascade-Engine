@@ -1415,3 +1415,6 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Shift sprints in a new 3D game** (a pad's X), at 8 metres a second as made, on the Character card. Crouching wins over it. *Alternative:* the stick alone says how fast, and sprinting is left to game code.
 - **One camera at a time in 3D:** "The game's seen through it" on its card, or `entity.cameraOn`, turns the others off. *Alternative:* a number says which goes first.
 - **Shaking a 3D camera turns it, in degrees,** rather than moving it, so nothing near jumps and it never goes through a wall. *Alternative:* metres, as in 2D.
+- **Materials in 3D are the project's own list,** the same as in 2D: chosen on the Collider card, its grip, bounce, weight (in tonnes a cubic metre) and hits' moments and sliding sound count. *Alternative:* a list of its own for 3D, with real weights as made (iron 7.8 rather than 4).
+- **A 3D level is heard from the game's camera,** and a sound on an entity with an area is heard all through it, as a zone's is in 2D. *Alternative:* heard from the hero, so the camera going round changes nothing.
+- **Moments play in 3D but for their effects,** as particles are flat: the shake, flash, freeze, sound, squash and push all work. *Alternative:* effects drawn as flat pictures facing the camera, which can come with particles in 3D.

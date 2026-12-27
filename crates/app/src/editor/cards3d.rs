@@ -143,7 +143,7 @@ fn carry_collider(own: &mut Collider3, before: &Collider3, after: &Collider3) {
             }
         )+ };
     }
-    carry!(grip bounce rolls heavy along wins layers never off);
+    carry!(material grip bounce rolls heavy along wins layers never off);
 }
 
 /// The level's sun, if it has one.

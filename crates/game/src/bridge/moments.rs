@@ -10,6 +10,7 @@ use super::context::{Context, context, from_number, real};
 use super::library::options;
 use super::particles::EffectAsk;
 use super::sounds::SoundAsk;
+use crate::in3d::{Place3, V3, along};
 use crate::moments::{Does, Moment, STRONGEST};
 use crate::world::EntityId;
 use cas::mlua::{self, Lua};
@@ -41,6 +42,8 @@ struct Playing {
     on: Option<EntityId>,
     /// The way what it's on is pushed, one unit long.
     way: Option<[f32; 2]>,
+    /// The same in a 3D level.
+    away: Option<V3>,
     strong: f32,
     /// How fast its own slow motion has the game run, and until when.
     slowed: Option<(f32, f32)>,
@@ -53,6 +56,8 @@ pub(super) struct Play {
     pub(super) on: Option<EntityId>,
     /// Where what makes it came from: what it's on is pushed away from there.
     pub(super) from: Option<[f32; 2]>,
+    /// The way it's pushed in a 3D level, one metre long.
+    pub(super) away: Option<V3>,
     pub(super) strong: f32,
 }
 
@@ -88,7 +93,8 @@ impl Context {
         let Some(moment) = moments.files.get(key).cloned() else {
             return;
         };
-        let near = self.world.panned().map_or(1.0, |[x, y]| {
+        let ear = self.world.ear3().or_else(|| self.world.panned());
+        let near = ear.map_or(1.0, |[x, y]| {
             moment.near((x - play.at[0]).hypot(y - play.at[1]))
         });
         let strong = (moment.strength * play.strong * near).clamp(0.0, STRONGEST);
@@ -106,6 +112,7 @@ impl Context {
             at: play.at,
             on: play.on,
             way,
+            away: play.away,
             strong,
             slowed: None,
         });
@@ -167,6 +174,8 @@ impl Context {
                         self.laid.slow = Some(Slow::new(speed, part.lasts));
                         one.slowed = Some((speed, part.at + part.lasts));
                     }
+                    // Effects are flat.
+                    Does::Effect { .. } if self.world.ear3().is_some() => {}
                     Does::Effect { effect } => self.effects.push(EffectAsk { effect, at: one.at }),
                     Does::Sound { sound, volume } => self.sounds.push(SoundAsk::Play {
                         sound,
@@ -193,12 +202,20 @@ impl Context {
             self.world.feel(one.at, one.on, &feel);
             over[0] = feel.flash.or(over[0]);
             over[1] = feel.fade.or(over[1]);
-            if let (Some(id), Some([x, y])) = (one.on, one.way) {
-                let by = feel.pushed - before;
-                if by > 0.0 {
-                    self.world.move_by(id, [x * by, y * by], self.per_unit);
-                    self.changed.insert(id);
-                }
+            let by = feel.pushed - before;
+            if let (Some(id), Some(away)) = (one.on, one.away)
+                && by > 0.0
+                && let Some(place) = self.world.place3(id)
+            {
+                let at = along(place.at, away, by);
+                self.world.put3(id, &Place3 { at, ..place });
+                self.changed.insert(id);
+            }
+            if let (Some(id), Some([x, y])) = (one.on, one.way)
+                && by > 0.0
+            {
+                self.world.move_by(id, [x * by, y * by], self.per_unit);
+                self.changed.insert(id);
             }
             one.gone < one.moment.length()
         });
@@ -306,6 +323,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 at: placed.position,
                 on: Some(id),
                 from,
+                away: None,
                 strong,
             };
             c.play_moment(&moment, play);
