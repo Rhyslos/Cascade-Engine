@@ -422,6 +422,10 @@ impl Space {
             keep
         });
         self.near = near;
+        // Sleepers near it, but not touching it, slept on.
+        for parked in self.groups.iter_mut().flatten() {
+            parked.near.retain(|n| n.a != slot && n.b != slot);
+        }
         self.names.remove(&key);
         self.up.remove(&(key, slot));
         self.free.push(slot);
@@ -1174,7 +1178,7 @@ impl Space {
             if as_was {
                 // The same points, carried along.
                 let way = pa.table.turn(look.way);
-                let mut touch = Touch::along(way);
+                let mut touch = Touch::along(way).bent(n.touch.bends);
                 for (p, (own_a, own_b)) in n.touch.points().iter().zip(look.points) {
                     let (ra, rb) = (pa.table.turn(own_a), pb.table.turn(own_b) + apart);
                     let mut p = *p;
@@ -1379,7 +1383,11 @@ impl Space {
                 continue;
             }
             let count = n.touch.points().len();
-            let (round_a, round_b) = (pa.made.shape.solid().round(), pb.made.shape.solid().round());
+            let [round_a, round_b] = n.touch.bends;
+            let (round_a, round_b) = (
+                pa.made.shape.solid().round() + round_a,
+                pb.made.shape.solid().round() + round_b,
+            );
             let is_stiff = work.hefts[ia as usize].is_stiff() || work.hefts[ib as usize].is_stiff();
             let belt = |k: &Kept, along: V3| k.turn.turn(along);
             work.contacts.push(Contact {
@@ -1392,7 +1400,7 @@ impl Space {
                 bounce,
                 belt: belt(b, sb.along) - belt(a, sa.along),
                 rolls: if count <= 2 { rolls } else { 0.0 },
-                round: most(round_a, round_b),
+                round: most(pa.made.shape.solid().rolls(), pb.made.shape.solid().rolls()),
                 round_a,
                 round_b,
                 points,

@@ -1,7 +1,8 @@
 use super::*;
 use crate::general::far_apart;
 use crate::maths::{Turn, v3};
-use crate::shapes::tests::Cone;
+use crate::shapes::tests::{Cone, ramp};
+use crate::solids::{Barrel, Egg};
 use std::sync::Arc;
 
 /// Numbers that look thrown, the same every time.
@@ -43,7 +44,7 @@ impl Thrown {
 }
 
 fn some_shape(thrown: &mut Thrown) -> Shape {
-    match thrown.from(0.0, 5.0) as u32 {
+    match thrown.from(0.0, 8.0) as u32 {
         0 => Shape::ball(thrown.from(0.1, 1.0)),
         1 => Shape::Pill {
             half: thrown.from(0.1, 1.5),
@@ -61,6 +62,19 @@ fn some_shape(thrown: &mut Thrown) -> Shape {
             high: thrown.from(0.3, 2.0),
             round: thrown.from(0.2, 1.0),
         })),
+        5 => {
+            let (half, round) = (thrown.from(0.05, 1.5), thrown.from(0.05, 1.0));
+            Shape::Other(Arc::new(Barrel::new(half, round).unwrap()))
+        }
+        6 => {
+            let mut size = || thrown.from(0.2, 1.0);
+            let half = v3(size(), size(), size());
+            Shape::Other(Arc::new(Egg::new(half).unwrap()))
+        }
+        7 => {
+            let mut size = || thrown.from(0.2, 2.0);
+            Shape::Other(Arc::new(ramp(size(), size(), size())))
+        }
         _ => {
             let size = |t: &mut Thrown| 0.05 * 2.0f32.powf(t.from(0.0, 6.0));
             Shape::a_box(size(thrown), size(thrown), size(thrown))
@@ -214,7 +228,7 @@ fn every_touch_is_sound_and_the_same_from_either_side() {
                     bounds.grown(room + p.gap.abs()).holds(&own)
                 };
                 outside += usize::from(!is(0.04));
-                assert!(is(0.3), "{n}: {shape:?} {own:?} {}", p.gap);
+                assert!(is(0.3), "{n}: {a:?} {b:?} {ta:?} {tb:?} {apart:?} {one:?}");
             }
         }
         if (one.way + other.way).length() > 0.05 {

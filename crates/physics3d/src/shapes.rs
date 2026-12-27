@@ -41,6 +41,9 @@ pub struct Side {
     pub which: u32,
     /// The way a flat side faces; none for an edge or a point.
     pub out: V3,
+    /// For an edge or a point of something round: how far behind it the middle
+    /// of that roundness is, so what rolls on it rolls truly.
+    pub bends: f32,
 }
 
 impl Default for Side {
@@ -50,6 +53,7 @@ impl Default for Side {
             count: 0,
             which: 0,
             out: V3::ZERO,
+            bends: 0.0,
         }
     }
 }
@@ -62,6 +66,7 @@ impl Side {
         self.count = corners.len().min(MOST_CORNERS);
         self.corners[..self.count].copy_from_slice(&corners[..self.count]);
         self.out = out;
+        self.bends = 0.0;
     }
 
     /// Its corners.
@@ -108,6 +113,12 @@ pub trait Convex: std::fmt::Debug + Send + Sync {
     /// How far its surface is from its core.
     fn round(&self) -> f32 {
         0.0
+    }
+
+    /// How big it is as it rolls: none for what doesn't. Rolling slows down by
+    /// itself by this and its surface.
+    fn rolls(&self) -> f32 {
+        self.round()
     }
 
     /// The side of its core that faces `way` most: flat if that's within a
@@ -294,6 +305,13 @@ impl Convex for Shape {
             Self::Ball { round } | Self::Pill { round, .. } => *round,
             Self::Box { rounded, .. } => *rounded,
             Self::Other(other) => other.round(),
+        }
+    }
+
+    fn rolls(&self) -> f32 {
+        match self {
+            Self::Other(other) => other.rolls(),
+            own => own.round(),
         }
     }
 

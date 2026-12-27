@@ -1,7 +1,10 @@
 use super::*;
 use crate::body::Surface;
 use crate::shapes::Shape;
+use crate::shapes::tests::ramp;
+use crate::solids::{Barrel, Egg};
 use crate::touching::tests::Thrown;
+use std::sync::Arc;
 
 const TICK: f32 = 1.0 / 60.0;
 
@@ -27,7 +30,7 @@ fn still(shape: Shape, at: V3, turn: Turn) -> (Body, Vec<Part>) {
 /// A floor with its top at 0, called 1.
 fn floor(space: &mut Space) {
     let (body, parts) = still(
-        Shape::a_box(400.0, 2.0, 400.0),
+        Shape::a_box(2_000.0, 2.0, 2_000.0),
         v3(0.0, -1.0, 0.0),
         Turn::NONE,
     );
@@ -110,24 +113,31 @@ fn a_column_of_twenty_stands() {
 fn a_brick_wall_stays_in_line() {
     let mut space = awake(20.0);
     floor(&mut space);
-    let brick = Shape::a_box(1.0, 0.5, 0.5);
+    let brick = |wide: f32| Shape::a_box(wide, 0.5, 0.5);
     let (wide, high) = (40, 15);
+    let mut key = 100;
     for row in 0..high {
-        for n in 0..wide {
-            let x = n as f32 + if row % 2 == 0 { 0.0 } else { 0.5 };
-            let key = 100 + row * wide + n;
-            let y = 0.25 + 0.5 * row as f32;
-            put(&mut space, key, v3(x, y, 0.0), brick.clone());
+        let y = 0.25 + 0.5 * row as f32;
+        // Every other row ends in half a brick each side.
+        let halves = row % 2 == 1;
+        for n in 0..wide + u64::from(halves) {
+            let (x, long) = match (halves, n) {
+                (false, _) => (n as f32, 1.0),
+                (true, 0) => (-0.25, 0.5),
+                (true, n) if n == wide => (wide as f32 - 0.75, 0.5),
+                (true, _) => (n as f32 - 0.5, 1.0),
+            };
+            put(&mut space, key, v3(x, y, 0.0), brick(long));
+            key += 1;
         }
     }
+    let was: Vec<V3> = (100..key).map(|k| at(&space, k)).collect();
     steps(&mut space, 15.0);
     let mut worst = 0.0f32;
-    for row in 0..high {
-        for n in 0..wide {
-            worst = worst.max(at(&space, 100 + row * wide + n).z.abs());
-        }
+    for (k, was) in (100..key).zip(was) {
+        worst = worst.max((at(&space, k) - was).length());
     }
-    assert!(worst < 0.01, "{worst} out of line");
+    assert!(worst < 0.01, "{worst} from where it was laid");
     assert!(fastest(&space) < 0.005, "{}", fastest(&space));
 }
 
@@ -291,6 +301,64 @@ fn a_bouncy_crate_landing_flat_comes_up_flat() {
     let want = 0.5 * (2.0f32 * 20.0 * 4.0).sqrt() - 20.0 * (0.9 - 0.4f32.sqrt());
     assert!((s.moving.y - want).abs() < 0.2, "{want} {s:?}");
     assert!(s.spinning.length() < 0.05, "{s:?}");
+}
+
+#[test]
+fn barrels_stand_six_high() {
+    let mut space = awake(20.0);
+    floor(&mut space);
+    for n in 0..6 {
+        let barrel = Shape::Other(Arc::new(Barrel::new(0.5, 0.4).unwrap()));
+        put(&mut space, 10 + n, v3(0.0, 0.5 + n as f32, 0.0), barrel);
+    }
+    steps(&mut space, 10.0);
+    let top = at(&space, 15);
+    assert!((top - v3(0.0, 5.5, 0.0)).length() < 0.02, "{top:?}");
+    assert!(fastest(&space) < 0.02, "{}", fastest(&space));
+}
+
+#[test]
+fn a_barrel_on_its_side_rolls_fifty_metres_straight() {
+    let mut space = awake(20.0);
+    floor(&mut space);
+    space.resurface(1, |_, surface| surface.rolls = 0.0);
+    let mut part = Part::new(Shape::Other(Arc::new(Barrel::new(0.6, 0.4).unwrap())));
+    part.surface.rolls = 0.0;
+    let laid = Body {
+        turn: Turn::about(v3(1.0, 0.0, 0.0), std::f32::consts::FRAC_PI_2),
+        moving: v3(6.0, 0.0, 0.0),
+        spinning: v3(0.0, 0.0, -15.0),
+        ..body(v3(-30.0, 0.4, 0.0))
+    };
+    space.put(2, laid, vec![part]).unwrap();
+    steps(&mut space, 50.0 / 6.0);
+    let end = at(&space, 2);
+    assert!((end.x - 20.0).abs() < 0.5 && end.z.abs() < 0.05, "{end:?}");
+}
+
+#[test]
+fn a_crate_lies_on_a_ramp_and_a_ball_rolls_off_it() {
+    let mut space = awake(20.0);
+    floor(&mut space);
+    let (still, parts) = still(
+        Shape::Other(Arc::new(ramp(4.0, 1.0, 4.0))),
+        V3::ZERO,
+        Turn::NONE,
+    );
+    space.put(2, still, parts).unwrap();
+    put(
+        &mut space,
+        3,
+        v3(-1.0, 1.3, 0.0),
+        Shape::a_box(0.8, 0.8, 0.8),
+    );
+    put(&mut space, 4, v3(1.0, 1.4, 1.0), Shape::ball(0.4));
+    steps(&mut space, 1.0);
+    let lay = at(&space, 3);
+    steps(&mut space, 3.0);
+    assert!((at(&space, 3) - lay).length() < 0.01, "the crate stays");
+    let ball = at(&space, 4);
+    assert!(ball.z < -4.0 && (ball.y - 0.4).abs() < 0.02, "{ball:?}");
 }
 
 #[test]
@@ -491,7 +559,14 @@ fn heap(space: &mut Space, many: u64, thrown: &mut Thrown) {
             1.0 + 0.25 * n as f32,
             thrown.from(-3.0, 3.0),
         );
-        let shape = match n % 4 {
+        let shape = match n % 7 {
+            4 => Shape::Other(Arc::new(
+                Barrel::new(thrown.from(0.15, 0.6), thrown.from(0.2, 0.5)).unwrap(),
+            )),
+            5 => Shape::Other(Arc::new(
+                Egg::new(v3(0.3, thrown.from(0.2, 0.5), 0.4)).unwrap(),
+            )),
+            6 => Shape::Other(Arc::new(ramp(0.8, thrown.from(0.3, 0.8), 0.9))),
             0 => Shape::ball(thrown.from(0.2, 0.5)),
             1 => Shape::Pill {
                 half: 0.4,
@@ -568,7 +643,7 @@ fn it_goes_the_same_way_on_every_computer() {
     let mut space = Space::new(Settings::default());
     heap(&mut space, 80, &mut Thrown(5));
     steps(&mut space, 6.0);
-    assert_eq!(space.fingerprint(), 5_084_392_266_368_654_469);
+    assert_eq!(space.fingerprint(), 2_808_156_416_286_793_973);
 }
 
 #[test]
