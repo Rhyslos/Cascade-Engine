@@ -32,7 +32,7 @@ pub(super) fn carry(own: &mut Character3, before: &Character3, after: &Character
     }
     carry!(high wide run_speed speed_up slow_down jump_height time_up lower_jump grace
         early_press fastest_fall swims low creeps flies any_way steepest climbs pushes weight layers firm turns
-        moves jump crouch on);
+        moves jump crouch sprint sprints on);
 }
 
 /// Draws how big `character` is, standing at `place`, and the way it faces.
@@ -137,6 +137,8 @@ fn character_rows(
     fields::group_heading(ui, "Moving");
     let fast = [0.0, FASTEST];
     number(ui, ("Runs", " m/s", "run speed"), &mut c.run_speed, fast);
+    let sprints = ("Sprints", " m/s", "sprint speed");
+    number(ui, sprints, &mut c.sprints, fast);
     number(
         ui,
         ("Speeds up", " s to full", "speeding up"),
@@ -235,6 +237,7 @@ fn character_rows(
     keys(ui, rows, actions, ("Moves with", true), &mut c.moves);
     keys(ui, rows, actions, ("Jump", false), &mut c.jump);
     keys(ui, rows, actions, ("Crouch", false), &mut c.crouch);
+    keys(ui, rows, actions, ("Sprint", false), &mut c.sprint);
     let said = format!(
         "Goes the way the camera looks with {}, and jumps with {}. It pushes things up to {} along level ground, and swims in water over its chest: {} rises, {} sinks, and it dives the way the camera looks.",
         c.moves,
@@ -394,6 +397,7 @@ impl Editor {
         };
         let is = In3d {
             camera: Some(Camera3 {
+                off: false,
                 angle,
                 round: Some(round),
             }),

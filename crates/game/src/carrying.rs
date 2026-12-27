@@ -4,6 +4,8 @@
 //! and who holds it pass through each other until they're apart.
 
 use crate::bodies::Bodies;
+use crate::body::Moves;
+use crate::carrying3::Hold3;
 use crate::joints::{from, on_body};
 use crate::walkers::PUSHES;
 use crate::world::{EntityId, World, length};
@@ -32,6 +34,9 @@ pub(crate) struct Hold {
     pub(crate) angle: f32,
     /// It's been where it's held: left behind after that, it's let go of.
     pub(crate) reached: bool,
+    /// How it's held in a 3D level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) solid: Option<Hold3>,
 }
 
 /// Everything held.
@@ -97,12 +102,38 @@ impl World {
     /// Has `by` carry `what`, held at `at` from its own place, letting go of
     /// what it carried: or why it can't.
     pub fn carry(&mut self, by: EntityId, what: EntityId, at: [f32; 2]) -> Result<(), String> {
+        let turned = |id| self.world_transform(id).map_or(0.0, |t| t.rotation);
+        let hold = Hold {
+            by: Some(by),
+            at,
+            on: [0.0, 0.0],
+            angle: turned(what) - turned(by),
+            reached: false,
+            solid: None,
+        };
+        self.carry_as(by, what, hold)
+    }
+
+    /// Whether the body of `id` is one that falls.
+    pub(crate) fn has_loose_body(&self, id: EntityId) -> bool {
+        self.get(id).is_some_and(|e| match e.in3d.as_deref() {
+            Some(is) => is.body.as_ref().is_some_and(|b| b.moves == Moves::Falls),
+            None => e.body.as_deref().is_some_and(crate::body::Body::is_loose),
+        })
+    }
+
+    /// Has `by` carry `what` as `hold` says.
+    pub(crate) fn carry_as(
+        &mut self,
+        by: EntityId,
+        what: EntityId,
+        hold: Hold,
+    ) -> Result<(), String> {
         let name = |id: EntityId| self.get(id).map_or("It", |e| e.name.as_str());
         if by == what {
             return Err(format!("{} can't carry itself", name(by)));
         }
-        let loose = self.get(what).and_then(|e| e.body.as_deref());
-        if !loose.is_some_and(crate::body::Body::is_loose) {
+        if !self.has_loose_body(what) {
             return Err(format!(
                 "{} can't be carried, as it has no body that falls: give it one with + Component › Body",
                 name(what)
@@ -112,8 +143,11 @@ impl World {
             return Err(format!("{} is carried by {}", name(by), name(what)));
         }
         if self.carrier_of(what) == Some(by) {
-            if let Some(hold) = self.holds.held.get_mut(&what) {
-                hold.at = at;
+            if let Some(held) = self.holds.held.get_mut(&what) {
+                held.at = hold.at;
+                if let (Some(held), Some(hold)) = (&mut held.solid, hold.solid) {
+                    held.at = hold.at;
+                }
             }
             self.note_holds();
             return Ok(());
@@ -122,14 +156,6 @@ impl World {
             self.drop_held(before);
         }
         self.drop_held(what);
-        let turned = |id| self.world_transform(id).map_or(0.0, |t| t.rotation);
-        let hold = Hold {
-            by: Some(by),
-            at,
-            on: [0.0, 0.0],
-            angle: turned(what) - turned(by),
-            reached: false,
-        };
         self.holds.held.insert(what, hold);
         self.holds_changed([by, what]);
         Ok(())
@@ -160,8 +186,7 @@ impl World {
     /// Pulls the body of `id` to `to` in the world for the next tick, by the
     /// place `on` it: whether it has one that falls.
     pub fn pull_to(&mut self, id: EntityId, to: [f32; 2], on: [f32; 2]) -> bool {
-        let loose = self.get(id).and_then(|e| e.body.as_deref());
-        if !loose.is_some_and(crate::body::Body::is_loose) {
+        if !self.has_loose_body(id) {
             return false;
         }
         if self.carrier_of(id).is_none() {
@@ -171,6 +196,7 @@ impl World {
                 on,
                 angle: 0.0,
                 reached: false,
+                solid: None,
             };
             self.holds.held.insert(id, hold);
             self.note_holds();

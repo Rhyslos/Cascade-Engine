@@ -619,12 +619,15 @@ impl Editor {
         let parent = self.world.get(id).and_then(|e| e.parent());
         let parent = parent.and_then(|p| self.world.get(p));
         let inside = parent.map(|p| p.name.clone());
+        let seen = self.world.camera3() == Some(id);
         let actions = &self.actions;
         let pending = &mut self.pending;
         let Some(camera) = &mut now.camera else {
             return false;
         };
         let mut holding = false;
+        let was_seen = seen;
+        let mut seen = seen;
         let (mut remove, mut here, mut through) = (false, false, false);
         fields::card_folding(
             ui,
@@ -653,6 +656,9 @@ impl Editor {
                     );
                     holding |= pending.note(&r, || picked.change("angle"));
                 });
+                let r = fields::checkbox_row(ui, "The game's seen through it", &mut seen);
+                let r = r.on_hover_text("On, every other camera's off");
+                pending.note(&r, || picked.change("camera"));
                 ui.horizontal(|ui| {
                     here = widgets::plain(ui, "Put it where I look from").clicked();
                     through = widgets::plain(ui, "Look from it").clicked();
@@ -668,6 +674,12 @@ impl Editor {
                 holding |= rows.holding();
             },
         );
+        if seen != was_seen {
+            self.world.see_through3(id, seen);
+            if let Some(camera) = &mut now.camera {
+                camera.off = !seen;
+            }
+        }
         if remove {
             now.camera = None;
             pending.step = Some(format!("Take {}'s camera", picked.name));

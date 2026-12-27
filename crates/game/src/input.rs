@@ -139,6 +139,8 @@ impl Actions {
         made.0.insert("Look".to_string(), look);
         let crouch = ["C", "ControlLeft", "Pad B"].map(str::to_string).to_vec();
         made.0.insert("Crouch".to_string(), Action::Button(crouch));
+        let sprint = ["ShiftLeft", "Pad X"].map(str::to_string).to_vec();
+        made.0.insert("Sprint".to_string(), Action::Button(sprint));
         made
     }
 

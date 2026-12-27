@@ -356,8 +356,9 @@ impl World {
         tick: u64,
     ) -> bool {
         let Some(camera) = camera
-            .filter(|c| self.get(*c).is_some_and(|e| e.camera.is_some()))
+            .filter(|c| self.get(*c).is_some_and(is_camera))
             .or_else(|| self.active_camera())
+            .or_else(|| self.camera3())
         else {
             return false;
         };
@@ -533,6 +534,25 @@ impl World {
         Some([0, 1].map(|n| from[n] + (to[n] - from[n]) * share))
     }
 
+    /// How far a 3D level's camera is shaken on `tick`: turned down, round and
+    /// over, in degrees.
+    pub fn shaken3(&self, tick: u64) -> [f32; 3] {
+        let Some(camera) = self.camera3() else {
+            return [0.0; 3];
+        };
+        let mut by = [0.0; 3];
+        if self.seeing.shake > 0.0 {
+            by = [0, 1, 2].map(|axis| self.seeing.shake * wobble(tick, u64::MAX, axis));
+        }
+        for (n, shake) in self.shakes.iter().enumerate() {
+            let size = shake.now(tick).filter(|_| shake.camera == camera);
+            for (axis, value) in by.iter_mut().enumerate() {
+                *value += size.unwrap_or(0.0) * wobble(tick, n as u64, axis as u64);
+            }
+        }
+        by
+    }
+
     /// Where the game looks on `tick`: the active camera's place, or where
     /// it's panned to, moved by its shakes; nothing without an active camera.
     pub fn looking_at(&self, tick: u64) -> Option<[f32; 2]> {
@@ -542,16 +562,29 @@ impl World {
             *value += by;
         }
         for (n, shake) in self.shakes.iter().enumerate() {
-            if shake.camera != camera || tick < shake.from || tick >= shake.from + shake.ticks {
+            let Some(size) = shake.now(tick).filter(|_| shake.camera == camera) else {
                 continue;
-            }
-            let left = 1.0 - (tick - shake.from) as f32 / shake.ticks as f32;
-            let size = shake.intensity * left * left;
+            };
             for (axis, value) in at.iter_mut().enumerate() {
                 *value += size * wobble(tick, n as u64, axis as u64);
             }
         }
         Some(at)
+    }
+}
+
+/// Whether `entity` is a camera, in 2D or 3D.
+fn is_camera(entity: &crate::world::Entity) -> bool {
+    let is = entity.in3d.as_deref();
+    entity.camera.is_some() || is.is_some_and(|is| is.camera.is_some())
+}
+
+impl Shake {
+    /// How far it shakes on `tick`, at most: nothing before or after it.
+    fn now(&self, tick: u64) -> Option<f32> {
+        let gone = tick.checked_sub(self.from).filter(|g| *g < self.ticks)?;
+        let left = 1.0 - gone as f32 / self.ticks as f32;
+        Some(self.intensity * left * left)
     }
 }
 

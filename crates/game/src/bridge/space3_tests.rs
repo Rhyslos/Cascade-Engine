@@ -527,3 +527,109 @@ fn the_sample_workshops_code_turns_a_motor_round() {
     }
     assert!(highs[235] > 2.9 && highs[475] < 0.1, "{highs:?}");
 }
+
+#[test]
+fn code_carries_a_crate_and_tosses_it() {
+    let (mut world, id) = yard([0.0, 0.0, 1.5]);
+    let hands = add(&mut world, "Hands", In3d::at([0.0, 0.0, 0.0]));
+    let said = run(
+        &mut world,
+        hands,
+        "    link entity.Dropped: let_go;
+    init {
+        Entity crate: Colliders.lineTrace([0, 0.5, 0], [0, 0.5, 9]).entity;
+        entity.carry(crate, [0, 3, 0]);
+        print(entity.carried() == crate, crate.carriedBy() == entity);
+        after 1 {
+            print(crate.position.y > 2.3);
+            entity.toss([0, 0, 8]);
+            print(entity.carried(), crate.moving.z.round());
+        }
+    }
+    method let_go(Entity what) { print(\"dropped\"); }",
+        90,
+    );
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(lines, ["true true", "true", "nothing 8"], "{said}");
+    assert!(world.place3(id).unwrap().at[2] > 1.5);
+}
+
+#[test]
+fn code_says_what_the_game_is_seen_through_and_shakes_it() {
+    let (mut world, _) = yard([0.0, 0.0, 1.5]);
+    let camera = |at| In3d {
+        camera: Some(crate::in3d::Camera3::default()),
+        ..In3d::at(at)
+    };
+    let first = add(&mut world, "First", camera([0.0, 5.0, 0.0]));
+    let second = add(&mut world, "Second", camera([0.0, 9.0, 0.0]));
+    assert_eq!(world.camera3(), Some(first));
+    let said = run(
+        &mut world,
+        second,
+        "    init {
+        entity.cameraOn: true;
+        entity.cameraAngle: 30;
+        print(Camera.position().y, entity.cameraAngle);
+        Camera.shake(4, 1);
+        Camera.zoom(2, 0);
+    }",
+        3,
+    );
+    assert_eq!(said.lines().collect::<Vec<_>>(), ["9.0 30.0"], "{said}");
+    assert_eq!(world.camera3(), Some(second));
+    assert!(world.in3d(first).unwrap().camera.as_ref().unwrap().off);
+    assert!(world.shaken3(2).iter().any(|v| v.abs() > 0.2));
+    assert_eq!(world.shaken3(200), [0.0; 3]);
+    assert!((world.zoom() - 2.0).abs() < 1e-6);
+}
+
+#[test]
+fn the_sample_workshops_hero_picks_a_crate_up_and_throws_it() {
+    let (mut world, load) = yard([0.0, 0.0, 1.2]);
+    world.get_mut(load).unwrap().tags = vec!["Crate".into()];
+    let hero = add(
+        &mut world,
+        "Hero",
+        In3d {
+            character: Some(Box::default()),
+            trace: Some(Box::new(crate::pointing3::Trace3 {
+                from: [0.0, 0.5, 0.2],
+                to: [0.0, 0.3, 1.3],
+                reach: 0.25,
+                ..Default::default()
+            })),
+            ..In3d::at([0.0; 3])
+        },
+    );
+    let uses = crate::input::Action::Button(vec!["E".into()]);
+    let mut actions = Actions::in_3d();
+    actions.0.insert("Use".into(), uses);
+    let source = include_str!("../../../../samples/workshop/code/hands.cas");
+    let of = actions.clone();
+    let bridge = Bridge::cas_with_tables(
+        source,
+        "hands.cas",
+        1,
+        &of.0.keys().cloned().collect::<Vec<_>>(),
+        Default::default(),
+        &[],
+        &names(),
+        &[],
+        &[],
+    );
+    let mut bridge = bridge.unwrap_or_else(|e| panic!("{e}"));
+    bridge.put_on(hero, "Hands");
+    let mut keys = Devices::default();
+    let mut held = Vec::new();
+    for tick in 1..=200 {
+        keys.set("E", tick == 20 || tick == 80);
+        let frame = keys.sample(&actions);
+        bridge
+            .tick(&mut world, &frame, tick)
+            .unwrap_or_else(|e| panic!("{e}"));
+        held.push(world.carried_by(hero));
+    }
+    assert_eq!([held[10], held[60], held[100]], [None, Some(load), None]);
+    assert!(world.place3(load).unwrap().at[2] > 4.0);
+}

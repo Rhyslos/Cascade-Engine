@@ -582,6 +582,9 @@ pub struct Camera3 {
     /// How much it sees from top to bottom, in degrees.
     #[serde(with = "crate::short")]
     pub angle: f32,
+    /// The game isn't seen through it: the first that isn't off is the one.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
     /// It goes round what it's in, turned by the player.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub round: Option<Round3>,
@@ -591,6 +594,7 @@ impl Default for Camera3 {
     fn default() -> Self {
         Self {
             angle: 50.0,
+            off: false,
             round: None,
         }
     }

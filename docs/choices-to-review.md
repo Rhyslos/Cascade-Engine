@@ -1410,3 +1410,8 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **A joint in 3D is the same Joint part as in 2D,** with three-number ends and which of its own ways it turns about (for a wheel its axle, for one that slides its way). Pin turns about one line, as a hinge; the new Ball turns any way, as a shoulder. *Alternative:* a part of its own with other names.
 - **A ball joint leans as a cone and twists on its own,** each with its own limit, and can be made stiff, as muscles are. *Alternative:* limits about three axes, harder to picture.
 - **A wheel in 3D gives 0.3 metres up and down as made,** and is steered by an angle on its card or `entity.steer( … )`. *Alternative:* it gives as far as its spring lets it.
+- **What's carried in 3D is held by its middle,** a metre up and most of one ahead as made, turned with whoever carries it; walls still stop it, and more than 1.5 metres behind it's let go of (`Dropped`). *Alternative:* it's stuck to the hand and goes through walls.
+- **A load slows the hero,** by how much of what he can push it weighs: carrying all of that, he goes at under half his speed. *Alternative:* nothing slows him unless game code does.
+- **Shift sprints in a new 3D game** (a pad's X), at 8 metres a second as made, on the Character card. Crouching wins over it. *Alternative:* the stick alone says how fast, and sprinting is left to game code.
+- **One camera at a time in 3D:** "The game's seen through it" on its card, or `entity.cameraOn`, turns the others off. *Alternative:* a number says which goes first.
+- **Shaking a 3D camera turns it, in degrees,** rather than moving it, so nothing near jumps and it never goes through a wall. *Alternative:* metres, as in 2D.
