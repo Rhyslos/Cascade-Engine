@@ -11,7 +11,7 @@ use crate::areas3::Area3;
 use crate::bodies::Happened;
 use crate::body::Moves;
 use crate::character3::{Came, Finds, Steps};
-use crate::in3d::{In3d, Is3, Place3, Shell3, Turn3};
+use crate::in3d::{In3d, Is3, Place3, Shape3, Shell3, Turn3};
 use crate::joints3::KnownJoint3;
 use crate::kinds::Kind;
 use crate::solid3::{Body3, Collider3, Going3};
@@ -71,7 +71,7 @@ impl Lent3 {
 /// What something's solid as.
 #[derive(Debug, Clone)]
 enum As3 {
-    Shape(Is3),
+    Shape(Box<Shape3>),
     /// A model's own triangles.
     Model(Arc<Shell3>),
     /// Wrapped round a model.
@@ -96,7 +96,6 @@ impl PartialEq for As3 {
 struct From3 {
     whose: EntityId,
     is: As3,
-    size: [f32; 3],
     by: f32,
     at: [f32; 3],
     turn: Turn3,
@@ -216,17 +215,45 @@ fn turned(turn: Turn) -> Turn3 {
 
 /// The solids a shape is made of, `by` times its size: each and where its
 /// middle is from the shape's place.
-fn solids_of(is: Is3, size: [f32; 3], by: f32) -> Result<Vec<(Shape, V3)>, Unfit> {
+fn solids_of(own: &Shape3, by: f32) -> Result<Vec<(Shape, V3)>, Unfit> {
+    let (is, size) = (own.is, own.size);
+    let edge = own.edges() * by;
     // Never so thin that nothing can lie on it.
     let [w, h, d] = size.map(|s| (s * by).max(0.01));
     let up = v3(0.0, 0.5 * h, 0.0);
     let one = |shape: Shape, at: V3| Ok(vec![(shape, at)]);
     match is {
-        Is3::Box => one(Shape::a_box(w, h, d), up),
+        Is3::Box => {
+            let half = v3(w, h, d) * 0.5;
+            let rounded = edge.min(half.x).min(half.y).min(half.z);
+            one(Shape::Box { half, rounded }, up)
+        }
+        Is3::Pill if w == d && h > w => {
+            let round = 0.5 * w;
+            let half = 0.5 * h - round;
+            one(Shape::Pill { half, round }, up)
+        }
+        Is3::Drawn => {
+            let pieces = own.pieces().unwrap_or_default();
+            pieces
+                .iter()
+                .map(|piece| raised(piece, [w, h, d]))
+                .collect()
+        }
         Is3::Ball if w == h && h == d => one(Shape::ball(0.5 * w), up),
         Is3::Ball => one(Shape::Other(Arc::new(Egg::new(v3(w, h, d) * 0.5)?)), up),
-        Is3::Cylinder if w == d => one(Shape::Other(Arc::new(Barrel::new(0.5 * h, 0.5 * w)?)), up),
-        Is3::Cylinder => {
+        Is3::Cylinder | Is3::Pill if w == d => {
+            let barrel = Barrel::new(0.5 * h, 0.5 * w)?.rounded(edge);
+            one(Shape::Other(Arc::new(barrel)), up)
+        }
+        Is3::Cylinder | Is3::Pill => {
+            // One squashed, with rounded edges, is wrapped round its own corners,
+            // unless it's too thin for that.
+            let made = own.own_triangles().unwrap_or_default();
+            let corners = made.corners.iter().map(|(at, _)| v(*at) * by);
+            if let Ok(solid) = Sided::wrapped(&corners.collect::<Vec<_>>()) {
+                return one(Shape::Other(Arc::new(solid)), V3::ZERO);
+            }
             const ROUND: u16 = 24;
             let mut corners = Vec::new();
             for high in [0.0, h] {
@@ -282,6 +309,21 @@ fn solids_of(is: Is3, size: [f32; 3], by: f32) -> Result<Vec<(Shape, V3)>, Unfit
                 .collect())
         }
     }
+}
+
+/// A piece of a drawn shape that's `size` big, as high as that says.
+fn raised(piece: &[[f32; 2]], [w, h, d]: [f32; 3]) -> Result<(Shape, V3), Unfit> {
+    let count = piece.len() as u16;
+    let at = |up: f32| move |[x, z]: &[f32; 2]| v3(x * w, up, z * d);
+    let mut corners: Vec<V3> = piece.iter().map(at(0.0)).collect();
+    corners.extend(piece.iter().map(at(h)));
+    let mut sides: Vec<Vec<u16>> = vec![(0..count).collect(), (count..2 * count).rev().collect()];
+    for n in 0..count {
+        let next = (n + 1) % count;
+        sides.push(vec![n, n + count, next + count, next]);
+    }
+    let solid = Sided::new(corners, sides)?;
+    Ok((Shape::Other(Arc::new(solid)), V3::ZERO))
 }
 
 /// `body`'s settings as the physics has them, standing at `place`.
@@ -410,15 +452,22 @@ impl Bodies3 {
                 let own = straight.inside(&stands);
                 // A model is solid as it looks, but falls as what's wrapped round
                 // it.
-                let (is, size) = match &is.shape {
-                    Some(shape) => (As3::Shape(shape.is), shape.size),
-                    None if falls => (As3::Wrapped(world.shell(id)?.clone()), [1.0; 3]),
-                    None => (As3::Model(world.shell(id)?.clone()), [1.0; 3]),
+                let is = match &is.shape {
+                    Some(shape) => {
+                        // Its colour makes no difference to how solid it is.
+                        let bare = Shape3 {
+                            colour: [0.0; 3],
+                            no_shadow: false,
+                            ..shape.clone()
+                        };
+                        As3::Shape(Box::new(bare))
+                    }
+                    None if falls => As3::Wrapped(world.shell(id)?.clone()),
+                    None => As3::Model(world.shell(id)?.clone()),
                 };
                 Some(From3 {
                     whose: id,
                     is,
-                    size,
                     by: stands.size,
                     at: own.at,
                     turn: own.turn,
@@ -436,7 +485,7 @@ impl Bodies3 {
         for (n, from) in from.iter().enumerate() {
             let turn = turn_of(&from.turn);
             let solids = match &from.is {
-                As3::Shape(is) => solids_of(*is, from.size, from.by).unwrap_or_default(),
+                As3::Shape(own) => solids_of(own, from.by).unwrap_or_default(),
                 As3::Wrapped(model) => {
                     let wrapped = model.wrapped().and_then(|w| match from.by {
                         1.0 => Some(Arc::clone(w)),
@@ -1247,9 +1296,7 @@ impl World {
     /// Why `is` can't be solid as it is, if it can't: its card says so.
     pub fn solid_problem(is: &In3d) -> Option<String> {
         let shape = is.shape.as_ref()?;
-        solids_of(shape.is, shape.size, is.size)
-            .err()
-            .map(|why| why.to_string())
+        solids_of(shape, is.size).err().map(|why| why.to_string())
     }
 }
 

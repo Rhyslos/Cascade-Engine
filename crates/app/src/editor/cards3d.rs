@@ -387,6 +387,7 @@ impl Editor {
             all.first()
                 .is_some_and(|f| all.iter().any(|s| s.size[n] != f.size[n]))
         });
+        let mixed_edges = all.windows(2).any(|w| w[0].rounded != w[1].rounded);
         let mixed_colour = all.windows(2).any(|w| w[0].colour != w[1].colour);
         let pending = &mut self.pending;
         let Some(shape) = &mut now.shape else {
@@ -426,6 +427,28 @@ impl Editor {
                         holding |= pending.note(&r, || picked.change("measures"));
                     }
                 });
+                if shape.is.has_edges() {
+                    fields::row(ui, "Rounded", |ui| {
+                        let [w, h, d] = shape.size;
+                        let number = Number {
+                            range: 0.0..=f64::from(0.5 * w.min(h).min(d)),
+                            speed: 0.01,
+                            ..Number::default()
+                        }
+                        .unit(" m")
+                        .mixed(mixed_edges);
+                        shape.rounded = shape.edges();
+                        let rounded = &mut shape.rounded;
+                        let r = fields::number_box(ui, "Rounded", rounded, &number, f32::INFINITY);
+                        holding |= pending.note(&r, || picked.change("edges"));
+                    });
+                }
+                if shape.is == Is3::Drawn {
+                    widgets::sentence(
+                        ui,
+                        "With Size, drag its corners, or a dot between two for a new one. A double click takes one away.",
+                    );
+                }
                 fields::row(ui, "Colour", |ui| {
                     holding |= colour_field(
                         ui,

@@ -93,9 +93,9 @@ fn every_shape_is_whole_and_faces_out() {
             }
         }
         let wanted = match is {
-            Is3::Box => 1.0,
+            Is3::Box | Is3::Drawn => 1.0,
             Is3::Ball => std::f32::consts::FRAC_PI_6,
-            Is3::Cylinder => std::f32::consts::FRAC_PI_4,
+            Is3::Cylinder | Is3::Pill => std::f32::consts::FRAC_PI_4,
             Is3::Ramp => 0.5,
             Is3::Stairs => 0.5833,
         };
@@ -285,4 +285,86 @@ fn a_new_level_has_a_sun_a_floor_and_a_camera_that_sees_it() {
     let met = world.met3(place.at, place.turn.0[2], None).unwrap();
     assert_eq!(world.get(met.id).unwrap().name, "Floor");
     assert!(met.at[1].abs() < 1.0e-4, "its top is at 0");
+}
+
+/// How much room triangles that go all round something take up, and whether
+/// every edge is shared by two that go along it opposite ways.
+fn room_of(made: &Triangles) -> (f32, bool) {
+    let mut edges = std::collections::BTreeMap::new();
+    let mut room = 0.0;
+    let named = |n: u32| {
+        made.corners[n as usize]
+            .0
+            .map(|v| (v * 4096.0).round() as i32)
+    };
+    for each in &made.each {
+        let [a, b, c] = each.map(|n| made.corners[n as usize].0);
+        room += dot(a, cross(b, c)) / 6.0;
+        let [a, b, c] = each.map(named);
+        for (from, to) in [(a, b), (b, c), (c, a)] {
+            if from != to {
+                *edges.entry((from, to)).or_insert(0) += 1;
+                *edges.entry((to, from)).or_insert(0) -= 1;
+            }
+        }
+    }
+    (room, edges.values().all(|n| *n == 0))
+}
+
+#[test]
+fn rounded_and_drawn_shapes_are_closed_and_as_big_as_they_say() {
+    let of = |is, size, rounded| Shape3 {
+        is,
+        size,
+        rounded,
+        ..Shape3::default()
+    };
+    let slab = of(Is3::Box, [2.0, 1.0, 3.0], 0.2);
+    let (room, closed) = room_of(&slab.own_triangles().unwrap());
+    assert!(closed && room < 6.0 && room > 5.6, "{room}");
+    let pill = of(Is3::Pill, [1.0, 3.0, 1.0], 0.0);
+    let (room, closed) = room_of(&pill.own_triangles().unwrap());
+    let whole = std::f32::consts::PI * (0.25 * 2.0 + 4.0 / 3.0 * 0.125);
+    assert!(
+        closed && (room / whole - 1.0).abs() < 0.03,
+        "{room} {whole}"
+    );
+    let coin = of(Is3::Cylinder, [2.0, 0.4, 1.0], 9.0);
+    assert_eq!(coin.edges(), 0.2);
+    assert!(room_of(&coin.own_triangles().unwrap()).1);
+    assert!(of(Is3::Box, [1.0; 3], 0.0).own_triangles().is_none());
+    // An L, and the same drawn the other way round.
+    let mut bend = of(Is3::Drawn, [4.0, 1.0, 4.0], 0.0);
+    assert!((bend.room() - 12.0).abs() < 1e-4);
+    let (room, _) = room_of(&bend.own_triangles().unwrap());
+    assert!((room - 0.75).abs() < 1e-3, "{room}");
+    bend.points = bend.drawn().iter().rev().copied().collect();
+    let (room, _) = room_of(&bend.own_triangles().unwrap());
+    assert!((room - 0.75).abs() < 1e-3, "{room}");
+    let made = bend.own_triangles().unwrap();
+    for each in &made.each {
+        let [a, b, c] = each.map(|n| made.corners[n as usize]);
+        let out = cross(along(b.0, a.0, -1.0), along(c.0, a.0, -1.0));
+        assert!(dot(out, a.1) > 0.0, "it faces the way it's lit");
+    }
+}
+
+#[test]
+fn a_drawn_shape_is_as_big_as_its_drawn_and_says_when_it_crosses_itself() {
+    let mut shape = Shape3 {
+        is: Is3::Drawn,
+        ..Shape3::default()
+    };
+    shape.draw(&[[0.0, 0.0], [3.0, 0.0], [3.0, 1.0], [0.0, 2.0]]);
+    assert_eq!(shape.size, [6.0, 1.0, 4.0]);
+    assert_eq!(shape.corners()[2], [3.0, 1.0]);
+    assert!((shape.room() - 4.5).abs() < 1e-4);
+    let mut is = In3d {
+        shape: Some(shape),
+        ..In3d::default()
+    };
+    assert_eq!(problem(&is), None);
+    let bow = [[-0.5, -0.5], [0.5, 0.5], [0.5, -0.5], [-0.5, 0.5]];
+    is.shape.as_mut().unwrap().points = bow.to_vec();
+    assert!(problem(&is).unwrap().contains("crosses itself"));
 }

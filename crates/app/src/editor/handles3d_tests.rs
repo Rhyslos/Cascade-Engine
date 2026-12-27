@@ -202,3 +202,56 @@ fn the_steps_are_kept_in_the_project() {
     assert_eq!(back.in_3d, editor.snapping.in_3d);
     assert_eq!(back.words3(), "Snap: Off");
 }
+
+#[test]
+fn a_drawn_shapes_corners_are_dragged_added_and_taken_away() {
+    let (mut editor, id, view) = editor(Tool::Size);
+    let mut shape = Shape3 {
+        is: Is3::Drawn,
+        size: [1.0, 0.5, 1.0],
+        ..Shape3::default()
+    };
+    shape.draw(&[[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]]);
+    let is = editor
+        .world
+        .get_mut(id)
+        .unwrap()
+        .in3d
+        .as_deref_mut()
+        .unwrap();
+    is.shape = Some(shape);
+    is.position = [0.0; 3];
+    editor.history = game::history::History::new(&editor.world);
+    let corners = |editor: &Editor| {
+        let shape = editor.world.in3d(id).unwrap().shape.as_ref().unwrap();
+        shape.corners()
+    };
+    // The far right corner, at the height of its top.
+    let held = drag(
+        &mut editor,
+        &view,
+        [1.0, 0.5, 1.0],
+        [2.02, 0.5, 1.51],
+        false,
+    );
+    assert_eq!(held.handle, Handle3::Corner(2));
+    assert_eq!(corners(&editor)[2], [2.0, 1.5]);
+    assert_eq!(
+        editor.world.place3(id).unwrap().at,
+        [0.0; 3],
+        "it stands still"
+    );
+    let held = drag(&mut editor, &view, [0.0, 0.5, -1.0], [0.0, 0.5, 0.0], false);
+    assert_eq!(held.handle, Handle3::Between(0));
+    assert_eq!(corners(&editor).len(), 5);
+    assert_eq!(corners(&editor)[1], [0.0, 0.0]);
+    // Past the other side it would cross itself, so it stays.
+    let held = drag(&mut editor, &view, [0.0, 0.5, 0.0], [0.5, 0.5, 4.0], false);
+    assert!(held.words.contains("crosses itself"), "{}", held.words);
+    assert_eq!(corners(&editor)[1], [0.0, 0.0]);
+    let at = view.screen_of([0.0, 0.5, 0.0]).unwrap().0;
+    assert!(editor.take_corner3(&view, at));
+    assert_eq!(corners(&editor).len(), 4);
+    editor.step_level(true);
+    assert_eq!(corners(&editor).len(), 5);
+}

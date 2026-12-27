@@ -8,7 +8,7 @@ use crate::ui::theme::{colour, text};
 use crate::ui::widgets;
 use eframe::egui;
 use game::body::{FASTEST, HEAVIEST, MOST_GRAVITY, MOST_SLOWING, Moves};
-use game::in3d::{In3d, SIZES};
+use game::in3d::{In3d, SIZES, Shape3};
 use game::pointing3::Trace3;
 use game::solid3::{Body3, Collider3, HEAVY, MOST_GRIP};
 use game::world::World;
@@ -174,10 +174,7 @@ impl Editor {
         let world = &self.world;
         let mut rows = Rows::new(&mut self.pending, picked);
         // Of what it's solid as: its shape, or what's wrapped round its model.
-        let of_shape = now.shape.as_ref().map(|s| {
-            let [w, h, d] = s.size;
-            s.is.share() * w * h * d
-        });
+        let of_shape = now.shape.as_ref().map(Shape3::room);
         let of_model = || Some(world.shells().get(&now.model.as_ref()?.file)?.room());
         let weighs = of_shape
             .or_else(of_model)

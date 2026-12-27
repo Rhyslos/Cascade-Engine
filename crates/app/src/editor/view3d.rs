@@ -246,6 +246,8 @@ pub(super) struct Drawn3 {
     shapes: Vec<Option<MeshId>>,
     /// A box of water, and how it looks.
     water: Option<MeshId>,
+    /// Shapes with triangles of their own: rounded and drawn ones.
+    own: std::collections::BTreeMap<OwnShape, Option<MeshId>>,
     pub(super) models: OnCard,
     last: Option<(Scene, Vec<Solid>)>,
 }
@@ -255,9 +257,27 @@ const WITHIN: f32 = 0.01;
 /// How much water hides of what's in it.
 const WATER_SOLID: f32 = 0.6;
 
+/// What tells a shape's own triangles from others'.
+type OwnShape = (Is3, Vec<u32>);
+
+/// What `shape`'s own triangles are known by: none for one drawn as an even one
+/// pulled to its size.
+fn own_shape(shape: &game::in3d::Shape3) -> Option<OwnShape> {
+    if shape.is == Is3::Drawn {
+        let points = shape.drawn().iter().flatten().map(|v| v.to_bits());
+        return Some((shape.is, points.collect()));
+    }
+    let edge = shape.edges();
+    let numbers = || shape.size.into_iter().chain([edge]).map(f32::to_bits);
+    (edge > 0.0).then(|| (shape.is, numbers().collect()))
+}
+
 /// The triangles of the shape `is`, one unit each way.
 fn mesh_of(is: Is3) -> Mesh {
-    let known = is.known();
+    mesh_from(is.known())
+}
+
+fn mesh_from(known: &game::in3d::Triangles) -> Mesh {
     let corners = known.corners.iter().map(|(at, out)| Corner {
         at: *at,
         out: *out,
@@ -301,8 +321,34 @@ impl Drawn3 {
             solids,
             shapes,
             water,
+            own: std::collections::BTreeMap::new(),
             models: OnCard::default(),
             last: None,
+        }
+    }
+
+    /// Has the triangles of every shape of `world` that has its own on the
+    /// graphics card, and lets go of what's no longer shown.
+    fn keep_own_shapes(&mut self, gpu: &egui_wgpu::RenderState, world: &World) {
+        let mut had = std::mem::take(&mut self.own);
+        for id in world.having(Kind::Shape3) {
+            let shape = world.in3d(id).and_then(|is| is.shape.as_ref());
+            let Some((shape, own)) = shape.and_then(|shape| Some((shape, own_shape(shape)?)))
+            else {
+                continue;
+            };
+            if self.own.contains_key(&own) {
+                continue;
+            }
+            let mesh = had.remove(&own).unwrap_or_else(|| {
+                let made = shape.own_triangles()?;
+                self.solids
+                    .add_mesh(&gpu.device, &gpu.queue, &mesh_from(&made))
+            });
+            self.own.insert(own, mesh);
+        }
+        for mesh in had.into_values().flatten() {
+            self.solids.forget(mesh);
         }
     }
 
@@ -503,6 +549,7 @@ impl Editor {
         ) {
             drawn.last = None;
         }
+        drawn.keep_own_shapes(gpu, &self.world);
         let Some(target) = &self.shown else {
             return;
         };
@@ -567,11 +614,20 @@ impl Editor {
             .filter_map(|id| {
                 let shape = world.in3d(id)?.shape.as_ref()?;
                 let place = place_of(id)?;
-                let which = Is3::ALL.iter().position(|is| *is == shape.is)?;
+                let own = own_shape(shape).map(|own| drawn.own.get(&own).copied().flatten());
+                let mesh = match own {
+                    Some(own) => own?,
+                    None => drawn.shapes[Is3::ALL.iter().position(|is| *is == shape.is)?]?,
+                };
+                // Its own triangles are as big as it is, but for a drawn one's.
+                let measures = match own {
+                    Some(_) if shape.is != Is3::Drawn => [1.0; 3],
+                    _ => shape.size,
+                };
                 let felt = stretched(world, id);
-                let size = [0, 1, 2].map(|n| shape.size[n] * place.size * felt[n]);
+                let size = [0, 1, 2].map(|n| measures[n] * place.size * felt[n]);
                 Some(Solid {
-                    mesh: drawn.shapes[which]?,
+                    mesh,
                     stands: Stands {
                         ways: [0, 1, 2].map(|n| place.turn.0[n].map(|v| v * size[n])),
                         at: place.at,
@@ -685,6 +741,12 @@ impl Editor {
             self.near3(ui, view, pointer);
         }
         let handled = self.look3.round.is_none() && self.drag_handles3(ui, &response, view);
+        if let Some(at) = response.interact_pointer_pos()
+            && response.double_clicked()
+            && self.take_corner3(view, at)
+        {
+            return;
+        }
         if handled && !response.secondary_clicked() {
             self.hovered = None;
             return;
