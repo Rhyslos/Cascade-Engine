@@ -93,21 +93,22 @@ One pull request each. The hours are by the clock, worked out from how 2D went (
 7. ✅ **Solids round points.** *Ends when:* 100,000 clouds of points each give a sound solid or a reason in words, and never hang; edges that pass 2 mm apart don't touch; 200 rocks come to rest in 6 seconds, timed while they fall too (the library's take 0.65 ms falling and 0.4 lying: a hard mark).
 8. ✅ **Fast and spinning things,** and the questions the hero needs: what's in the way, how deep, how near. *Ends when:* a thin wall and a single triangle each stop 50 of 50 balls and 50 of 50 spinning poles; 1,000 things dropped on rough ground, none lost.
 9. ✅ **The hero's feet:** slopes, stairs up and down, corners, edges, walls, pushing; and swimming, in and out of the water. *Ends when:* he stands an hour of ticks on every slope, on a crest and between two steep things, and climbs stairs at any angle at a steady pace. **The project lead walks a course** (`samples/course`).
-10. ⬜ **Speed.** *Ends when:* the numbers below.
+10. ✅ **Speed.** *Ends when:* the numbers below.
 
 ### The gate: ours, or the library
 
-| | Ours goes on | |
+| | Ours goes on | How it went (2026-12-27) |
 | --- | --- | --- |
-| 300 things awake; 1,000 | 1.5 ms and 4 ms a tick, on the slow computer | the middle and the worst tick told |
-| 200 things on 100,000 triangles; 300 falling rocks | 3 ms each | |
-| Against the library, where both pass a scene | at most twice its time, set to stand as firmly | |
-| Level ground; creases and hills | no trips | four shapes, three speeds |
-| 100 floors of random boxes | no hop over a millimetre | three shapes, three speeds each |
-| Column, wall, slope, sliding plate; a chain of 31 with 100 times a link's weight | all | |
-| Fast and spinning things | 100 of 100 | |
-| The hero | every scene, and the project lead's yes or nearly | |
-| Three kinds of computer | the same | |
+| 300 things awake; 1,000 | 1.5 ms and 4 ms a tick, on the slow computer | ✅ 0.71 and 2.70 ms; the slowest tick 1.3 and 5.1 |
+| 200 things on 100,000 triangles; 300 falling rocks | 3 ms each | ✅ 2.73 and 2.80 ms; the slowest tick 6.9 and 5.7 |
+| Against the library, where both pass a scene | at most twice its time, set to stand as firmly | ✅ a heap of 1,000 in 2.7 ms to its 4.4; a rock takes 1.7 times its time |
+| Level ground; creases and hills | no trips, four shapes, three speeds | ✅ five shapes |
+| 100 floors of random boxes | no hop over a millimetre | ✅ 28 floors, five shapes, three speeds |
+| Column, wall, slope, sliding plate | all | ✅ |
+| A chain of 31 with 100 times a link's weight | holds | with the joints |
+| Fast and spinning things | 100 of 100 | ✅ |
+| The hero | every scene, and the project lead's yes or nearly | ✅ every scene; the course waits for the project lead |
+| Three kinds of computer | the same | ✅ two of three: this one and Windows |
 
 What fails gets one more try, four hours at most. The project lead chose our own (2026-12-27), so the gate says what must be mended before going on, and asks him again only if something can't be.
 

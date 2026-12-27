@@ -382,6 +382,19 @@ fn in_of(shape: &dyn Convex) -> f32 {
 /// The way between two shapes and how far apart they are along it, however far
 /// or deep that is.
 pub fn between(a: &dyn Convex, turn_a: &M3, b: &dyn Convex, turn_b: &M3, apart: V3) -> Between {
+    between_from(a, turn_a, b, turn_b, apart, apart)
+}
+
+/// The same, looked for from `first`: the nearer that is to the way, the sooner
+/// it's found.
+fn between_from(
+    a: &dyn Convex,
+    turn_a: &M3,
+    b: &dyn Convex,
+    turn_b: &M3,
+    apart: V3,
+    first: V3,
+) -> Between {
     let two = Two {
         a,
         turn_a,
@@ -391,7 +404,7 @@ pub fn between(a: &dyn Convex, turn_a: &M3, b: &dyn Convex, turn_b: &M3, apart: 
         in_b: in_of(b),
         apart,
     };
-    match nearest(&two, apart) {
+    match nearest(&two, first) {
         Ok(found) => found,
         Err(corners) => {
             let along = |way: V3| apart_along(a, turn_a, b, turn_b, apart, way);
@@ -435,6 +448,18 @@ pub fn between(a: &dyn Convex, turn_a: &M3, b: &dyn Convex, turn_b: &M3, apart: 
 /// How far apart two shapes are, under 0 if they're into each other, and the
 /// way between them.
 pub fn far_apart(a: &dyn Convex, turn_a: &M3, b: &dyn Convex, turn_b: &M3, apart: V3) -> (f32, V3) {
+    far_apart_from(a, turn_a, b, turn_b, apart, apart)
+}
+
+/// The same, looked for from `first`.
+fn far_apart_from(
+    a: &dyn Convex,
+    turn_a: &M3,
+    b: &dyn Convex,
+    turn_b: &M3,
+    apart: V3,
+    first: V3,
+) -> (f32, V3) {
     let whole = Two {
         a,
         turn_a,
@@ -445,10 +470,10 @@ pub fn far_apart(a: &dyn Convex, turn_a: &M3, b: &dyn Convex, turn_b: &M3, apart
         apart,
     };
     let round = a.round() + b.round();
-    match nearest(&whole, apart) {
+    match nearest(&whole, first) {
         Ok(found) => (found.far - round, found.way),
         Err(_) => {
-            let way = between(a, turn_a, b, turn_b, apart).way;
+            let way = between_from(a, turn_a, b, turn_b, apart, first).way;
             let along = |way: V3| (apart_along(a, turn_a, b, turn_b, apart, way), way);
             // A way a hair off a wide side's tells far more than there is.
             let (mut side_a, mut side_b) = (Side::default(), Side::default());
@@ -481,15 +506,30 @@ pub fn cast(
     apart: V3,
     by: V3,
 ) -> Option<f32> {
+    cast_from(a, turn_a, b, turn_b, apart, by, &mut apart.clone())
+}
+
+/// The same, looked for from `way`, which is the last way between them after.
+pub(crate) fn cast_from(
+    a: &dyn Convex,
+    turn_a: &M3,
+    b: &dyn Convex,
+    turn_b: &M3,
+    apart: V3,
+    by: V3,
+    way: &mut V3,
+) -> Option<f32> {
     let mut part = 0.0;
     for _ in 0..MOST_LOOKS {
-        let (gap, way) = far_apart(a, turn_a, b, turn_b, apart + by * part);
+        let there = apart + by * part;
+        let gap;
+        (gap, *way) = far_apart_from(a, turn_a, b, turn_b, there, *way);
         if gap <= NEAR_ENOUGH {
             return Some(part);
         }
         // Never past it: as far as it'd go if the side it faces went on for
         // ever.
-        let closing = -by.dot(way);
+        let closing = -by.dot(*way);
         if closing <= 0.0 {
             return None;
         }
@@ -573,7 +613,19 @@ pub(crate) fn cast_turning(
 
 /// Where any two shapes touch.
 pub fn touch(a: &dyn Convex, turn_a: &M3, b: &dyn Convex, turn_b: &M3, apart: V3) -> Touch {
-    let found = between(a, turn_a, b, turn_b, apart);
+    touch_from(a, turn_a, b, turn_b, apart, apart)
+}
+
+/// The same, the way between them looked for from `first`.
+pub(crate) fn touch_from(
+    a: &dyn Convex,
+    turn_a: &M3,
+    b: &dyn Convex,
+    turn_b: &M3,
+    apart: V3,
+    first: V3,
+) -> Touch {
+    let found = between_from(a, turn_a, b, turn_b, apart, first);
     told(a, turn_a, b, turn_b, apart, &found)
 }
 

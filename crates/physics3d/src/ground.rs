@@ -73,6 +73,10 @@ pub struct Ground {
 struct Flat<'a>(&'a Three);
 
 impl Convex for Flat<'_> {
+    fn has_corners(&self) -> bool {
+        true
+    }
+
     fn farthest(&self, way: V3) -> V3 {
         let [a, b, c] = self.0.at;
         let (p, q, r) = (a.dot(way), b.dot(way), c.dot(way));
@@ -740,7 +744,10 @@ impl Ground {
             .enumerate()
             .filter_map(|(n, l)| Some((n, l?)))
         {
-            let holds = |p: &Pushed| p.ahead == V3::ZERO && (n == 1 || p.way.dot(way) > 0.7);
+            // One that's only near doesn't hold what's well in here.
+            let is_as_near = |p: &Pushed| p.nearest() < most(gap, 0.0) + SLOP;
+            let is_its = |p: &Pushed| n == 1 || p.way.dot(way) > 0.7;
+            let holds = |p: &Pushed| p.ahead == V3::ZERO && is_its(p) && is_as_near(p);
             if parts.iter().any(holds) {
                 continue;
             }

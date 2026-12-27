@@ -1385,3 +1385,4 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **As made he's 1.8 m high, runs 5 m/s, jumps 1.3 m, walks up 40 cm steps and 46 degree slopes, and pushes up to 1.5 tonnes,** which is far more than a person can, so crates as they're made give way. *Alternative:* 100 kg, and crates made lighter.
 - **He swims when the water's over his chest:** forwards goes along the top, looking down takes him under, Jump rises, and he climbs out onto a bank up to his own height over his feet. *Alternative:* a dive key, or no swimming until a game asks.
 - **Steps go up at once, and the camera smooths them out.** *Alternative:* the hero himself gliding up them, a little behind where he is.
+- **What shivers in a heap doesn't keep it awake:** once nine in ten have lain still for two seconds, all of it sleeps. *Alternative:* waiting for every one, which a single jammed log can put off for ever.

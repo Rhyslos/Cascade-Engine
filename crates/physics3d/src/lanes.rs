@@ -98,7 +98,7 @@ impl Lanes for f32 {
 }
 
 /// Four numbers.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct F4(f32x4);
 
 impl Add for F4 {
@@ -195,8 +195,73 @@ impl Lanes for F4 {
     }
 }
 
+/// Many ways, four together: which goes farthest along another, the first of
+/// those that go as far.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Many {
+    fours: Vec<W3<F4>>,
+}
+
+impl Many {
+    /// These, one at least; the last again where they aren't in fours.
+    pub(crate) fn of(all: &[V3]) -> Self {
+        let last = all.last().copied().unwrap_or(V3::ZERO);
+        let fours = all.chunks(4).map(|four| {
+            let at = |n: usize| four.get(n).copied().unwrap_or(last);
+            W3::each(at)
+        });
+        Self {
+            fours: fours.collect(),
+        }
+    }
+
+    /// Which goes farthest along `way`.
+    pub(crate) fn farthest(&self, way: V3) -> usize {
+        let along = W3::each(|_| way);
+        let Some(first) = self.fours.first() else {
+            return 0;
+        };
+        let mut best = first.dot(along);
+        let mut which = F4::all(0.0);
+        for (n, four) in self.fours.iter().enumerate().skip(1) {
+            let far = four.dot(along);
+            let more = far - best;
+            which = more.where_over(F4::all(n as f32), which);
+            best = more.where_over(far, best);
+        }
+        let (mut lane, mut four) = (0, which.at(0));
+        for other in 1..4 {
+            let more = best.at(other) - best.at(lane);
+            let is_before = more == 0.0 && which.at(other) < four;
+            if more > 0.0 || is_before {
+                (lane, four) = (other, which.at(other));
+            }
+        }
+        four as usize * 4 + lane
+    }
+
+    /// How far the least and the farthest of them go along `way`.
+    pub(crate) fn spread(&self, way: V3) -> (f32, f32) {
+        let along = W3::each(|_| way);
+        let (mut low, mut high) = (F4::all(f32::INFINITY), F4::all(f32::NEG_INFINITY));
+        for four in &self.fours {
+            let far = four.dot(along);
+            (low, high) = (low.least(far), high.most(far));
+        }
+        let each = |of: F4| [of.at(0), of.at(1), of.at(2), of.at(3)];
+        (
+            each(low)
+                .into_iter()
+                .fold(f32::INFINITY, crate::maths::least),
+            each(high)
+                .into_iter()
+                .fold(f32::NEG_INFINITY, crate::maths::most),
+        )
+    }
+}
+
 /// Three numbers of each: a way for each.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct W3<L> {
     pub(crate) x: L,
     pub(crate) y: L,

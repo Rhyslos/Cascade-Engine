@@ -539,7 +539,6 @@ impl Walker {
             gravity: 0.0,
             locks: [false, true, false],
             turn_locks: [true; 3],
-            sleeps: false,
             ..Body::default()
         };
         let half = most(0.5 * self.high - self.round - SHORTER, 0.0);
@@ -571,8 +570,13 @@ impl Walker {
         } else {
             v3(went.x, 0.0, went.z)
         };
-        space.place(key, self.middle(walked.feet), Turn::NONE);
-        space.set_moving(key, went, V3::ZERO);
+        // Where it stands still it may sleep, and what it leans on.
+        let middle = self.middle(walked.feet);
+        let stood = space.state(key).map(|s| s.place.seen_from(middle).length());
+        if went != V3::ZERO || wants != V3::ZERO || stood.is_none_or(|by| by > 0.5 * SKIN) {
+            space.place(key, middle, Turn::NONE);
+            space.set_moving(key, went, V3::ZERO);
+        }
         let is_loose = |key: Key| space.made(key).is_some_and(|b| b.kind == Kind::Falls);
         let on = walked.on.and_then(|on| Some((on.key?, on.at)));
         let on = on.filter(|(key, _)| is_loose(*key));

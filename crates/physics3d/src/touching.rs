@@ -146,6 +146,18 @@ impl Touch {
 /// Where `a` and `b` touch, or nearly do: each turned as told, `b`'s middle
 /// `apart` from `a`'s.
 pub fn touch(a: &Shape, turn_a: &M3, b: &Shape, turn_b: &M3, apart: V3) -> Touch {
+    touch_from(a, turn_a, b, turn_b, apart, apart)
+}
+
+/// The same, `first` being about the way between them: the last that was found.
+pub(crate) fn touch_from(
+    a: &Shape,
+    turn_a: &M3,
+    b: &Shape,
+    turn_b: &M3,
+    apart: V3,
+    first: V3,
+) -> Touch {
     match (a, b) {
         (Shape::Ball { round: r }, Shape::Ball { round: s }) => balls(*r, *s, apart),
         (Shape::Box { half, rounded: 0.0 }, Shape::Ball { round }) => {
@@ -164,7 +176,7 @@ pub fn touch(a: &Shape, turn_a: &M3, b: &Shape, turn_b: &M3, apart: V3) -> Touch
                 rounded: 0.0,
             },
         ) => boxes::touch(*a, turn_a, *b, turn_b, apart),
-        _ => general::touch(a.solid(), turn_a, b.solid(), turn_b, apart),
+        _ => general::touch_from(a.solid(), turn_a, b.solid(), turn_b, apart, first),
     }
 }
 
@@ -265,36 +277,42 @@ pub(crate) fn lie_within(flat: &Side, other: &Side, round: f32, under: f32, hair
     let out = flat.out;
     let corners = flat.corners();
     let level = corners[0].dot(out);
-    let mut cut = [Cut::default(); MOST_CUT];
+    let mut both = [[Cut::default(); MOST_CUT]; 2];
     let mut count = 0;
     for (n, at) in other.corners().iter().enumerate() {
-        cut[n] = Cut {
+        both[0][n] = Cut {
             at: *at,
             high: at.dot(out) - level,
             name: n as u32,
         };
         count += 1;
     }
-    let mut next = [Cut::default(); MOST_CUT];
+    let [cut, next] = &mut both;
+    let (mut cut, mut next) = (cut, next);
     for (side, from) in corners.iter().enumerate() {
         let to = corners[(side + 1) % corners.len()];
         // Out over this edge of the flat side.
         let over = (to - *from).cross(out).direction().0;
-        let past = |c: &Cut| (c.at - *from).dot(over) - hair;
+        let mut pasts = [0.0; MOST_CUT];
+        let mut farthest = f32::NEG_INFINITY;
+        for (past, c) in pasts.iter_mut().zip(&cut[..count]) {
+            *past = (c.at - *from).dot(over) - hair;
+            farthest = most(farthest, *past);
+        }
+        // All on this side of it, nothing's cut.
+        if farthest <= 0.0 {
+            continue;
+        }
         let mut kept = 0;
         // An edge is cut as it is; a flat side goes round to its first corner.
         let closes = count > 2;
         for n in 0..count {
-            let here = cut[n];
-            let before = if n > 0 {
-                Some(cut[n - 1])
-            } else {
-                closes.then(|| cut[count - 1])
-            };
-            let is_past = past(&here);
-            if let Some(before) = before {
-                let was_past = past(&before);
+            let (here, is_past) = (cut[n], pasts[n]);
+            if n > 0 || closes {
+                let last = if n > 0 { n - 1 } else { count - 1 };
+                let was_past = pasts[last];
                 if (was_past <= 0.0) != (is_past <= 0.0) && kept < MOST_CUT {
+                    let before = cut[last];
                     let share = was_past / (was_past - is_past);
                     next[kept] = Cut {
                         at: before.at + (here.at - before.at) * share,
