@@ -2,7 +2,7 @@
 
 Bodies that fall, stack, roll, swing, float and break in three dimensions, worked out by Cascade's own engine, as its [2D physics](physics-plan.md) is. The project lead asked for the research and this plan (2026-12-27). It's made from five studies: how such engines are built and go wrong, what game makers suffer from in them, what makes physics feel good and repeat exactly, the sums with a working lab, and an engineer's design with trials of his own. A sixth then went over it looking for holes and found 19; two trials answered the worst of them, and the plan was changed for the rest.
 
-**Nothing here is started.** What the project lead has to choose first is at the end.
+**Nothing here is started.** What the project lead has chosen, and what's left to choose, is at the end.
 
 ## What it must be
 
@@ -20,7 +20,7 @@ Bodies that fall, stack, roll, swing, float and break in three dimensions, worke
 - **What code moves is endlessly strong** in every engine looked at, and it's what wrecks machines: a gate that crushes whatever is in it. Ours can be given a strength, stop when it's held up, and say so.
 - **Two things can be better than what's usual.** A spinning crate that slides skates on as a real one does (within a few hundredths of the true distance, where the usual way is a quarter short). And tumbling things keep their spin: it hardly shows in a short throw, but it does on spinning tops, and in space.
 - **1,000 things awake cost about 4 ms a tick** on the slow computer the engine is measured on: twice what 2D costs.
-- **The existing library is better than anyone thought.** Its newest version steps much as ours would, repeats exactly, is as quick as our goal with everything in it, and quicker with rocks. It falls short where we'd be strong: it tripped on every one of 30 floors of boxes, a wall leaned 7 cm where ours leaned 0.3, a heavy chain gapped 42 cm against 4, and a spinning crate stops a quarter too soon. **So speed is no reason to build our own. The reasons are the feel, and 2D and 3D being one.** It's the first thing to choose, at the end.
+- **The existing library is better than anyone thought.** Its newest version steps much as ours would, repeats exactly, is as quick as our goal with everything in it, and quicker with rocks. It falls short where we'd be strong: it tripped on every one of 30 floors of boxes, a wall leaned 7 cm where ours leaned 0.3, a heavy chain gapped 42 cm against 4, and a spinning crate stops a quarter too soon. **So speed is no reason to build our own. The reasons are the feel, and 2D and 3D being one.** The project lead chose to build our own.
 
 ## Decisions
 
@@ -148,11 +148,14 @@ Driven vehicles with sprung wheels made for racing, sheets of cloth, waves, walk
 | Much breadth and no game | Two milestones without the project lead opening the bench |
 | 2D harmed on the way | Its fingerprints, in every pull request that touches a shared file |
 
-## For the project lead to choose
+## Chosen by the project lead (2026-12-27)
 
-1. **Ours, or the library behind Cascade's own names?** With the library, steps 4 to 8 and much of 17 to 21 come nearly ready: about half the work, some 25 hours less. What's given up: 3D wouldn't feel like Cascade's 2D, walls and chains are softer, spinning things stop too soon, and its trips on floors of boxes would need mending from outside, which hasn't been tried. *Recommended:* ours, if the feel is why Cascade has its own physics at all; the library, if a 3D game soon matters more. Nothing before milestone 1 depends on it, so it can wait for number 3.
-2. **A 3D game to aim at,** however small. There's none on the list of games Cascade should make well, and it decides what comes first after the gate.
-3. **When.** *Recommended:* 3D itself first, in its smallest version (a level, a camera, boxes and one kind of model). It's needed whichever physics is chosen, the bench is then the engine's own view, and what's built can be used at once.
-4. **Gravity 20 as made,** where 2D has 50. *Recommended.*
-5. **A project is made for 2D or for 3D,** so `entity.position` has two numbers in one and three in the other, with no new names. *Recommended.*
-6. **Two of the project's rules change:** "nothing is designed for 3D yet", and "only the next feature is planned".
+- **Cascade builds its own,** not the library, for ideas further on. The gate stays as the test that it's good enough.
+- **3D itself comes first,** starting with its view, which is mocked up before it's built.
+- **A project is 2D or 3D,** chosen as it's made in the launcher. Nothing holds both.
+
+## Still to choose
+
+1. **A 3D game to aim at,** however small. There's none on the list of games Cascade should make well, and it decides what comes first after the gate.
+2. **Gravity 20 as made,** where 2D has 50. *Recommended.*
+3. **Two of the project's rules change:** "nothing is designed for 3D yet", and "only the next feature is planned".
