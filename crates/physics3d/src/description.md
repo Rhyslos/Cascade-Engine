@@ -23,6 +23,7 @@
 | `maths.rs` | Places kept finely, ways, turns, tables, and boxes. |
 | `shapes.rs` | Balls, pills, boxes, and any other solid that answers `Convex`: how big and heavy each is, where its middle is and how hard it is to turn. |
 | `solids.rs` | A barrel, an egg and one with flat sides all round, each only answering `Convex`. |
+| `waves.rs` | Waves on water: how high it is anywhere at any time, for the physics and for whoever draws it. |
 | `wrapping.rs` | A solid wrapped tightly round points, for rocks, furniture and whatever else falls. |
 | `carving.rs` | A model cut into solids that don't bend inwards, laid out in small cells first: for mugs, chairs and arches that fall. |
 | `spinning.rs` | Carrying a spin on, so long things tumble as real ones do. |

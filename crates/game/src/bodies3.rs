@@ -1376,6 +1376,8 @@ impl World {
         bodies.asked = bodies.asked.saturating_sub(1);
         bodies.hold(self);
         bodies.follow_holds(self);
+        // As it was before this tick, that the step then goes on from.
+        bodies.space.set_now(self.area_time - f64::from(seconds));
         let report = bodies.space.step(seconds).clone();
         let moved = bodies.write(self, &report.slept);
         let broke = bodies.write_joints(self, &report.broke);

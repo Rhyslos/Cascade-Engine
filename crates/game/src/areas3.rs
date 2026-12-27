@@ -6,11 +6,12 @@ use crate::areas::{HARDEST, MOST, What};
 use crate::in3d::{Place3, SIZES, V3};
 use crate::kinds::Kind;
 use crate::world::{EntityId, World};
-use physics3d::areas::{Gravity, Pull, Room, Thick, Water, Wind};
+use physics3d::areas::{Gravity, Pull, Room, Surface, Thick, Water, Wind};
 use physics3d::asking::Among;
 use physics3d::forces::{Felt, Force, Who};
 use physics3d::maths::{Bounds, Place, V3 as Way};
 use physics3d::shapes::Shape;
+use physics3d::waves::Waves;
 use serde::{Deserialize, Serialize};
 
 /// An area: a room standing on its entity's place, and what it does.
@@ -44,6 +45,17 @@ pub struct Area3 {
     /// floats.
     #[serde(with = "crate::short")]
     pub heavy: f32,
+    /// How high its waves get over how high it is, in metres: no higher than
+    /// they can be for how long they are.
+    #[serde(with = "crate::short", skip_serializing_if = "is_nothing")]
+    pub waves: f32,
+    /// How long the main ones are, from top to top, in metres.
+    #[serde(with = "crate::short", skip_serializing_if = "is_as_long")]
+    pub long: f32,
+    /// Which way they go, in degrees to the right of ahead, turning with its
+    /// entity.
+    #[serde(with = "crate::short", skip_serializing_if = "is_nothing")]
+    pub heading: f32,
     /// The water's colour.
     #[serde(with = "crate::short")]
     pub colour: [f32; 3],
@@ -64,6 +76,17 @@ fn is_none(v: &V3) -> bool {
 
 fn is_nothing(v: &f32) -> bool {
     *v == 0.0
+}
+
+/// How long waves are as made.
+const LONG: f32 = 8.0;
+/// The least and the most they are, in metres.
+pub const LONGS: [f32; 2] = [0.5, 500.0];
+/// The highest they get, in metres.
+pub const HIGHEST_WAVES: f32 = 20.0;
+
+fn is_as_long(v: &f32) -> bool {
+    *v == LONG
 }
 
 impl Default for Area3 {
@@ -97,6 +120,9 @@ impl Area3 {
             reach: 0.0,
             adds: false,
             heavy: 1.0,
+            waves: 0.0,
+            long: LONG,
+            heading: 0.0,
             colour: [0.16, 0.42, 0.55],
             layers: 1,
             ball: false,
@@ -149,12 +175,21 @@ impl Area3 {
                 slows: self.strength,
                 spin_slows: self.strength,
             }),
-            What::Water => Box::new(Water {
-                heavy: self.heavy,
-                current: way,
-                thick: self.strength,
-                ..Water::new(room, f64::from(place.at[1] + high))
-            }),
+            What::Water => {
+                let water = Water {
+                    heavy: self.heavy,
+                    current: way,
+                    thick: self.strength,
+                    ..Water::new(room, f64::from(place.at[1] + high))
+                };
+                Box::new(match self.waves_at(place) {
+                    Some(waves) => Water {
+                        surface: std::sync::Arc::new(waves),
+                        ..water
+                    },
+                    None => water,
+                })
+            }
         };
         Some(if self.layers == 1 {
             does
@@ -164,6 +199,21 @@ impl Area3 {
                 does,
             })
         })
+    }
+
+    /// Its waves, standing at `place`: none for calm water.
+    fn waves_at(&self, place: &Place3) -> Option<Waves> {
+        let turned = crate::in3d::Turn3::from_degrees([0.0, self.heading, 0.0]);
+        let way = place.turn.turn(turned.0[2]);
+        let size = place.size;
+        let level = f64::from(place.at[1] + self.size[1] * size);
+        (self.does == What::Water && self.waves > 0.0)
+            .then(|| Waves::new(level, self.waves * size, self.long * size, Way::of(way)))
+    }
+
+    /// How high waves as long as its may get, in metres.
+    pub fn highest_waves(&self) -> f32 {
+        physics3d::waves::highest_for(self.long)
     }
 
     /// Whether its room is a ball.
@@ -184,7 +234,71 @@ impl Area3 {
     }
 }
 
+/// The surface of an area of water, as it is now.
+#[derive(Debug, Clone)]
+pub struct Sea3 {
+    level: f32,
+    waves: Option<Waves>,
+    now: f64,
+}
+
+impl Sea3 {
+    /// How high it is in the world over the place `x` across and `z` forward,
+    /// and the way out of it there.
+    pub fn high(&self, x: f32, z: f32) -> (f32, V3) {
+        let Some(waves) = &self.waves else {
+            return (self.level, [0.0, 1.0, 0.0]);
+        };
+        let at = Place::new(f64::from(x), 0.0, f64::from(z));
+        let (high, up) = waves.high(at, self.now, 0.0);
+        (high as f32, up.three())
+    }
+
+    /// When this is of, in seconds since the level began.
+    pub fn now(&self) -> f64 {
+        self.now
+    }
+
+    /// Whether it has waves.
+    pub fn has_waves(&self) -> bool {
+        self.waves.is_some()
+    }
+}
+
 impl World {
+    /// The surface of the water `id` is, `late` seconds ago: none for what
+    /// isn't water, or is off.
+    pub fn sea3(&self, id: EntityId, late: f32) -> Option<Sea3> {
+        let area = self.in3d(id)?.area.as_deref()?;
+        if area.does != What::Water || area.off || self.hidden(id) {
+            return None;
+        }
+        let place = self.place3(id)?;
+        Some(Sea3 {
+            level: place.at[1] + area.size[1] * place.size,
+            waves: area.waves_at(&place),
+            now: self.area_time - f64::from(late),
+        })
+    }
+
+    /// How high the water is over or under the place `at`: the highest there,
+    /// and none where there isn't any.
+    pub fn water3(&self, at: V3) -> Option<f32> {
+        let mut highest: Option<f32> = None;
+        for id in self.having(Kind::Area3) {
+            let Some((sea, place)) = self.sea3(id, 0.0).zip(self.place3(id)) else {
+                continue;
+            };
+            let [x, _, z] = place.into_own(at);
+            let [w, _, d] = self.in3d(id).and_then(|is| Some(is.area.as_ref()?.size))?;
+            if x.abs() <= 0.5 * w && z.abs() <= 0.5 * d {
+                let (high, _) = sea.high(at[0], at[2]);
+                highest = Some(highest.map_or(high, |was| was.max(high)));
+            }
+        }
+        highest
+    }
+
     /// What's in each area of a 3D level, as (area, what's inside) pairs: what
     /// falls, is moved by hand or walks, never the area's own family.
     pub(crate) fn inside3(&mut self) -> Vec<(EntityId, EntityId)> {
@@ -276,6 +390,17 @@ pub fn area3_problem(area: &Area3) -> Option<String> {
     }
     if !(within(area.reach, SIZES[1]) && area.reach >= 0.0) {
         return Some("it fades too far off".to_string());
+    }
+    if !(0.0..=HIGHEST_WAVES).contains(&area.waves) {
+        return Some(format!(
+            "its waves are from 0 to {HIGHEST_WAVES} metres high"
+        ));
+    }
+    if !(LONGS[0]..=LONGS[1]).contains(&area.long) || !within(area.heading, 1.0e4) {
+        return Some(format!(
+            "its waves are from {} to {} metres long, and go some way in degrees",
+            LONGS[0], LONGS[1]
+        ));
     }
     let colours = area.colour.iter().all(|c| (0.0..=1.0).contains(c));
     (!colours).then(|| "its colour is three shares from 0 to 1".to_string())

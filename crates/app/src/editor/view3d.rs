@@ -7,6 +7,7 @@ use super::commands::Command;
 use super::joint_handles3d::Joint3;
 use super::model_files::OnCard;
 use super::view_pills::pill_at;
+use super::water3d::Waters;
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{colour, size, text};
 use crate::ui::{tool_bar, widgets};
@@ -17,7 +18,9 @@ use game::in3d::{In3d, Is3, Place3, Turn3, V3, along, dot, length};
 use game::kinds::Kind;
 use game::world::{EntityId, World};
 use render::eye::{Eye, Width};
-use render::solid::{Behind, Corner, Day, Grid, Mesh, MeshId, Scene, Skin, Solid, Solids, Stands};
+use render::solid::{
+    Behind, Corner, Day, Grid, Mesh, MeshId, Scene, Skin, SkinId, Solid, Solids, Stands,
+};
 
 /// How much the view sees from top to bottom, in degrees.
 const ANGLE: f32 = 50.0;
@@ -245,8 +248,10 @@ impl View3 {
 pub(super) struct Drawn3 {
     solids: Solids,
     shapes: Vec<Option<MeshId>>,
-    /// A box of water, and how it looks.
+    /// A box of calm water, how water looks, and the surfaces with waves.
     water: Option<MeshId>,
+    water_skin: Option<SkinId>,
+    waters: Waters,
     /// Shapes with triangles of their own: rounded and drawn ones.
     own: std::collections::BTreeMap<OwnShape, Option<MeshId>>,
     grounds: super::ground_card3d::GroundsOnCard,
@@ -255,7 +260,7 @@ pub(super) struct Drawn3 {
 }
 
 /// How far within its room water is drawn, in units.
-const WITHIN: f32 = 0.01;
+pub(super) const WITHIN: f32 = 0.01;
 /// How much water hides of what's in it.
 const WATER_SOLID: f32 = 0.6;
 
@@ -323,6 +328,8 @@ impl Drawn3 {
             solids,
             shapes,
             water,
+            water_skin: Some(clear),
+            waters: Waters::default(),
             own: std::collections::BTreeMap::new(),
             grounds: Default::default(),
             models: OnCard::default(),
@@ -574,6 +581,20 @@ impl Editor {
                 self.between.place3(world, id)
             }
         };
+        let late = if edit {
+            0.0
+        } else {
+            self.between
+                .late(1.0 / self.clock.ticks_per_second() as f32)
+        };
+        let of_water = (&mut drawn.solids, drawn.water_skin);
+        if drawn
+            .waters
+            .follow(gpu, of_water, world, place_of, (view.eye.at, late))
+        {
+            drawn.last = None;
+        }
+        let waters = &drawn.waters;
         let models = &drawn.models;
         let of_models = world.having(Kind::Model3);
         let of_models = of_models
@@ -621,6 +642,19 @@ impl Editor {
                 return None;
             }
             let place = place_of(id)?;
+            let tint = if plain { [0.4; 3] } else { area.colour };
+            if let Some(mesh) = waters.of(id) {
+                return Some(Solid {
+                    mesh,
+                    stands: Stands {
+                        ways: [0, 1, 2].map(|n| [0, 1, 2].map(|m| f32::from(u8::from(n == m)))),
+                        at: place.at,
+                    },
+                    tint,
+                    shades: false,
+                    picked: false,
+                });
+            }
             // A hair within its room, or it would flicker with the walls and the
             // floor right at its sides.
             let size = area
@@ -632,7 +666,7 @@ impl Editor {
                     ways: [0, 1, 2].map(|n| place.turn.0[n].map(|v| v * size[n])),
                     at: along(place.at, place.turn.0[1], 2.0 * WITHIN),
                 },
-                tint: if plain { [0.4; 3] } else { area.colour },
+                tint,
                 shades: false,
                 picked: false,
             })

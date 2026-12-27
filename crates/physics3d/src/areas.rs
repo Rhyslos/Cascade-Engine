@@ -257,8 +257,26 @@ impl Force for Thick {
 /// answer.
 pub trait Surface: std::fmt::Debug + Send + Sync {
     /// How high it is over or under the place `at`, `now` seconds since the
-    /// start, and the way out of it there.
-    fn high(&self, at: Place, now: f64) -> (f64, V3);
+    /// start, as something `across` big from its middle feels it, and the way
+    /// out of it there.
+    fn high(&self, at: Place, now: f64, across: f32) -> (f64, V3);
+
+    /// How fast the water at the place `at` goes with it, besides its current.
+    fn goes(&self, at: Place, now: f64, across: f32) -> V3 {
+        let _ = (at, now, across);
+        V3::ZERO
+    }
+
+    /// Whether it never leaves in peace what's `deep` under it.
+    fn stirs(&self, deep: f32) -> bool {
+        let _ = deep;
+        false
+    }
+
+    /// How far it may be over how high it is when it's calm.
+    fn over(&self) -> f32 {
+        0.0
+    }
 }
 
 /// A flat one, this high.
@@ -266,7 +284,7 @@ pub trait Surface: std::fmt::Debug + Send + Sync {
 pub struct Flat(pub f64);
 
 impl Surface for Flat {
-    fn high(&self, _: Place, _: f64) -> (f64, V3) {
+    fn high(&self, _: Place, _: f64, _: f32) -> (f64, V3) {
         (self.0, V3::UP)
     }
 }
@@ -275,8 +293,8 @@ impl Surface for Flat {
 /// it by the side it shows, and is moved out of the way.
 #[derive(Debug, Clone)]
 pub struct Water {
-    /// Where: its sides and how far down it goes. How high it is, its surface
-    /// says.
+    /// Where: its sides and how far down it goes, its top as high as its
+    /// surface is when it's calm. How high it is now, that says.
     pub room: Room,
     /// Its surface.
     pub surface: Arc<dyn Surface>,
@@ -303,11 +321,14 @@ impl Water {
 
 impl Force for Water {
     fn reaches(&self) -> Option<Bounds> {
-        self.room.bounds()
+        let over = V3::UP * self.surface.over();
+        self.room
+            .bounds()
+            .map(|b| Bounds::new(b.low, b.high + over))
     }
 
     fn felt(&self, who: &Who<'_>) -> Felt {
-        let (high, up) = self.surface.high(who.at, who.now);
+        let (high, up) = self.surface.high(who.at, who.now, who.reach);
         // How far out of the slanting surface its middle is.
         let level = Level {
             up,
@@ -320,7 +341,7 @@ impl Force for Water {
         }
         let heavy = most(self.heavy, 0.0) * share;
         let flow = Flow {
-            goes: self.current,
+            goes: self.current + self.surface.goes(who.at, who.now, who.reach),
             heavy,
             thick: most(self.thick, 0.0),
         };
@@ -328,13 +349,29 @@ impl Force for Water {
         if under.room <= 0.0 {
             return Felt::default();
         }
-        pushed.with(&under.held_up(&level, heavy, who.pull))
+        // A slope of water pushes down along itself too.
+        let pull = if up == V3::UP {
+            who.pull
+        } else {
+            up * -who.pull.length()
+        };
+        let mut felt = pushed.with(&under.held_up(
+            &level,
+            heavy,
+            pull,
+            [who.moving - flow.goes, who.spinning],
+        ));
+        felt.restless = self.surface.stirs(level.high - who.reach);
+        felt
     }
 
     fn deep(&self, at: Place, now: f64) -> Option<f32> {
-        let (high, up) = self.surface.high(at, now);
+        let (high, up) = self.surface.high(at, now, 0.0);
         let deep = (high - at.y) as f32 * up.y;
-        (deep > 0.0 && self.room.deep(at, true) > 0.0).then_some(deep)
+        // On the top of a wave it's over its room.
+        let in_room = at.moved(V3::UP * -self.surface.over());
+        let is_in = self.room.deep(at, true) > 0.0 || self.room.deep(in_room, true) > 0.0;
+        (deep > 0.0 && is_in).then_some(deep)
     }
 
     fn copy(&self) -> Box<dyn Force> {

@@ -8,7 +8,7 @@ use crate::ui::fields::{self, Axis, Number};
 use crate::ui::widgets;
 use eframe::egui::{self, Color32};
 use game::areas::{HARDEST, MOST, What};
-use game::areas3::Area3;
+use game::areas3::{Area3, HIGHEST_WAVES, LONGS};
 use game::in3d::{In3d, Place3, SIZES, along};
 
 /// What an area may do, the one asked for most first.
@@ -68,7 +68,7 @@ pub(super) fn carry(own: &mut Area3, before: &Area3, after: &Area3, dragged: boo
             }
         )+ };
     }
-    carry!(strength round reach adds heavy colour layers ball off);
+    carry!(strength round reach adds heavy waves long heading colour layers ball off);
 }
 
 /// Draws the room of `area`, standing at `place`, and which way it goes.
@@ -265,6 +265,24 @@ fn area_rows(ui: &mut egui::Ui, rows: &mut Rows<'_>, area: &mut Area3, layers: &
             rows.number(ui, ("Heavy", " t/m³"), &mut area.heavy, [0.0, MOST]);
             rows.three(ui, "Flows", ways, &mut area.way, any);
             rows.number(ui, ("Thick", ""), &mut area.strength, [0.0, MOST]);
+            rows.number(
+                ui,
+                ("Waves", " m high"),
+                &mut area.waves,
+                [0.0, HIGHEST_WAVES],
+            );
+            if area.waves > 0.0 {
+                rows.number(ui, ("Long", " m"), &mut area.long, LONGS);
+                rows.number(ui, ("Head", "°"), &mut area.heading, [-360.0, 360.0]);
+                let most = area.highest_waves();
+                if area.waves > most + 0.005 {
+                    let words = format!(
+                        "Waves this long break when they're higher than {:.2} m, so that's how high they get.",
+                        most
+                    );
+                    widgets::sentence(ui, &words);
+                }
+            }
             fields::row(ui, "Colour", |ui| {
                 let changed = || {
                     rows.pending.step = Some(rows.picked.change("area"));
