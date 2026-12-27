@@ -181,7 +181,10 @@ impl Context {
             .world
             .run_characters(&frame, seconds, self.per_unit, self.time());
         self.changed.extend(moved);
-        for (id, what) in did {
+        self.world.look_round3(&frame, seconds);
+        let (moved, more) = self.world.run_characters3(&frame, seconds);
+        self.changed.extend(moved);
+        for (id, what) in did.into_iter().chain(more) {
             self.told.push((
                 id,
                 Told {

@@ -216,7 +216,10 @@ impl Editor {
         self.pixels = project.file.game.pixels();
         self.ticks_per_second = project.file.game.ticks();
         self.rules = project.file.game.rules();
-        self.actions = crate::project::actions_from(project.file.actions.as_deref());
+        self.actions = match &project.file.actions {
+            None if project.file.in_3d => game::input::Actions::in_3d(),
+            saved => crate::project::actions_from(saved.as_deref()),
+        };
         self.snapping = snapping::Snapping::from_kept(&project.file.grid);
         self.input_page = input_page::InputPage::default();
         self.project = Some(project);

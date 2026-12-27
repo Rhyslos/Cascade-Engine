@@ -17,6 +17,7 @@ mod between;
 mod camera_areas;
 mod changes_panel;
 mod character_card;
+mod character_card3d;
 mod clip_hitboxes;
 mod clip_sounds;
 mod clips_page;
@@ -68,6 +69,7 @@ mod frame_picker;
 mod graphics_page;
 mod handles3d;
 mod headless;
+mod held_mouse;
 mod importing;
 mod input_devices_page;
 mod joint_card;
@@ -360,6 +362,8 @@ pub(crate) struct Editor {
     /// Where the Game tab showed the game last frame, and how its points
     /// go to the world's: the game's mouse is placed by it as events come.
     game_seen: Option<(egui::Rect, viewport::View)>,
+    /// The mouse, while a game in 3D holds it.
+    held_mouse: held_mouse::HeldMouse,
     /// The folder a file being made now goes in, while it's made.
     making_in: Option<String>,
     /// The computer's window for picking files to bring in, while open.
@@ -730,6 +734,7 @@ impl Editor {
             focus_last: None,
             typing_last: false,
             game_seen: None,
+            held_mouse: held_mouse::HeldMouse::default(),
             making_in: None,
             import_window: importing::ImportWindow::default(),
             library_room: egui::Rect::NOTHING,

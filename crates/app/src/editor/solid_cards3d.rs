@@ -58,15 +58,39 @@ fn differs<T: PartialEq>(
     all.any(|v| Some(v) != first)
 }
 
-/// One number's row: whether it's held.
-struct Rows<'a> {
+/// A card's rows, and what's changed with them.
+pub(super) struct Rows<'a> {
     pending: &'a mut Pending,
     picked: &'a Picked,
     holding: bool,
 }
 
-impl Rows<'_> {
-    fn number(
+impl<'a> Rows<'a> {
+    pub(super) fn new(pending: &'a mut Pending, picked: &'a Picked) -> Self {
+        Self {
+            pending,
+            picked,
+            holding: false,
+        }
+    }
+
+    /// Whether a field's held.
+    pub(super) fn holding(&self) -> bool {
+        self.holding
+    }
+
+    /// Notes a change made with `r`, to `what`.
+    pub(super) fn note(&mut self, r: &egui::Response, what: &str) {
+        self.holding |= self.pending.note(r, || self.picked.change(what));
+    }
+
+    /// Notes a finished change to `what`.
+    pub(super) fn step(&mut self, what: &str) {
+        self.pending.step = Some(self.picked.change(what));
+    }
+
+    /// One number's row: its label, unit and what a change is called.
+    pub(super) fn number(
         &mut self,
         ui: &mut egui::Ui,
         (label, unit, what): (&str, &'static str, &str),
@@ -108,11 +132,7 @@ impl Editor {
     ) -> bool {
         let running = self.game.is_some();
         let world = &self.world;
-        let mut rows = Rows {
-            pending: &mut self.pending,
-            picked,
-            holding: false,
-        };
+        let mut rows = Rows::new(&mut self.pending, picked);
         // Of what it's solid as: its shape, or what's wrapped round its model.
         let of_shape = now.shape.as_ref().map(|s| {
             let [w, h, d] = s.size;

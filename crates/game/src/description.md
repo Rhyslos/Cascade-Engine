@@ -83,6 +83,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `rays.rs` | The first thing along a line. |
 | `zones.rs` | Trigger zones: who's inside. |
 | `character.rs` | The ready-made character, side-on and from above. |
+| `character3.rs` | The ready-made character of a 3D level (running, jumping, stairs, pushing, swimming) and the camera that goes round what it's in. How it's moved is `physics3d`'s `walker.rs`. |
 | `projectiles.rs` | Things that fly and hit. |
 | `hitboxes.rs` | What a clip's hitboxes strike. |
 | `paths.rs` | Paths, and following one. |

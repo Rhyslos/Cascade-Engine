@@ -1,0 +1,419 @@
+use super::*;
+use crate::areas3::Area3;
+use crate::in3d::{Camera3, In3d, Is3, Shape3};
+use crate::input::{Actions, Devices};
+use crate::solid3::{Body3, Collider3};
+use crate::world::Transform;
+
+const TICK: f32 = 1.0 / 60.0;
+
+fn add(world: &mut World, name: &str, is: In3d) -> EntityId {
+    let id = world.spawn(name, Transform::at([0.0; 2]));
+    world.get_mut(id).unwrap().in3d = Some(Box::new(is));
+    id
+}
+
+fn solid(is: Is3, size: V3, at: V3) -> In3d {
+    In3d {
+        shape: Some(Shape3 {
+            is,
+            size,
+            ..Shape3::default()
+        }),
+        collider: Some(Collider3::default()),
+        ..In3d::at(at)
+    }
+}
+
+struct Game {
+    world: World,
+    hero: EntityId,
+    keys: Devices,
+    actions: Actions,
+    did: Vec<Did>,
+}
+
+impl Game {
+    /// A floor with its top at 0, a hero at `at` and a camera that goes round
+    /// him.
+    fn new(at: V3) -> Self {
+        let mut world = World::default();
+        add(
+            &mut world,
+            "Floor",
+            solid(Is3::Box, [60.0, 1.0, 60.0], [0.0, -1.0, 0.0]),
+        );
+        let hero = add(
+            &mut world,
+            "Hero",
+            In3d {
+                character: Some(Box::default()),
+                ..In3d::at(at)
+            },
+        );
+        let camera = add(
+            &mut world,
+            "Camera",
+            In3d {
+                turn: [15.0, 0.0, 0.0],
+                camera: Some(Camera3 {
+                    round: Some(Round3::default()),
+                    ..Camera3::default()
+                }),
+                ..In3d::at([0.0, 2.5, -4.0])
+            },
+        );
+        world.set_parent(camera, Some(hero)).unwrap();
+        Self {
+            world,
+            hero,
+            keys: Devices::default(),
+            actions: Actions::default(),
+            did: Vec::new(),
+        }
+    }
+
+    fn tick(&mut self) {
+        let frame = self.keys.sample(&self.actions);
+        self.world.look_round3(&frame, TICK);
+        let (_, did) = self.world.run_characters3(&frame, TICK);
+        self.did.extend(did.into_iter().map(|(_, did)| did));
+        self.world.step_bodies3(TICK);
+        self.world.follow_round3(TICK);
+    }
+
+    fn ticks(&mut self, count: usize) {
+        for _ in 0..count {
+            self.tick();
+        }
+    }
+
+    fn at(&self) -> V3 {
+        self.world.place3(self.hero).unwrap().at
+    }
+
+    fn goes(&self) -> Goes3 {
+        let is = self.world.in3d(self.hero).unwrap();
+        is.character.as_ref().unwrap().going.unwrap()
+    }
+}
+
+fn near(a: V3, b: V3, by: f32) -> bool {
+    length(crate::in3d::along(a, b, -1.0)) <= by
+}
+
+#[test]
+fn it_runs_the_way_the_camera_looks_and_faces_it() {
+    let mut game = Game::new([0.0; 3]);
+    game.ticks(10);
+    assert!(
+        near(game.at(), [0.0; 3], 0.002) && game.goes().ground,
+        "{:?}",
+        game.at()
+    );
+    assert!(
+        game.did.is_empty(),
+        "put in the level it doesn't land: {:?}",
+        game.did
+    );
+    game.keys.set("W", true);
+    game.ticks(60);
+    let at = game.at();
+    assert!(at[2] > 4.5 && at[2] < 5.0 && at[0].abs() < 0.01, "{at:?}");
+    // The camera a quarter round to the right: forward is right then.
+    let camera = game.world.camera3().unwrap();
+    game.keys.move_mouse([600.0, 0.0]);
+    game.ticks(60);
+    let on = game.at();
+    assert!(on[0] > 4.5 && (on[2] - at[2]).abs() < 0.4, "{on:?}");
+    let faces = game.world.place3(game.hero).unwrap().turn.0[2];
+    assert!(near(faces, [1.0, 0.0, 0.0], 0.01), "{faces:?}");
+    // And it's behind him still, as far off, though he turned.
+    let from = game.world.place3(camera).unwrap();
+    assert!((from.at[0] - on[0] + 4.35).abs() < 0.05, "{from:?} {on:?}");
+    assert!(
+        (from.at[1] - 1.5 - 4.5 * 15f32.to_radians().sin()).abs() < 0.02,
+        "{from:?}"
+    );
+    game.keys.set("W", false);
+    game.ticks(30);
+    assert!(pace(&game.goes()) < 1.0e-3);
+}
+
+#[test]
+fn it_jumps_as_high_as_its_card_says_and_lands() {
+    let mut game = Game::new([0.0; 3]);
+    game.ticks(5);
+    game.keys.set("Space", true);
+    let mut highest: f32 = 0.0;
+    for _ in 0..60 {
+        game.tick();
+        highest = highest.max(game.at()[1]);
+    }
+    assert!((highest - 1.3).abs() < 0.1, "{highest}");
+    assert_eq!(game.did, vec![Did::Jumped, Did::Landed]);
+    // Let go early it goes lower.
+    game.keys.set("Space", false);
+    game.ticks(5);
+    game.keys.set("Space", true);
+    game.ticks(3);
+    game.keys.set("Space", false);
+    let mut lower: f32 = 0.0;
+    for _ in 0..60 {
+        game.tick();
+        lower = lower.max(game.at()[1]);
+    }
+    assert!(lower > 0.2 && lower < 0.9, "{lower}");
+}
+
+#[test]
+fn it_walks_up_stairs_and_ramps_pushes_crates_and_stops_at_walls() {
+    let mut game = Game::new([0.0; 3]);
+    let world = &mut game.world;
+    add(
+        world,
+        "Stairs",
+        solid(Is3::Stairs, [4.0, 1.8, 3.0], [0.0, 0.0, 4.0]),
+    );
+    add(
+        world,
+        "Landing",
+        solid(Is3::Box, [4.0, 1.8, 4.0], [0.0, 0.0, 7.5]),
+    );
+    let mut crated = solid(Is3::Box, [0.6; 3], [0.0, 1.8, 7.0]);
+    crated.body = Some(Body3::default());
+    let crated = add(world, "Crate", crated);
+    add(
+        world,
+        "Wall",
+        solid(Is3::Box, [4.0, 3.0, 1.0], [0.0, 1.8, 9.8]),
+    );
+    game.keys.set("W", true);
+    game.ticks(80);
+    assert!(
+        (game.at()[1] - 1.8).abs() < 0.01 && game.goes().ground,
+        "{:?}",
+        game.at()
+    );
+    game.ticks(240);
+    // The crate's against the wall, and he against the crate.
+    let stands = game.world.place3(crated).unwrap();
+    assert!((stands.at[2] - 9.0).abs() < 0.05, "{stands:?}");
+    assert!((game.at()[2] - 8.4).abs() < 0.05, "{:?}", game.at());
+}
+
+#[test]
+fn it_swims_floats_and_climbs_out() {
+    let mut game = Game::new([0.0; 3]);
+    game.world.in3d(game.hero).unwrap();
+    let world = &mut game.world;
+    // A pool 3 deep round him, with a bank 3.2 high ahead.
+    let water = Area3 {
+        size: [20.0, 3.0, 20.0],
+        ..Area3::default()
+    };
+    add(
+        world,
+        "Water",
+        In3d {
+            area: Some(Box::new(water)),
+            ..In3d::at([0.0; 3])
+        },
+    );
+    add(
+        world,
+        "Bank",
+        solid(Is3::Box, [20.0, 3.2, 10.0], [0.0, 0.0, 9.0]),
+    );
+    game.ticks(300);
+    // Up from the bottom, to float.
+    let floats = 3.0 - FLOATS * 1.8;
+    assert!(
+        (game.at()[1] - floats).abs() < 0.05 && game.goes().swims,
+        "{:?}",
+        game.at()
+    );
+    game.keys.set("W", true);
+    let mut was = game.at();
+    for _ in 0..200 {
+        game.tick();
+        let up = game.at()[1] - was[1];
+        assert!(up < 0.45, "climbing, not leaping: {up}");
+        was = game.at();
+    }
+    let at = game.at();
+    assert!((at[1] - 3.2).abs() < 0.02 && at[2] > 4.3, "{at:?}");
+    assert!(!game.goes().swims && game.goes().ground);
+}
+
+#[test]
+fn the_camera_comes_nearer_rather_than_going_into_a_wall() {
+    let mut game = Game::new([0.0; 3]);
+    add(
+        &mut game.world,
+        "Wall",
+        solid(Is3::Box, [10.0, 6.0, 1.0], [0.0, 0.0, -2.5]),
+    );
+    game.ticks(5);
+    let camera = game.world.camera3().unwrap();
+    let at = game.world.place3(camera).unwrap().at;
+    assert!(at[2] > -1.85 && at[2] < -1.5, "{at:?}");
+    // And goes back out where there's room.
+    game.keys.move_mouse([1200.0, 0.0]);
+    game.ticks(90);
+    let at = game.world.place3(camera).unwrap().at;
+    assert!((at[2] - 4.35).abs() < 0.05, "{at:?}");
+}
+
+#[test]
+fn what_it_is_is_written_and_read_back_and_problems_are_told() {
+    let is = In3d {
+        character: Some(Box::new(Character3 {
+            high: 1.2,
+            ..Character3::default()
+        })),
+        camera: Some(Camera3 {
+            round: Some(Round3::default()),
+            ..Camera3::default()
+        }),
+        ..In3d::at([1.0, 2.0, 3.0])
+    };
+    let mut world = World::default();
+    let id = add(&mut world, "Hero", is.clone());
+    let back = crate::level::read(&crate::level::write(&world)).unwrap();
+    assert_eq!(back.in3d(id), Some(&is));
+    assert!(crate::in3d::problem(&is).is_none());
+    let wrong = |change: fn(&mut Character3)| {
+        let mut c = Character3::default();
+        change(&mut c);
+        character3_problem(&c)
+    };
+    assert!(wrong(|_| {}).is_none());
+    assert!(wrong(|c| c.wide = 3.0).is_some());
+    assert!(wrong(|c| c.steepest = 88.0).is_some());
+    assert!(wrong(|c| c.climbs = 9.0).is_some());
+    assert!(wrong(|c| c.weight = 0.0).is_some());
+    assert!(wrong(|c| c.run_speed = f32::NAN).is_some());
+    assert!(
+        round3_problem(&Round3 {
+            between: [10.0, -10.0],
+            ..Round3::default()
+        })
+        .is_some()
+    );
+}
+
+impl Game {
+    /// Walks straight towards `to`, for `ticks` at most: whether it got there.
+    fn heads_for(&mut self, to: [f32; 2], ticks: usize) -> bool {
+        let camera = self.world.camera3().unwrap();
+        self.keys.set("W", true);
+        for _ in 0..ticks {
+            let at = self.at();
+            let by = [to[0] - at[0], to[1] - at[2]];
+            if length([by[0], 0.0, by[1]]) < 0.15 {
+                self.keys.set("W", false);
+                return true;
+            }
+            let is = self.world.state_mut(camera).unwrap().in3d.as_deref_mut();
+            let round = is.unwrap().camera.as_mut().unwrap().round.as_mut().unwrap();
+            let now = round.now.get_or_insert_default();
+            now.round = angle_of(by[0], by[1]).to_degrees();
+            self.tick();
+        }
+        self.keys.set("W", false);
+        false
+    }
+}
+
+#[test]
+fn the_sample_course_can_be_walked() {
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../samples/course/main.clevel"
+    );
+    let world = crate::level::read(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let hero = world.having(crate::kinds::Kind::Character3)[0];
+    let start = Game {
+        world,
+        hero,
+        keys: Devices::default(),
+        actions: Actions::default(),
+        did: Vec::new(),
+    };
+    let new = || Game {
+        world: start.world.clone(),
+        did: Vec::new(),
+        keys: Devices::default(),
+        actions: Actions::default(),
+        hero,
+    };
+    // Each way, and how high its feet are at the end of each stretch.
+    type Way<'a> = (&'a str, &'a [([f32; 2], f32)]);
+    let ways: [Way<'_>; 4] = [
+        ("low stairs", &[([-4.0, 3.0], 0.0), ([-4.0, 13.0], 2.4)]),
+        (
+            "middle stairs and down the slope",
+            &[([-1.0, 3.0], 0.0), ([-1.0, 13.0], 2.4), ([-1.0, 24.0], 0.0)],
+        ),
+        ("high stairs", &[([2.0, 3.0], 0.0), ([2.0, 13.0], 2.4)]),
+        (
+            "easy slope and beam",
+            &[
+                ([-6.5, 2.0], 0.0),
+                ([-9.0, 4.5], 0.0),
+                ([-9.0, 13.0], 2.6),
+                ([-4.0, 13.0], 2.4),
+            ],
+        ),
+    ];
+    for (name, way) in &ways {
+        let mut game = new();
+        for (to, high) in *way {
+            assert!(game.heads_for(*to, 600), "{name}, {to:?}: {:?}", game.at());
+            assert!(
+                (game.at()[1] - high).abs() < 0.05,
+                "{name}: {:?}",
+                game.at()
+            );
+        }
+    }
+    // Up what's as steep as it manages, and not what's steeper.
+    let mut game = new();
+    assert!(game.heads_for([-8.0, 2.8], 600) && game.heads_for([-12.2, 6.0], 600));
+    assert!(game.heads_for([-12.2, 13.0], 600), "{:?}", game.at());
+    let mut game = new();
+    assert!(game.heads_for([-8.0, 2.8], 600) && game.heads_for([-15.4, 8.0], 600));
+    assert!(
+        !game.heads_for([-15.4, 13.0], 300) && game.at()[1] < 0.3,
+        "{:?}",
+        game.at()
+    );
+    // Into the pool and out on the far side.
+    let mut game = new();
+    for to in [
+        [4.0, 1.5],
+        [3.4, 8.0],
+        [10.5, 8.5],
+        [10.5, 16.5],
+        [15.5, 19.0],
+    ] {
+        assert!(game.heads_for(to, 900), "{to:?}: {:?}", game.at());
+    }
+    assert!(game.goes().swims, "{:?}", game.at());
+    assert!(game.heads_for([15.5, 24.0], 900), "{:?}", game.at());
+    assert!(
+        game.at()[1].abs() < 0.05 && game.goes().ground,
+        "{:?}",
+        game.at()
+    );
+    // Over the rough ground, on its feet nearly all the way.
+    let mut game = new();
+    assert!(game.heads_for([-20.0, 0.0], 900) && game.heads_for([-26.0, 2.5], 900));
+    let mut off = 0;
+    for z in 3..13 {
+        assert!(game.heads_for([-26.7, z as f32], 200), "{:?}", game.at());
+        off += usize::from(!game.goes().ground);
+    }
+    assert!(off <= 1, "off the ground {off} times");
+}

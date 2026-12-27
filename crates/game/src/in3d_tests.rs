@@ -204,7 +204,10 @@ fn a_3d_level_opens_as_it_was_saved() {
         &mut world,
         "Camera",
         In3d {
-            camera: Some(Camera3 { angle: 60.0 }),
+            camera: Some(Camera3 {
+                angle: 60.0,
+                round: Some(crate::character3::Round3::default()),
+            }),
             ..In3d::at([0.1, 2.0, -5.0])
         },
     );

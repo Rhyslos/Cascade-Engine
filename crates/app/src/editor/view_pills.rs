@@ -126,6 +126,10 @@ impl Editor {
         // game is clicked.
         let words = if ui.ctx().text_edit_focused() {
             "Typing outside the game · click the game to give it the mouse and keys"
+        } else if self.held_mouse.is_held() {
+            "The mouse looks round · Esc takes it back · Shift + Esc to let go"
+        } else if self.in_3d() && self.world.wants_mouse3() {
+            "Click here to look round with the mouse · Shift + Esc to let go"
         } else {
             "The game has the mouse and keys · Shift + Esc to let go"
         };

@@ -442,6 +442,13 @@ impl Walker {
         done
     }
 
+    /// Whether there's something to stand on in its way `by` from `feet`, up to
+    /// `reach` over them, that it could climb onto.
+    pub fn bank(&self, space: &Space, feet: Place, by: V3, reach: f32, among: &Among<'_>) -> bool {
+        self.onto(space, feet, v3(by.x, 0.0, by.z), reach, among)
+            .is_some()
+    }
+
     /// Moves it from `feet` by `by` through water or air, any way, along what
     /// it meets; out of the water onto a step where there's one in its way.
     pub fn float(&self, space: &Space, feet: Place, by: V3, among: &Among<'_>) -> Walked {
@@ -464,8 +471,7 @@ impl Walker {
             let ahead = v3(left.x, 0.0, left.z);
             if !self.is_level(hit.out)
                 && hit.out.y > -0.1
-                && let Some((to, _, on)) =
-                    self.onto(space, now, ahead, self.step + CLIMBS * self.high, among)
+                && let Some((to, _, on)) = self.onto(space, now, ahead, self.step, among)
             {
                 done.on = Some(on);
                 now = to;
@@ -589,9 +595,6 @@ impl Walker {
         }
     }
 }
-
-/// How much of its height more than a step it climbs out of the water.
-const CLIMBS: f32 = 0.25;
 
 #[cfg(test)]
 #[path = "walker_tests.rs"]

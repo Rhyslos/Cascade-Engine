@@ -430,7 +430,7 @@ impl Editor {
                     [
                         (Icon::Empty, "Empty entity", Some(Command::AddEntity)),
                         (Icon::Cube, "Box", Some(Command::AddShape(Is3::Box))),
-                        (Icon::Sun, "Sun and sky", Some(Command::AddSun)),
+                        (Icon::Person, "Character", Some(Command::AddCharacter)),
                         (Icon::Camera, "Camera", Some(Command::AddCamera)),
                     ]
                 } else {

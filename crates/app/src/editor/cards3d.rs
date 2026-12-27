@@ -89,6 +89,14 @@ pub(super) fn carried3(own: &In3d, before: &In3d, after: &In3d, dragged: bool) -
         (own, Some(_), None) => *own = None,
         _ => {}
     }
+    match (&mut now.character, &before.character, &after.character) {
+        (Some(own), Some(before), Some(after)) => {
+            super::character_card3d::carry(own, before, after);
+        }
+        (own @ None, None, Some(after)) => *own = Some(after.clone()),
+        (own, Some(_), None) => *own = None,
+        _ => {}
+    }
     match (&mut now.area, &before.area, &after.area) {
         (Some(own), Some(before), Some(after)) => {
             super::area_card3d::carry(own, before, after, dragged);
@@ -162,6 +170,7 @@ impl Editor {
         let (mut holding, dragged) = self.place_card3(ui, &picked, &mut after);
         holding |= self.shape_card3(ui, &picked, &mut after);
         self.model_card3(ui, &picked, &mut after);
+        holding |= self.character_card3(ui, &picked, &mut after);
         holding |= self.area_card3(ui, &picked, &mut after);
         holding |= self.solid_cards3(ui, &picked, &mut after);
         if !picked.many() {
@@ -218,7 +227,11 @@ impl Editor {
             ("Model", after.model.is_none() && !models.is_empty()),
             ("Area", after.area.is_none()),
             ("Collider", after.collider.is_none()),
-            ("Body", after.body.is_none()),
+            ("Body", after.body.is_none() && after.character.is_none()),
+            (
+                "Character",
+                after.character.is_none() && after.body.is_none(),
+            ),
             (
                 "Sun and sky",
                 !picked.many() && after.sun.is_none() && sun_of(&self.world).is_none(),
@@ -262,6 +275,7 @@ impl Editor {
                                 after.body = Some(Body3::default());
                                 after.collider.get_or_insert_default();
                             }
+                            "Character" => after.character = Some(Box::default()),
                             "Sun and sky" => after.sun = Some(Sun3::default()),
                             "Camera" => after.camera = Some(Camera3::default()),
                             _ => {
@@ -588,6 +602,10 @@ impl Editor {
         picked: &Picked,
         now: &mut In3d,
     ) -> bool {
+        let parent = self.world.get(id).and_then(|e| e.parent());
+        let parent = parent.and_then(|p| self.world.get(p));
+        let inside = parent.map(|p| p.name.clone());
+        let actions = &self.actions;
         let pending = &mut self.pending;
         let Some(camera) = &mut now.camera else {
             return false;
@@ -625,6 +643,15 @@ impl Editor {
                     here = widgets::plain(ui, "Put it where I look from").clicked();
                     through = widgets::plain(ui, "Look from it").clicked();
                 });
+                let mut rows = super::solid_cards3d::Rows::new(pending, picked);
+                super::character_card3d::round_rows(
+                    ui,
+                    &mut rows,
+                    actions,
+                    camera,
+                    inside.as_deref(),
+                );
+                holding |= rows.holding();
             },
         );
         if remove {

@@ -4,6 +4,7 @@
 //! then x, then y. Its 2D place isn't used.
 
 use crate::areas3::{Area3, area3_problem};
+use crate::character3::{Character3, Round3, character3_problem, round3_problem};
 use crate::solid3::{Body3, Collider3, body_problem, collider_problem};
 use crate::world::{EntityId, World};
 use physics::maths::{angle_of, sine_and_cosine};
@@ -579,11 +580,17 @@ pub struct Camera3 {
     /// How much it sees from top to bottom, in degrees.
     #[serde(with = "crate::short")]
     pub angle: f32,
+    /// It goes round what it's in, turned by the player.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub round: Option<Round3>,
 }
 
 impl Default for Camera3 {
     fn default() -> Self {
-        Self { angle: 50.0 }
+        Self {
+            angle: 50.0,
+            round: None,
+        }
     }
 }
 
@@ -615,6 +622,9 @@ pub struct In3d {
     /// It falls, or is moved by hand.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<Body3>,
+    /// It walks, jumps and swims by itself, as the player asks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub character: Option<Box<Character3>>,
     /// It's the sun and the sky.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sun: Option<Sun3>,
@@ -649,6 +659,7 @@ impl In3d {
             area: None,
             collider: None,
             body: None,
+            character: None,
             sun: None,
             camera: None,
         }
@@ -690,6 +701,7 @@ impl In3d {
         self.area.clone_from(&other.area);
         self.collider.clone_from(&other.collider);
         self.body.clone_from(&other.body);
+        self.character.clone_from(&other.character);
         self.sun.clone_from(&other.sun);
         self.camera.clone_from(&other.camera);
     }
@@ -704,6 +716,7 @@ impl In3d {
             area: is.area.clone(),
             collider: is.collider.clone(),
             body: is.body.clone(),
+            character: is.character.clone(),
             ..Self::default()
         };
         kept(self) == kept(other)
@@ -792,6 +805,9 @@ pub fn problem(is: &In3d) -> Option<String> {
     if let Some(why) = is.body.as_ref().and_then(body_problem) {
         return Some(why);
     }
+    if let Some(why) = is.character.as_deref().and_then(character3_problem) {
+        return Some(why);
+    }
     if let Some(sun) = &is.sun {
         if ![sun.colour, sun.sky, sun.foot].iter().all(shares) {
             return Some("the sun's and the sky's colours are three numbers from 0 to 1".into());
@@ -807,7 +823,8 @@ pub fn problem(is: &In3d) -> Option<String> {
     if angle.is_some_and(|a| !(1.0..=170.0).contains(&a)) {
         return Some("a camera sees from 1 to 170 degrees".into());
     }
-    None
+    let round = is.camera.as_ref().and_then(|c| c.round.as_ref());
+    round.and_then(round3_problem)
 }
 
 /// Something met by a line through the level.
@@ -988,6 +1005,10 @@ impl World {
         let is = self.in3d(id)?;
         let size = is.shape.as_ref().map(|shape| shape.size);
         let size = size.or_else(|| Some(is.area.as_deref()?.size));
+        let size = size.or_else(|| {
+            let c = is.character.as_deref()?;
+            Some([c.wide, c.high, c.wide])
+        });
         let shape = size.map(|[w, h, d]| [[-w / 2.0, 0.0, -d / 2.0], [w / 2.0, h, d / 2.0]]);
         match (shape, self.shell(id).map(|s| s.shell().bounds())) {
             (Some([a, b]), Some([c, d])) => Some([

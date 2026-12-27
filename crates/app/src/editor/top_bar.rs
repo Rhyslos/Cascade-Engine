@@ -460,8 +460,8 @@ impl Editor {
         self.grid_ribbon(row);
     }
 
-    /// Create's buttons in a 3D game, after Entity: a shape, the sun and a
-    /// camera.
+    /// Create's buttons in a 3D game, after Entity: a shape, an area, a
+    /// character, the sun and a camera.
     fn create3(&mut self, row: &mut egui::Ui, command: &mut Option<Command>) {
         let shape = ribbon::row(row, Icon::Cube, "Shape");
         egui::Popup::menu(&shape).show(|ui| {
@@ -488,6 +488,13 @@ impl Editor {
         });
         area.on_hover_text(
             "Add a room that does something to what's in it: water, wind, its own gravity…",
+        );
+        let hero = ribbon::row(row, Icon::Person, "Character");
+        if hero.clicked() {
+            *command = Some(Command::AddCharacter);
+        }
+        hero.on_hover_text(
+            "Add someone the player walks, runs, jumps and swims with, and a camera that goes round them",
         );
         let sun = ribbon::row(row, Icon::Sun, "Sun");
         if sun.clicked() {

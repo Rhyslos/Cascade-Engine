@@ -201,8 +201,8 @@ struct Drawn {
     /// The pictures it has pointed with, ready to be pointed with again: none
     /// for one that can't be.
     pointers: Vec<(PointerPicture, Option<CustomCursor>)>,
-    /// Whether the mouse is kept inside it.
-    kept_inside: bool,
+    /// How the mouse is held in it.
+    held: CursorGrabMode,
     /// Whether it moved or changed size since its place was noted.
     moved: bool,
     /// Whether the window is there to be seen: only once it has something in
@@ -441,9 +441,12 @@ impl Player {
             self.chosen = chosen;
             drawn.show_as(&self.settings);
         }
-        drawn.keep_inside(
-            self.file.mouse.keep_inside && self.full_screen && drawn.window.has_focus(),
-        );
+        let in_front = drawn.window.has_focus();
+        drawn.hold(match self.file.mouse.keep_inside && self.full_screen {
+            _ if in_front && game.holds_mouse() => CursorGrabMode::Locked,
+            true if in_front => CursorGrabMode::Confined,
+            _ => CursorGrabMode::None,
+        });
         let pointer = game.pointer_picture().cloned();
         if pointer != drawn.pointer || std::mem::take(&mut drawn.entered) {
             drawn.point_with(events, pointer, |id| game.picture_file(id));
@@ -611,6 +614,19 @@ impl ApplicationHandler for Player {
         }
     }
 
+    fn device_event(
+        &mut self,
+        _: &ActiveEventLoop,
+        _: winit::event::DeviceId,
+        event: winit::event::DeviceEvent,
+    ) {
+        if let winit::event::DeviceEvent::MouseMotion { delta } = event
+            && let Some(drawn) = self.drawn.as_mut()
+        {
+            drawn.input.on_mouse_motion(delta);
+        }
+    }
+
     fn window_event(&mut self, events: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         let switch = self.is_switch(&event);
         let Some(drawn) = self.drawn.as_mut().filter(|d| d.window.id() == id) else {
@@ -712,7 +728,7 @@ impl Drawn {
             pointer: None,
             entered: false,
             pointers: Vec::new(),
-            kept_inside: false,
+            held: CursorGrabMode::None,
             moved: true,
             seen: false,
             maximised: false,
@@ -733,17 +749,19 @@ impl Drawn {
         }
     }
 
-    /// Keeps the mouse inside the window, or lets it out.
-    fn keep_inside(&mut self, on: bool) {
-        if on != self.kept_inside {
-            self.kept_inside = on;
-            let how = if on {
-                CursorGrabMode::Confined
-            } else {
-                CursorGrabMode::None
-            };
-            // A desktop that can't leaves it free.
-            let _ = self.window.set_cursor_grab(how);
+    /// Holds the mouse in place and out of sight, keeps it inside the window, or
+    /// lets it out.
+    fn hold(&mut self, how: CursorGrabMode) {
+        if how == self.held {
+            return;
+        }
+        self.held = how;
+        self.window
+            .set_cursor_visible(how != CursorGrabMode::Locked);
+        // Where it can't be held in place it's kept inside, and a desktop that
+        // can't do that either leaves it free.
+        if self.window.set_cursor_grab(how).is_err() && how == CursorGrabMode::Locked {
+            let _ = self.window.set_cursor_grab(CursorGrabMode::Confined);
         }
     }
 

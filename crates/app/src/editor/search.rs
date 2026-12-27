@@ -65,6 +65,7 @@ pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
     ),
     (Command::AddArea(What::Pull), "Add a pull", ""),
     (Command::AddArea(What::Slow), "Add thick air", ""),
+    (Command::AddCharacter, "Add a character", ""),
     (Command::AddSun, "Add the sun and sky", ""),
     (
         Command::PutDown,
@@ -247,7 +248,9 @@ impl Editor {
             | Command::New(
                 NewFile::Sprite | NewFile::Skeleton | NewFile::Effect | NewFile::TileMap,
             ) => !self.in_3d(),
-            Command::AddShape(_) | Command::AddSun | Command::PutDown => self.in_3d(),
+            Command::AddShape(_) | Command::AddCharacter | Command::AddSun | Command::PutDown => {
+                self.in_3d()
+            }
             Command::Settle => !self.running() && !self.in_3d(),
             _ => true,
         }

@@ -1,0 +1,1511 @@
+format = 2
+
+[[entity]]
+name = "Sun"
+[entity.in3d]
+position = [-4.0, 9.0, -4.0]
+turn = [45.25, 45.0, 0.0]
+[entity.in3d.sun]
+fog = 70.0
+
+[[entity]]
+name = "Hero"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.5, 1.35, 0.5]
+colour = [0.3, 0.42, 0.55]
+[entity.in3d.character]
+
+[[entity]]
+name = "Head"
+parent = 1
+[entity.in3d]
+position = [0.0, 1.38, 0.0]
+[entity.in3d.shape]
+is = "ball"
+size = [0.42, 0.42, 0.42]
+colour = [0.3, 0.42, 0.55]
+
+[[entity]]
+name = "Visor"
+parent = 2
+[entity.in3d]
+position = [0.0, 0.2, 0.17]
+[entity.in3d.shape]
+size = [0.3, 0.1, 0.12]
+colour = [0.12, 0.13, 0.15]
+
+[[entity]]
+name = "Camera"
+parent = 1
+[entity.in3d]
+position = [0.0, 2.665, -4.347]
+turn = [15.0, 0.0, 0.0]
+[entity.in3d.camera]
+angle = 55.0
+[entity.in3d.camera.round]
+
+[[entity]]
+name = "Ground"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "GroundLeft"
+parent = 5
+[entity.in3d]
+position = [-14.0, -4.0, 14.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [44.0, 4.0, 48.0]
+colour = [0.34, 0.37, 0.35]
+[entity.in3d.collider]
+
+[[entity]]
+name = "GroundNear"
+parent = 5
+[entity.in3d]
+position = [18.0, -4.0, 0.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [20.0, 4.0, 20.0]
+colour = [0.34, 0.37, 0.35]
+[entity.in3d.collider]
+
+[[entity]]
+name = "GroundFar"
+parent = 5
+[entity.in3d]
+position = [18.0, -4.0, 30.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [20.0, 4.0, 16.0]
+colour = [0.34, 0.37, 0.35]
+[entity.in3d.collider]
+
+[[entity]]
+name = "PoolFloor"
+parent = 5
+[entity.in3d]
+position = [18.0, -4.0, 16.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [20.0, 0.5, 12.0]
+colour = [0.46, 0.47, 0.5]
+[entity.in3d.collider]
+
+[[entity]]
+name = "PoolSide"
+parent = 5
+[entity.in3d]
+position = [28.5, -4.0, 16.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [1.0, 4.2, 44.0]
+colour = [0.46, 0.47, 0.5]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stairs"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "LowStair1"
+parent = 11
+[entity.in3d]
+position = [-4.0, 0.0, 7.04]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 0.15, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "LowStair2"
+parent = 11
+[entity.in3d]
+position = [-4.0, 0.0, 7.36]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 0.3, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "LowStair3"
+parent = 11
+[entity.in3d]
+position = [-4.0, 0.0, 7.68]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 0.45, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "LowStair4"
+parent = 11
+[entity.in3d]
+position = [-4.0, 0.0, 8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 0.6, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "LowStair5"
+parent = 11
+[entity.in3d]
+position = [-4.0, 0.0, 8.32]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 0.75, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "LowStair6"
+parent = 11
+[entity.in3d]
+position = [-4.0, 0.0, 8.64]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 0.9, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "LowStair7"
+parent = 11
+[entity.in3d]
+position = [-4.0, 0.0, 8.96]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 1.05, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "LowStair8"
+parent = 11
+[entity.in3d]
+position = [-4.0, 0.0, 9.28]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 1.2, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "LowStair9"
+parent = 11
+[entity.in3d]
+position = [-4.0, 0.0, 9.6]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 1.35, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "LowStair10"
+parent = 11
+[entity.in3d]
+position = [-4.0, 0.0, 9.92]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 1.5, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "LowStair11"
+parent = 11
+[entity.in3d]
+position = [-4.0, 0.0, 10.24]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 1.65, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "LowStair12"
+parent = 11
+[entity.in3d]
+position = [-4.0, 0.0, 10.56]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 1.8, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "LowStair13"
+parent = 11
+[entity.in3d]
+position = [-4.0, 0.0, 10.88]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 1.95, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "LowStair14"
+parent = 11
+[entity.in3d]
+position = [-4.0, 0.0, 11.2]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 2.1, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "LowStair15"
+parent = 11
+[entity.in3d]
+position = [-4.0, 0.0, 11.52]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 2.25, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "LowStair16"
+parent = 11
+[entity.in3d]
+position = [-4.0, 0.0, 11.84]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 2.4, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "MiddleStair1"
+parent = 11
+[entity.in3d]
+position = [-1.0, 0.0, 8.96]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 0.24, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "MiddleStair2"
+parent = 11
+[entity.in3d]
+position = [-1.0, 0.0, 9.28]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 0.48, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "MiddleStair3"
+parent = 11
+[entity.in3d]
+position = [-1.0, 0.0, 9.6]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 0.72, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "MiddleStair4"
+parent = 11
+[entity.in3d]
+position = [-1.0, 0.0, 9.92]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 0.96, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "MiddleStair5"
+parent = 11
+[entity.in3d]
+position = [-1.0, 0.0, 10.24]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 1.2, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "MiddleStair6"
+parent = 11
+[entity.in3d]
+position = [-1.0, 0.0, 10.56]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 1.44, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "MiddleStair7"
+parent = 11
+[entity.in3d]
+position = [-1.0, 0.0, 10.88]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 1.68, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "MiddleStair8"
+parent = 11
+[entity.in3d]
+position = [-1.0, 0.0, 11.2]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 1.92, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "MiddleStair9"
+parent = 11
+[entity.in3d]
+position = [-1.0, 0.0, 11.52]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 2.16, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "MiddleStair10"
+parent = 11
+[entity.in3d]
+position = [-1.0, 0.0, 11.84]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 2.4, 0.32]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "HighStair1"
+parent = 11
+[entity.in3d]
+position = [2.0, 0.0, 9.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 0.4, 0.4]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "HighStair2"
+parent = 11
+[entity.in3d]
+position = [2.0, 0.0, 10.2]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 0.8, 0.4]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "HighStair3"
+parent = 11
+[entity.in3d]
+position = [2.0, 0.0, 10.6]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 1.2, 0.4]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "HighStair4"
+parent = 11
+[entity.in3d]
+position = [2.0, 0.0, 11.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 1.6, 0.4]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "HighStair5"
+parent = 11
+[entity.in3d]
+position = [2.0, 0.0, 11.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 2.0, 0.4]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "HighStair6"
+parent = 11
+[entity.in3d]
+position = [2.0, 0.0, 11.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.8, 2.4, 0.4]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Landing"
+parent = 11
+[entity.in3d]
+position = [-1.0, 0.0, 14.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [9.0, 2.4, 4.0]
+colour = [0.46, 0.47, 0.5]
+[entity.in3d.collider]
+
+[[entity]]
+name = "SlopeDown"
+parent = 11
+[entity.in3d]
+position = [-1.0, 0.0, 19.0]
+turn = [0, 180, 0]
+[entity.in3d.shape]
+is = "ramp"
+size = [9.0, 2.4, 6.0]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Slopes"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "EasySlope"
+parent = 46
+[entity.in3d]
+position = [-9.0, 0.0, 8.5]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "ramp"
+size = [3.0, 2.6, 7.0]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+
+[[entity]]
+name = "SteepSlope"
+parent = 46
+[entity.in3d]
+position = [-12.2, 0.0, 10.55]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "ramp"
+size = [3.0, 2.6, 2.9]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+
+[[entity]]
+name = "TooSteepSlope"
+parent = 46
+[entity.in3d]
+position = [-15.4, 0.0, 11.2]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "ramp"
+size = [3.0, 2.6, 1.6]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+
+[[entity]]
+name = "SlopeTop"
+parent = 46
+[entity.in3d]
+position = [-12.2, 0.0, 14.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [9.4, 2.6, 4.0]
+colour = [0.46, 0.47, 0.5]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Jumps"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "Beam"
+parent = 51
+[entity.in3d]
+position = [-6.5, 2.35, 13.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.2, 0.15, 0.2]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Post1"
+parent = 51
+[entity.in3d]
+position = [-12.0, 0.0, 18.5]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.7, 2.8, 0.7]
+colour = [0.46, 0.47, 0.5]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Post2"
+parent = 51
+[entity.in3d]
+position = [-14.4, 0.0, 19.7]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.7, 3.3, 0.7]
+colour = [0.46, 0.47, 0.5]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Post3"
+parent = 51
+[entity.in3d]
+position = [-16.8, 0.0, 20.9]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.7, 3.8, 0.7]
+colour = [0.46, 0.47, 0.5]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Lookout"
+parent = 51
+[entity.in3d]
+position = [-20.5, 0.0, 22.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [4.0, 4.2, 4.0]
+colour = [0.46, 0.47, 0.5]
+[entity.in3d.collider]
+
+[[entity]]
+name = "ToPush"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "Crate1"
+parent = 57
+[entity.in3d]
+position = [6.5, 0.0, 5.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.6, 0.6, 0.6]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+
+[[entity]]
+name = "Crate2"
+parent = 57
+[entity.in3d]
+position = [8.3, 0.0, 5.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Crate3"
+parent = 57
+[entity.in3d]
+position = [10.1, 0.0, 5.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [1.0, 1.0, 1.0]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Crate4"
+parent = 57
+[entity.in3d]
+position = [11.9, 0.0, 5.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [1.0, 1.0, 1.0]
+colour = [0.46, 0.47, 0.5]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Crate5"
+parent = 57
+[entity.in3d]
+position = [13.7, 0.0, 5.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [1.4, 1.4, 1.4]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+heavy = 2.4
+[entity.in3d.body]
+
+[[entity]]
+name = "Ball"
+parent = 57
+[entity.in3d]
+position = [4.5, 0.0, 6.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "ball"
+size = [1.0, 1.0, 1.0]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Barrel"
+parent = 57
+[entity.in3d]
+position = [4.0, 0.7, 3.0]
+turn = [0, 0, 90]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.7, 1.0, 0.7]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.4
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin1"
+parent = 57
+[entity.in3d]
+position = [-9.0, 0.0, 1.5]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+heavy = 0.15
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin2"
+parent = 57
+[entity.in3d]
+position = [-8.45, 0.0, 1.5]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+heavy = 0.15
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin3"
+parent = 57
+[entity.in3d]
+position = [-7.9, 0.0, 1.5]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+heavy = 0.15
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin4"
+parent = 57
+[entity.in3d]
+position = [-7.35, 0.0, 1.5]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+heavy = 0.15
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin5"
+parent = 57
+[entity.in3d]
+position = [-8.725, 0.5, 1.5]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+heavy = 0.15
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin6"
+parent = 57
+[entity.in3d]
+position = [-8.175, 0.5, 1.5]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+heavy = 0.15
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin7"
+parent = 57
+[entity.in3d]
+position = [-7.625, 0.5, 1.5]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+heavy = 0.15
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin8"
+parent = 57
+[entity.in3d]
+position = [-8.45, 1.0, 1.5]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+heavy = 0.15
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin9"
+parent = 57
+[entity.in3d]
+position = [-7.9, 1.0, 1.5]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+heavy = 0.15
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin10"
+parent = 57
+[entity.in3d]
+position = [-8.175, 1.5, 1.5]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+heavy = 0.15
+[entity.in3d.body]
+
+[[entity]]
+name = "Walls"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "Ice"
+parent = 75
+[entity.in3d]
+position = [-14.0, 0.0, -4.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [8.0, 0.04, 8.0]
+colour = [0.72, 0.84, 0.92]
+[entity.in3d.collider]
+grip = 0.03
+
+[[entity]]
+name = "WallA"
+parent = 75
+[entity.in3d]
+position = [-4.0, 0.0, -7.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [8.0, 2.5, 0.5]
+colour = [0.46, 0.47, 0.5]
+[entity.in3d.collider]
+
+[[entity]]
+name = "WallB"
+parent = 75
+[entity.in3d]
+position = [2.3, 0.0, -5.4]
+turn = [0, -35, 0]
+[entity.in3d.shape]
+size = [6.0, 2.5, 0.5]
+colour = [0.46, 0.47, 0.5]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Roof"
+parent = 75
+[entity.in3d]
+position = [-14.0, 2.1, 4.5]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [5.0, 0.2, 3.0]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+
+[[entity]]
+name = "RoofPostA"
+parent = 75
+[entity.in3d]
+position = [-16.4, 0.0, 4.5]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.2, 2.1, 0.2]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+
+[[entity]]
+name = "RoofPostB"
+parent = 75
+[entity.in3d]
+position = [-11.6, 0.0, 4.5]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.2, 2.1, 0.2]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Pool"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "Water"
+parent = 82
+[entity.in3d]
+position = [18.0, -3.5, 16.0]
+[entity.in3d.area]
+does = "water"
+size = [20.0, 3.2, 12.0]
+
+[[entity]]
+name = "SlopeIn"
+parent = 82
+[entity.in3d]
+position = [10.5, -3.5, 14.0]
+turn = [0, 180, 0]
+[entity.in3d.shape]
+is = "ramp"
+size = [5.0, 3.5, 8.0]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Sunken"
+parent = 82
+[entity.in3d]
+position = [22.0, -3.5, 18.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 2.4, 2.0]
+colour = [0.46, 0.47, 0.5]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Raft"
+parent = 82
+[entity.in3d]
+position = [18.0, 0.2, 14.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [3.0, 0.4, 3.0]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.35
+[entity.in3d.body]
+
+[[entity]]
+name = "Buoy"
+parent = 82
+[entity.in3d]
+position = [24.0, 0.5, 13.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "ball"
+size = [0.9, 0.9, 0.9]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.2
+[entity.in3d.body]
+
+[[entity]]
+name = "RoughGround"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "Stone1"
+parent = 88
+[entity.in3d]
+position = [-30.0, -0.45, 4.0]
+turn = [-9.6, 0.0, 6.7]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4, 0.4, 0.4]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone2"
+parent = 88
+[entity.in3d]
+position = [-30.0, -0.344, 5.1]
+turn = [-4.8, 14.1, 3.4]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.43529411764705883, 0.43529411764705883, 0.43529411764705883]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone3"
+parent = 88
+[entity.in3d]
+position = [-30.0, -0.238, 6.2]
+turn = [0.0, 28.2, -0.0]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4705882352941177, 0.4705882352941177, 0.4705882352941177]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone4"
+parent = 88
+[entity.in3d]
+position = [-30.0, -0.432, 7.3]
+turn = [4.8, 2.4, -3.4]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.40588235294117647, 0.40588235294117647, 0.40588235294117647]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone5"
+parent = 88
+[entity.in3d]
+position = [-30.0, -0.326, 8.4]
+turn = [9.6, 16.5, -6.7]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.44117647058823534, 0.44117647058823534, 0.44117647058823534]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone6"
+parent = 88
+[entity.in3d]
+position = [-30.0, -0.221, 9.5]
+turn = [-6.4, 30.6, 4.5]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.47647058823529415, 0.47647058823529415, 0.47647058823529415]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone7"
+parent = 88
+[entity.in3d]
+position = [-30.0, -0.415, 10.6]
+turn = [-1.6, 4.7, 1.1]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.411764705882353, 0.411764705882353, 0.411764705882353]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone8"
+parent = 88
+[entity.in3d]
+position = [-28.9, -0.397, 4.0]
+turn = [-8.0, 7.1, 5.6]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4176470588235294, 0.4176470588235294, 0.4176470588235294]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone9"
+parent = 88
+[entity.in3d]
+position = [-28.9, -0.291, 5.1]
+turn = [-3.2, 21.2, 2.2]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4529411764705883, 0.4529411764705883, 0.4529411764705883]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone10"
+parent = 88
+[entity.in3d]
+position = [-28.9, -0.185, 6.2]
+turn = [1.6, 35.3, -1.1]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4882352941176471, 0.4882352941176471, 0.4882352941176471]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone11"
+parent = 88
+[entity.in3d]
+position = [-28.9, -0.379, 7.3]
+turn = [6.4, 9.4, -4.5]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.42352941176470593, 0.42352941176470593, 0.42352941176470593]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone12"
+parent = 88
+[entity.in3d]
+position = [-28.9, -0.274, 8.4]
+turn = [-9.6, 23.5, 6.7]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.45882352941176474, 0.45882352941176474, 0.45882352941176474]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone13"
+parent = 88
+[entity.in3d]
+position = [-28.9, -0.168, 9.5]
+turn = [-4.8, 37.6, 3.4]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.49411764705882355, 0.49411764705882355, 0.49411764705882355]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone14"
+parent = 88
+[entity.in3d]
+position = [-28.9, -0.362, 10.6]
+turn = [0.0, 11.8, -0.0]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4294117647058824, 0.4294117647058824, 0.4294117647058824]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone15"
+parent = 88
+[entity.in3d]
+position = [-27.8, -0.344, 4.0]
+turn = [-6.4, 14.1, 4.5]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.43529411764705883, 0.43529411764705883, 0.43529411764705883]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone16"
+parent = 88
+[entity.in3d]
+position = [-27.8, -0.238, 5.1]
+turn = [-1.6, 28.2, 1.1]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4705882352941177, 0.4705882352941177, 0.4705882352941177]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone17"
+parent = 88
+[entity.in3d]
+position = [-27.8, -0.432, 6.2]
+turn = [3.2, 2.4, -2.2]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.40588235294117647, 0.40588235294117647, 0.40588235294117647]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone18"
+parent = 88
+[entity.in3d]
+position = [-27.8, -0.326, 7.3]
+turn = [8.0, 16.5, -5.6]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.44117647058823534, 0.44117647058823534, 0.44117647058823534]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone19"
+parent = 88
+[entity.in3d]
+position = [-27.8, -0.221, 8.4]
+turn = [-8.0, 30.6, 5.6]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.47647058823529415, 0.47647058823529415, 0.47647058823529415]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone20"
+parent = 88
+[entity.in3d]
+position = [-27.8, -0.415, 9.5]
+turn = [-3.2, 4.7, 2.2]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.411764705882353, 0.411764705882353, 0.411764705882353]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone21"
+parent = 88
+[entity.in3d]
+position = [-27.8, -0.309, 10.6]
+turn = [1.6, 18.8, -1.1]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4470588235294118, 0.4470588235294118, 0.4470588235294118]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone22"
+parent = 88
+[entity.in3d]
+position = [-26.7, -0.291, 4.0]
+turn = [-4.8, 21.2, 3.4]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4529411764705883, 0.4529411764705883, 0.4529411764705883]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone23"
+parent = 88
+[entity.in3d]
+position = [-26.7, -0.185, 5.1]
+turn = [0.0, 35.3, -0.0]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4882352941176471, 0.4882352941176471, 0.4882352941176471]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone24"
+parent = 88
+[entity.in3d]
+position = [-26.7, -0.379, 6.2]
+turn = [4.8, 9.4, -3.4]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.42352941176470593, 0.42352941176470593, 0.42352941176470593]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone25"
+parent = 88
+[entity.in3d]
+position = [-26.7, -0.274, 7.3]
+turn = [9.6, 23.5, -6.7]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.45882352941176474, 0.45882352941176474, 0.45882352941176474]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone26"
+parent = 88
+[entity.in3d]
+position = [-26.7, -0.168, 8.4]
+turn = [-6.4, 37.6, 4.5]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.49411764705882355, 0.49411764705882355, 0.49411764705882355]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone27"
+parent = 88
+[entity.in3d]
+position = [-26.7, -0.362, 9.5]
+turn = [-1.6, 11.8, 1.1]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4294117647058824, 0.4294117647058824, 0.4294117647058824]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone28"
+parent = 88
+[entity.in3d]
+position = [-26.7, -0.256, 10.6]
+turn = [3.2, 25.9, -2.2]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4647058823529412, 0.4647058823529412, 0.4647058823529412]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone29"
+parent = 88
+[entity.in3d]
+position = [-25.6, -0.238, 4.0]
+turn = [-3.2, 28.2, 2.2]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4705882352941177, 0.4705882352941177, 0.4705882352941177]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone30"
+parent = 88
+[entity.in3d]
+position = [-25.6, -0.432, 5.1]
+turn = [1.6, 2.4, -1.1]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.40588235294117647, 0.40588235294117647, 0.40588235294117647]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone31"
+parent = 88
+[entity.in3d]
+position = [-25.6, -0.326, 6.2]
+turn = [6.4, 16.5, -4.5]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.44117647058823534, 0.44117647058823534, 0.44117647058823534]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone32"
+parent = 88
+[entity.in3d]
+position = [-25.6, -0.221, 7.3]
+turn = [-9.6, 30.6, 6.7]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.47647058823529415, 0.47647058823529415, 0.47647058823529415]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone33"
+parent = 88
+[entity.in3d]
+position = [-25.6, -0.415, 8.4]
+turn = [-4.8, 4.7, 3.4]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.411764705882353, 0.411764705882353, 0.411764705882353]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone34"
+parent = 88
+[entity.in3d]
+position = [-25.6, -0.309, 9.5]
+turn = [0.0, 18.8, -0.0]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4470588235294118, 0.4470588235294118, 0.4470588235294118]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone35"
+parent = 88
+[entity.in3d]
+position = [-25.6, -0.203, 10.6]
+turn = [4.8, 32.9, -3.4]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4823529411764706, 0.4823529411764706, 0.4823529411764706]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone36"
+parent = 88
+[entity.in3d]
+position = [-24.5, -0.185, 4.0]
+turn = [-1.6, 35.3, 1.1]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4882352941176471, 0.4882352941176471, 0.4882352941176471]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone37"
+parent = 88
+[entity.in3d]
+position = [-24.5, -0.379, 5.1]
+turn = [3.2, 9.4, -2.2]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.42352941176470593, 0.42352941176470593, 0.42352941176470593]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone38"
+parent = 88
+[entity.in3d]
+position = [-24.5, -0.274, 6.2]
+turn = [8.0, 23.5, -5.6]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.45882352941176474, 0.45882352941176474, 0.45882352941176474]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone39"
+parent = 88
+[entity.in3d]
+position = [-24.5, -0.168, 7.3]
+turn = [-8.0, 37.6, 5.6]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.49411764705882355, 0.49411764705882355, 0.49411764705882355]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone40"
+parent = 88
+[entity.in3d]
+position = [-24.5, -0.362, 8.4]
+turn = [-3.2, 11.8, 2.2]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4294117647058824, 0.4294117647058824, 0.4294117647058824]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone41"
+parent = 88
+[entity.in3d]
+position = [-24.5, -0.256, 9.5]
+turn = [1.6, 25.9, -1.1]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4647058823529412, 0.4647058823529412, 0.4647058823529412]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone42"
+parent = 88
+[entity.in3d]
+position = [-24.5, -0.45, 10.6]
+turn = [6.4, 0.0, -4.5]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4, 0.4, 0.4]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone43"
+parent = 88
+[entity.in3d]
+position = [-23.4, -0.432, 4.0]
+turn = [0.0, 2.4, -0.0]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.40588235294117647, 0.40588235294117647, 0.40588235294117647]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone44"
+parent = 88
+[entity.in3d]
+position = [-23.4, -0.326, 5.1]
+turn = [4.8, 16.5, -3.4]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.44117647058823534, 0.44117647058823534, 0.44117647058823534]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone45"
+parent = 88
+[entity.in3d]
+position = [-23.4, -0.221, 6.2]
+turn = [9.6, 30.6, -6.7]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.47647058823529415, 0.47647058823529415, 0.47647058823529415]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone46"
+parent = 88
+[entity.in3d]
+position = [-23.4, -0.415, 7.3]
+turn = [-6.4, 4.7, 4.5]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.411764705882353, 0.411764705882353, 0.411764705882353]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone47"
+parent = 88
+[entity.in3d]
+position = [-23.4, -0.309, 8.4]
+turn = [-1.6, 18.8, 1.1]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4470588235294118, 0.4470588235294118, 0.4470588235294118]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone48"
+parent = 88
+[entity.in3d]
+position = [-23.4, -0.203, 9.5]
+turn = [3.2, 32.9, -2.2]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4823529411764706, 0.4823529411764706, 0.4823529411764706]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stone49"
+parent = 88
+[entity.in3d]
+position = [-23.4, -0.397, 10.6]
+turn = [8.0, 7.1, -5.6]
+[entity.in3d.shape]
+size = [1.15, 0.6, 1.15]
+colour = [0.4176470588235294, 0.4176470588235294, 0.4176470588235294]
+[entity.in3d.collider]

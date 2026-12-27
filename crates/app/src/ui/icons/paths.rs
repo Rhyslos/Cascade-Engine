@@ -549,6 +549,9 @@ icons! {
     /// A box in the round: an entity.
     Cube = "cube", Line,
         lines: ["M8 1.71l5.71 3.09v6.4l-5.71 3.09l-5.71 -3.09V4.8zM2.29 4.8l5.71 3.2l5.71 -3.2M8 8v6.29"];
+    /// Someone: a character.
+    Person = "person", Line,
+        lines: ["M5.71 4a2.29 2.29 0 1 0 4.57 0a2.29 2.29 0 1 0 -4.57 0z", "M3.43 14.29v-2.86c0 -1.9 1.14 -2.86 2.86 -2.86h3.43c1.71 0 2.86 0.95 2.86 2.86v2.86"];
     /// A line and an arrow from it: a push.
     Push = "push", Line,
         lines: ["M1.71 4v8M4.57 8h9.71M10.86 4.57l3.43 3.43l-3.43 3.43"];

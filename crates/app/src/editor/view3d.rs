@@ -314,7 +314,7 @@ impl Drawn3 {
 }
 
 /// How far the mouse moved this frame, though it's held in place.
-fn moved_by(pointer: &egui::PointerState) -> egui::Vec2 {
+pub(super) fn moved_by(pointer: &egui::PointerState) -> egui::Vec2 {
     let hand = pointer.motion().unwrap_or(egui::Vec2::ZERO);
     let arrow = pointer.delta();
     // Elsewhere the arrow isn't held, and a pen or a remote screen tells its
@@ -378,6 +378,8 @@ pub(super) fn kind_of(entity: &game::world::Entity) -> (Icon, &'static str) {
         (Icon::Sun, "Sun and sky")
     } else if is.is_some_and(|is| is.camera.is_some()) {
         (Icon::Camera, "Camera")
+    } else if is.is_some_and(|is| is.character.is_some()) {
+        (Icon::Person, "Character")
     } else if let Some(shape) = is.and_then(|is| is.shape.as_ref()) {
         (Icon::Cube, shape.is.name())
     } else if is.is_some_and(|is| is.model.is_some()) {
@@ -422,15 +424,11 @@ impl Editor {
             ui.id().with("game view"),
             egui::Sense::click_and_drag(),
         );
-        let camera = self
-            .world
-            .having(Kind::Camera3)
-            .into_iter()
-            .filter(|id| !self.world.hidden(*id))
-            .find_map(|id| {
-                let angle = self.world.in3d(id)?.camera.as_ref()?.angle;
-                Some((self.between.place3(&self.world, id)?, angle))
-            });
+        self.held_mouse.picture = Some(area);
+        let camera = self.world.camera3().and_then(|id| {
+            let angle = self.world.in3d(id)?.camera.as_ref()?.angle;
+            Some((self.between.place3(&self.world, id)?, angle))
+        });
         let Some((place, angle)) = camera else {
             ui.painter().rect_filled(area, 0.0, Color32::BLACK);
             ui.painter().text(
@@ -963,7 +961,8 @@ impl Editor {
             let Some(is) = entity.in3d.as_deref().filter(|_| !self.world.hidden(id)) else {
                 continue;
             };
-            if is.camera.is_none() && is.sun.is_none() && is.area.is_none() {
+            let marked = is.camera.is_some() || is.sun.is_some() || is.area.is_some();
+            if !marked && is.character.is_none() {
                 continue;
             }
             let Some(place) = self.world.place3(id) else {
@@ -976,6 +975,9 @@ impl Editor {
             };
             if let Some(area) = is.area.as_deref() {
                 super::area_card3d::draw(&painter, view, &place, area, ink);
+            }
+            if let Some(character) = is.character.as_deref() {
+                super::character_card3d::draw(&painter, view, &place, character, ink);
             }
             if let Some(camera) = &is.camera {
                 self.camera_edges3(&painter, view, &place, camera.angle, ink);

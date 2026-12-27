@@ -19,6 +19,7 @@ pub mod bridge;
 pub mod cameras;
 pub mod carrying;
 pub mod character;
+pub mod character3;
 pub mod clips;
 mod clock;
 pub mod code;
