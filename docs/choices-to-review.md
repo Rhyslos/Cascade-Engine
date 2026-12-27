@@ -1355,3 +1355,10 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Nothing goes faster than 400 metres a second or spins more than 200 radians a second** (32 turns). *Alternative:* no limit, at the risk of something stuck in a wall flying off.
 - **Balls and logs slow down by themselves** a little, as on short grass, so they come to rest. *Alternative:* rolling for ever unless told.
 - **3D's physics has a crate of its own,** and shares only plain sums with 2D's, so that new ideas in one never touch the other. *Alternative:* one shared book-keeping, less code.
+- **New shapes are solid,** with a Collider as they're made, and fall once they're given a Body from + Component. *Alternative:* asking for both.
+- **A collider is the shape as it's drawn.** Its own shape comes with models. *Alternative:* a shape of its own on the card now.
+- **Weights are in tonnes, and water is 1:** wood 0.6, stone 2.5, iron 7.8 a cubic metre, so what floats can be read off the card. *Alternative:* kilograms, with water 1,000.
+- **"Sets off"** is how fast a body goes as the level starts: enough to throw a ball at a wall with no code. *Alternative:* only from code.
+- **What's in something with a Body is part of it,** if it has a Collider and no Body of its own: a table and its legs. *Alternative:* each falls by itself.
+- **A shape stands on its place, so a rolling ball's place goes round with it.** Its middle doesn't. Game code will be able to ask for the middle. *Alternative:* a ball's place being its middle, and new balls half in the floor.
+- **Rolling slows by itself a little more than in 2D** (0.05), so a ball stops within a big room. *Alternative:* 2D's 0.02.

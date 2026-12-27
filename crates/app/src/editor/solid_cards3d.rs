@@ -1,0 +1,310 @@
+//! What makes something in a 3D level solid and what makes it fall: its
+//! Collider and Body cards.
+
+use super::Editor;
+use super::properties::{Pending, Picked};
+use crate::ui::fields::{self, Axis, Number};
+use crate::ui::theme::{colour, text};
+use crate::ui::widgets;
+use eframe::egui;
+use game::body::{FASTEST, HEAVIEST, MOST_GRAVITY, MOST_SLOWING, Moves};
+use game::in3d::In3d;
+use game::solid3::{Body3, Collider3, HEAVY, MOST_GRIP};
+use game::world::World;
+
+/// The lightest a weight typed on the card may be, in tonnes.
+const LIGHTEST: f32 = 0.0001;
+
+/// What each way of moving means, under the switch.
+fn about(moves: Moves) -> &'static str {
+    match moves {
+        Moves::Falls => "Falls and is pushed about by what it meets.",
+        Moves::ByHand => "Moved by code: it pushes what's in its way, and nothing pushes it.",
+        Moves::Still => "Never moves: others land on it and bump into it.",
+    }
+}
+
+/// A weight in tonnes, in words: "250 kg", "1.2 t".
+pub(super) fn weight_words(tonnes: f32) -> String {
+    let (number, unit) = if tonnes < 1.0 {
+        (tonnes * 1000.0, "kg")
+    } else {
+        (tonnes, "t")
+    };
+    let places = if number < 10.0 {
+        2
+    } else if number < 100.0 {
+        1
+    } else {
+        0
+    };
+    let written = format!("{number:.places$}");
+    let written = if written.contains('.') {
+        written.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        &written
+    };
+    format!("{written} {unit}")
+}
+
+/// Whether what's shown differs among those picked, told by `value`.
+fn differs<T: PartialEq>(
+    world: &World,
+    picked: &Picked,
+    value: impl Fn(&In3d) -> Option<T>,
+) -> bool {
+    let mut all = picked.ids.iter().filter_map(|id| value(world.in3d(*id)?));
+    let first = all.next();
+    all.any(|v| Some(v) != first)
+}
+
+/// One number's row: whether it's held.
+struct Rows<'a> {
+    pending: &'a mut Pending,
+    picked: &'a Picked,
+    holding: bool,
+}
+
+impl Rows<'_> {
+    fn number(
+        &mut self,
+        ui: &mut egui::Ui,
+        (label, unit, what): (&str, &'static str, &str),
+        value: &mut f32,
+        range: [f32; 2],
+        mixed: bool,
+    ) {
+        fields::row(ui, label, |ui| {
+            let number = Number {
+                range: f64::from(range[0])..=f64::from(range[1]),
+                speed: 0.02,
+                ..Number::default()
+            }
+            .unit(unit)
+            .mixed(mixed);
+            let r = fields::number_box(ui, label, value, &number, f32::INFINITY);
+            self.holding |= self.pending.note(&r, || self.picked.change(what));
+        });
+    }
+
+    fn axes(&mut self, ui: &mut egui::Ui, label: &str, locks: &mut [bool; 3], what: &str) {
+        fields::row(ui, label, |ui| {
+            for (n, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
+                let name = format!("{label} {axis}");
+                let r = fields::checkbox_words(ui, &name, axis, &mut locks[n]);
+                self.pending.note(&r, || self.picked.change(what));
+            }
+        });
+    }
+}
+
+impl Editor {
+    /// The Collider and Body cards of what's picked. Whether a field's held.
+    pub(super) fn solid_cards3(
+        &mut self,
+        ui: &mut egui::Ui,
+        picked: &Picked,
+        now: &mut In3d,
+    ) -> bool {
+        let running = self.game.is_some();
+        let world = &self.world;
+        let mut rows = Rows {
+            pending: &mut self.pending,
+            picked,
+            holding: false,
+        };
+        let weighs = now
+            .shape
+            .as_ref()
+            .zip(now.collider.as_ref())
+            .map(|(shape, _)| {
+                let [w, h, d] = shape.size.map(|s| s * now.size);
+                shape.is.share() * w * h * d
+            });
+        collider_card3(ui, world, &mut rows, &mut now.collider, now.shape.is_some());
+        let own = weighs
+            .zip(now.collider.as_ref())
+            .map(|(room, c)| room * c.heavy);
+        body_card3(ui, world, &mut rows, &mut now.body, own, running);
+        rows.holding
+    }
+}
+
+fn collider_card3(
+    ui: &mut egui::Ui,
+    world: &World,
+    rows: &mut Rows<'_>,
+    collider: &mut Option<Collider3>,
+    has_shape: bool,
+) {
+    let picked = rows.picked;
+    let Some(shown) = collider else {
+        return;
+    };
+    let remove = std::cell::Cell::new(false);
+    fields::card_folding(
+        ui,
+        "Collider",
+        |ui| {
+            if widgets::menu_row(ui, "Remove the collider", "").clicked() {
+                remove.set(true);
+                ui.close();
+            }
+        },
+        |ui| {
+            if !has_shape {
+                widgets::sentence(ui, "It's solid once it has a shape: + Component adds one.");
+                return;
+            }
+            let mixed = |of: fn(&Collider3) -> f32| {
+                differs(world, picked, |is| is.collider.as_ref().map(of))
+            };
+            let row = ("Grip", "", "grip");
+            rows.number(
+                ui,
+                row,
+                &mut shown.grip,
+                [0.0, MOST_GRIP],
+                mixed(|c| c.grip),
+            );
+            let row = ("Bounce", "", "bounce");
+            rows.number(ui, row, &mut shown.bounce, [0.0, 1.0], mixed(|c| c.bounce));
+            let row = ("Slows rolling", "", "rolling");
+            rows.number(ui, row, &mut shown.rolls, [0.0, 1.0], mixed(|c| c.rolls));
+            let row = ("Heavy", " t/m³", "weight");
+            rows.number(ui, row, &mut shown.heavy, HEAVY, mixed(|c| c.heavy));
+            widgets::sentence(ui, "Water is 1, wood 0.6, stone 2.5, iron 7.8.");
+        },
+    );
+    if remove.get() {
+        *collider = None;
+        rows.pending.step = Some(picked.change("collider"));
+    }
+}
+
+fn body_card3(
+    ui: &mut egui::Ui,
+    world: &World,
+    rows: &mut Rows<'_>,
+    body: &mut Option<Body3>,
+    own_weight: Option<f32>,
+    running: bool,
+) {
+    let picked = rows.picked;
+    let Some(shown) = body else {
+        return;
+    };
+    let remove = std::cell::Cell::new(false);
+    fields::card_folding(
+        ui,
+        "Body",
+        |ui| {
+            if widgets::menu_row(ui, "Remove the body", "").clicked() {
+                remove.set(true);
+                ui.close();
+            }
+        },
+        |ui| {
+            let choices = [
+                (Moves::Falls, "Falls"),
+                (Moves::ByHand, "By hand"),
+                (Moves::Still, "Still"),
+            ];
+            fields::row(ui, "Moves", |ui| {
+                if widgets::segmented(ui, "Body moves", &mut shown.moves, &choices) {
+                    rows.pending.step = Some(picked.change("body"));
+                }
+            });
+            widgets::sentence(ui, about(shown.moves));
+            if running && let Some(going) = &shown.going {
+                let long = |v: [f32; 3]| game::in3d::length(v);
+                let words = if going.asleep {
+                    "Asleep".to_string()
+                } else {
+                    format!(
+                        "{:.1} m/s, spinning {:.0}°/s",
+                        long(going.moving),
+                        long(going.spinning).to_degrees()
+                    )
+                };
+                fields::row(ui, "Now", |ui| {
+                    widgets::label(ui, &words, text::row(), colour::TEXT_BODY);
+                });
+            }
+            if shown.moves != Moves::Falls {
+                return;
+            }
+            falls_rows(ui, world, rows, shown, own_weight);
+        },
+    );
+    if remove.get() {
+        *body = None;
+        rows.pending.step = Some(picked.change("body"));
+    }
+}
+
+/// What only something that falls has.
+fn falls_rows(
+    ui: &mut egui::Ui,
+    world: &World,
+    rows: &mut Rows<'_>,
+    shown: &mut Body3,
+    own_weight: Option<f32>,
+) {
+    let picked = rows.picked;
+    let mixed = |of: fn(&Body3) -> f32| differs(world, picked, |is| is.body.as_ref().map(of));
+    let mut from_size = shown.weight.is_none();
+    let r = fields::checkbox_row(ui, "Weighs what its size makes it", &mut from_size);
+    rows.pending.note(&r, || picked.change("weight"));
+    if from_size != shown.weight.is_none() {
+        shown.weight = (!from_size).then(|| own_weight.unwrap_or(1.0).max(LIGHTEST));
+    }
+    if let Some(weight) = &mut shown.weight {
+        let row = ("Weight", " t", "weight");
+        rows.number(ui, row, weight, [LIGHTEST, HEAVIEST], false);
+    } else if let Some(weight) = own_weight.filter(|_| !picked.many()) {
+        fields::row(ui, "Weight", |ui| {
+            let words = weight_words(weight);
+            widgets::label(ui, &words, text::row(), colour::TEXT_BODY);
+        });
+    }
+    let row = ("Gravity", " ×", "share of gravity");
+    let range = [-MOST_GRAVITY, MOST_GRAVITY];
+    rows.number(ui, row, &mut shown.gravity, range, mixed(|b| b.gravity));
+    let slowing = [0.0, MOST_SLOWING];
+    let row = ("Slows", "", "slowing");
+    rows.number(ui, row, &mut shown.slows, slowing, mixed(|b| b.slows));
+    let row = ("Spin slows", "", "slowing");
+    rows.number(
+        ui,
+        row,
+        &mut shown.spin_slows,
+        slowing,
+        mixed(|b| b.spin_slows),
+    );
+    fields::row(ui, "Sets off", |ui| {
+        let width = fields::share_of(ui, 3);
+        let ways = [(Axis::X, "across"), (Axis::Y, "up"), (Axis::Z, "forward")];
+        for (n, (axis, way)) in ways.into_iter().enumerate() {
+            let most = f64::from(FASTEST);
+            let number = Number {
+                range: -most..=most,
+                speed: 0.1,
+                ..Number::default()
+            }
+            .on(axis);
+            let label = format!("Sets off {way}");
+            let r = fields::number_box(ui, &label, &mut shown.sets_off[n], &number, width);
+            rows.holding |= rows.pending.note(&r, || picked.change("start"));
+        }
+    });
+    rows.axes(ui, "Never moves", &mut shown.locks, "locks");
+    rows.axes(ui, "Never turns", &mut shown.turn_locks, "locks");
+    let r = fields::checkbox_row(ui, "Fast", &mut shown.fast);
+    let r = r.on_hover_text("It never skips past other moving things, however fast it goes");
+    rows.pending.note(&r, || picked.change("body"));
+}
+
+#[cfg(test)]
+#[path = "solid_cards3d_tests.rs"]
+mod tests;

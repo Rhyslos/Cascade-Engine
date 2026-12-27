@@ -1,0 +1,944 @@
+format = 2
+
+[[entity]]
+name = "Sun"
+[entity.in3d]
+position = [-4.0, 6.0, -4.0]
+turn = [45.25, 45.0, 0.0]
+[entity.in3d.sun]
+
+[[entity]]
+name = "Floor"
+[entity.in3d]
+position = [0.0, -0.5, 0.0]
+[entity.in3d.shape]
+size = [40.0, 0.5, 40.0]
+colour = [0.25, 0.25, 0.25]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Backstop"
+[entity.in3d]
+position = [0.0, 0.0, 15.0]
+[entity.in3d.shape]
+size = [40.0, 2.0, 0.5]
+colour = [0.3, 0.3, 0.32]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Camera"
+[entity.in3d]
+position = [-7.0, 4.5, -11.0]
+turn = [14.0, 32.0, 0.0]
+[entity.in3d.camera]
+angle = 50.0
+
+[[entity]]
+name = "Brick1"
+[entity.in3d]
+position = [-4.5, 0.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick2"
+[entity.in3d]
+position = [-3.5, 0.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick3"
+[entity.in3d]
+position = [-2.5, 0.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick4"
+[entity.in3d]
+position = [-1.5, 0.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick5"
+[entity.in3d]
+position = [-0.5, 0.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick6"
+[entity.in3d]
+position = [0.5, 0.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick7"
+[entity.in3d]
+position = [1.5, 0.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick8"
+[entity.in3d]
+position = [2.5, 0.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick9"
+[entity.in3d]
+position = [3.5, 0.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick10"
+[entity.in3d]
+position = [4.5, 0.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick11"
+[entity.in3d]
+position = [-4.75, 0.5, 2.0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick12"
+[entity.in3d]
+position = [-4.0, 0.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick13"
+[entity.in3d]
+position = [-3.0, 0.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick14"
+[entity.in3d]
+position = [-2.0, 0.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick15"
+[entity.in3d]
+position = [-1.0, 0.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick16"
+[entity.in3d]
+position = [0.0, 0.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick17"
+[entity.in3d]
+position = [1.0, 0.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick18"
+[entity.in3d]
+position = [2.0, 0.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick19"
+[entity.in3d]
+position = [3.0, 0.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick20"
+[entity.in3d]
+position = [4.0, 0.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick21"
+[entity.in3d]
+position = [4.75, 0.5, 2.0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick22"
+[entity.in3d]
+position = [-4.5, 1.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick23"
+[entity.in3d]
+position = [-3.5, 1.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick24"
+[entity.in3d]
+position = [-2.5, 1.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick25"
+[entity.in3d]
+position = [-1.5, 1.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick26"
+[entity.in3d]
+position = [-0.5, 1.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick27"
+[entity.in3d]
+position = [0.5, 1.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick28"
+[entity.in3d]
+position = [1.5, 1.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick29"
+[entity.in3d]
+position = [2.5, 1.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick30"
+[entity.in3d]
+position = [3.5, 1.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick31"
+[entity.in3d]
+position = [4.5, 1.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick32"
+[entity.in3d]
+position = [-4.75, 1.5, 2.0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick33"
+[entity.in3d]
+position = [-4.0, 1.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick34"
+[entity.in3d]
+position = [-3.0, 1.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick35"
+[entity.in3d]
+position = [-2.0, 1.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick36"
+[entity.in3d]
+position = [-1.0, 1.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick37"
+[entity.in3d]
+position = [0.0, 1.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick38"
+[entity.in3d]
+position = [1.0, 1.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick39"
+[entity.in3d]
+position = [2.0, 1.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick40"
+[entity.in3d]
+position = [3.0, 1.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick41"
+[entity.in3d]
+position = [4.0, 1.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick42"
+[entity.in3d]
+position = [4.75, 1.5, 2.0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick43"
+[entity.in3d]
+position = [-4.5, 2.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick44"
+[entity.in3d]
+position = [-3.5, 2.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick45"
+[entity.in3d]
+position = [-2.5, 2.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick46"
+[entity.in3d]
+position = [-1.5, 2.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick47"
+[entity.in3d]
+position = [-0.5, 2.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick48"
+[entity.in3d]
+position = [0.5, 2.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick49"
+[entity.in3d]
+position = [1.5, 2.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick50"
+[entity.in3d]
+position = [2.5, 2.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick51"
+[entity.in3d]
+position = [3.5, 2.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick52"
+[entity.in3d]
+position = [4.5, 2.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick53"
+[entity.in3d]
+position = [-4.75, 2.5, 2.0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick54"
+[entity.in3d]
+position = [-4.0, 2.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick55"
+[entity.in3d]
+position = [-3.0, 2.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick56"
+[entity.in3d]
+position = [-2.0, 2.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick57"
+[entity.in3d]
+position = [-1.0, 2.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick58"
+[entity.in3d]
+position = [0.0, 2.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick59"
+[entity.in3d]
+position = [1.0, 2.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick60"
+[entity.in3d]
+position = [2.0, 2.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick61"
+[entity.in3d]
+position = [3.0, 2.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick62"
+[entity.in3d]
+position = [4.0, 2.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick63"
+[entity.in3d]
+position = [4.75, 2.5, 2.0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick64"
+[entity.in3d]
+position = [-4.5, 3.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick65"
+[entity.in3d]
+position = [-3.5, 3.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick66"
+[entity.in3d]
+position = [-2.5, 3.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick67"
+[entity.in3d]
+position = [-1.5, 3.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick68"
+[entity.in3d]
+position = [-0.5, 3.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick69"
+[entity.in3d]
+position = [0.5, 3.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick70"
+[entity.in3d]
+position = [1.5, 3.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick71"
+[entity.in3d]
+position = [2.5, 3.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick72"
+[entity.in3d]
+position = [3.5, 3.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick73"
+[entity.in3d]
+position = [4.5, 3.0, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick74"
+[entity.in3d]
+position = [-4.75, 3.5, 2.0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick75"
+[entity.in3d]
+position = [-4.0, 3.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick76"
+[entity.in3d]
+position = [-3.0, 3.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick77"
+[entity.in3d]
+position = [-2.0, 3.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick78"
+[entity.in3d]
+position = [-1.0, 3.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick79"
+[entity.in3d]
+position = [0.0, 3.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick80"
+[entity.in3d]
+position = [1.0, 3.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick81"
+[entity.in3d]
+position = [2.0, 3.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick82"
+[entity.in3d]
+position = [3.0, 3.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.33, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick83"
+[entity.in3d]
+position = [4.0, 3.5, 2.0]
+[entity.in3d.shape]
+size = [1.0, 0.5, 0.5]
+colour = [0.62, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick84"
+[entity.in3d]
+position = [4.75, 3.5, 2.0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.3, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Ball"
+[entity.in3d]
+position = [-1.0, 1.2, -9.0]
+[entity.in3d.shape]
+is = "ball"
+size = [1.0, 1.0, 1.0]
+colour = [0.2, 0.35, 0.7]
+[entity.in3d.collider]
+heavy = 4.0
+[entity.in3d.body]
+sets_off = [2.0, 4.0, 20.0]
+
+[[entity]]
+name = "Barrel"
+[entity.in3d]
+position = [-6.0, 0.0, -1.0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.8, 1.2, 0.8]
+colour = [0.5, 0.42, 0.3]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Barrel2"
+[entity.in3d]
+position = [-6.0, 1.2, -1.0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.8, 1.2, 0.8]
+colour = [0.5, 0.42, 0.3]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Ramp"
+[entity.in3d]
+position = [7.0, 0.0, -4.0]
+turn = [0.0, 180.0, 0.0]
+[entity.in3d.shape]
+is = "ramp"
+size = [3.0, 2.0, 5.0]
+colour = [0.45, 0.45, 0.48]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Log"
+[entity.in3d]
+position = [8.0, 2.4, -5.5]
+turn = [0.0, 0.0, 90.0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.6, 2.0, 0.6]
+colour = [0.45, 0.3, 0.2]
+[entity.in3d.collider]
+[entity.in3d.body]
+
+[[entity]]
+name = "Egg"
+[entity.in3d]
+position = [3.0, 0.6, -3.0]
+turn = [0.0, 0.0, 70.0]
+[entity.in3d.shape]
+is = "ball"
+size = [0.6, 1.0, 0.6]
+colour = [0.75, 0.72, 0.65]
+[entity.in3d.collider]
+[entity.in3d.body]
