@@ -11,7 +11,8 @@ Drawn and signed off by the project lead on 2026-12-27. Its ideas are the earlie
 - Up is y, right is x and forward is z, as Cas's `Vector3` has them.
 - A new 3D project starts with a sun and sky, a floor and a camera.
 - Hold the right mouse button to look and fly (W A S D, E up, Q down, Shift faster, the wheel for speed). The tools' keys are 2D's: Q, W, R, S and T. F goes to what's picked.
-- The grid lies on what's under the picked thing and fades out round it.
+- **Clean and technical inside the view** (the project lead, 2026-12-27, after seeing it built: the picture's sky and round handles were too soft). A level's worked on in an even white light on the editor's own dark greys; "Lit" shows it as the game does. Handles are thin lines and small squares, the compass is lines and letters, markers are the pills' shape.
+- The grid lies at height 0 and goes to the horizon: thin lines, every tenth one stronger, the two through the middle in red and blue. The picture's fading patch isn't used.
 - A dotted line drops from the picked thing to what's under it, with its height beside it.
 - Dragging says how far in words ("1.25 m up").
 - A side of the compass clicked looks from there.

@@ -113,6 +113,11 @@ pub(crate) mod colour {
     /// Forward: blue.
     pub(crate) const AXIS_Z: Color32 = Color32::from_rgb(0x4d, 0x8b, 0xf0);
     pub(crate) const AXIS_Z_TEXT: Color32 = Color32::from_rgb(0x8c, 0xb4, 0xf0);
+    /// Behind a 3D level being worked on: straight up, at the horizon and
+    /// under it.
+    pub(crate) const VIEW_TOP: Color32 = grey(0x14);
+    pub(crate) const VIEW_FOOT: Color32 = grey(0x2a);
+    pub(crate) const VIEW_UNDER: Color32 = grey(0x1c);
     /// The tools' bar floating in the view: #121212 at 85%.
     pub(crate) const TOOL_BAR: Color32 = Color32::from_rgba_premultiplied(0x0f, 0x0f, 0x0f, 0xd9);
     pub(crate) const AXIS_Y_TEXT: Color32 = Color32::from_rgb(0x8f, 0xd4, 0x7a);

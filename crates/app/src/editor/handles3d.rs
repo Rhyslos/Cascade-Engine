@@ -19,7 +19,7 @@ use game::world::EntityId;
 const ARROW: f32 = 78.0;
 const SQUARE: [f32; 2] = [20.0, 38.0];
 const RING: f32 = 66.0;
-const DOT: f32 = 6.0;
+const DOT: f32 = 4.0;
 const NEAR: f32 = 7.0;
 /// How far off a shape's side its dot is, in points.
 const OFF: f32 = 18.0;
@@ -652,7 +652,7 @@ impl Editor {
                 let own = ink(Handle3::About(axis), axis_colour(axis));
                 for (ends, near) in seen.ring(axis) {
                     let shown = if near { own } else { own.gamma_multiply(0.25) };
-                    painter.line_segment(ends, Stroke::new(2.5, shown));
+                    painter.line_segment(ends, Stroke::new(1.5, shown));
                 }
             }
         }
@@ -662,7 +662,7 @@ impl Editor {
                     let own = ink(Handle3::Across(axis), axis_colour(axis));
                     painter.add(Shape::convex_polygon(
                         four.to_vec(),
-                        own.gamma_multiply(0.55),
+                        own.gamma_multiply(0.25),
                         Stroke::new(1.0, own),
                     ));
                 }
@@ -670,10 +670,10 @@ impl Editor {
             for axis in 0..3 {
                 if let Some([a, b]) = seen.arrow(axis) {
                     let own = ink(Handle3::Along(axis), axis_colour(axis));
-                    painter.line_segment([a, b], Stroke::new(3.0, own));
+                    painter.line_segment([a, b], Stroke::new(1.5, own));
                     let way = (b - a).normalized();
-                    let side = way.rot90() * 6.0;
-                    let tip = vec![b + way * 15.0, b + side, b - side];
+                    let side = way.rot90() * 3.5;
+                    let tip = vec![b + way * 12.0, b + side, b - side];
                     painter.add(Shape::convex_polygon(tip, own, Stroke::NONE));
                 }
             }
@@ -681,10 +681,10 @@ impl Editor {
         for axis in 0..3 {
             if let Some([a, b]) = seen.side(axis) {
                 let own = ink(Handle3::Side(axis), axis_colour(axis));
-                painter.line_segment([a, b], Stroke::new(2.0, own.gamma_multiply(0.6)));
+                painter.line_segment([a, b], Stroke::new(1.0, own.gamma_multiply(0.6)));
                 let round = Stroke::new(1.0, colour::VIEWPORT);
                 let room = Rect::from_center_size(b, egui::Vec2::splat(2.0 * DOT));
-                painter.rect(room, 2.0, own, round, egui::StrokeKind::Outside);
+                painter.rect(room, 0.0, own, round, egui::StrokeKind::Outside);
             }
         }
         if seen.tool != Tool::Turn {
@@ -694,7 +694,9 @@ impl Editor {
                 Handle3::Over
             };
             let round = Stroke::new(1.0, colour::VIEWPORT);
-            painter.circle(seen.middle, DOT, ink(handle, Color32::WHITE), round);
+            let room = Rect::from_center_size(seen.middle, egui::Vec2::splat(2.0 * DOT));
+            let own = ink(handle, Color32::WHITE);
+            painter.rect(room, 0.0, own, round, egui::StrokeKind::Outside);
         }
         if let Some(drag) = self.dragged3.as_ref().filter(|d| !d.words.is_empty()) {
             let at = seen.middle + vec2(22.0, 26.0);
@@ -722,11 +724,11 @@ impl Editor {
         let ink = Color32::WHITE;
         painter.extend(Shape::dashed_line(
             &[top, foot],
-            Stroke::new(1.5, ink),
-            4.0,
-            4.0,
+            Stroke::new(1.0, ink),
+            3.0,
+            3.0,
         ));
-        // A ring lying on what's met.
+        // A cross lying on what's met.
         let round = 9.0 * view.units_a_point(ahead);
         let side = if met.out[1].abs() > 0.99 {
             [1.0, 0.0, 0.0]
@@ -735,18 +737,10 @@ impl Editor {
             level.map(|v| v / length(level).max(1.0e-6))
         };
         let other = cross(met.out, side);
-        let ring: Vec<Pos2> = (0..24)
-            .filter_map(|n| {
-                let turn = std::f32::consts::TAU * n as f32 / 24.0;
-                let at = along(met.at, side, turn.cos() * round);
-                Some(view.screen_of(along(at, other, turn.sin() * round))?.0)
-            })
-            .collect();
-        painter.add(Shape::convex_polygon(
-            ring,
-            ink.gamma_multiply(0.2),
-            Stroke::new(1.5, ink),
-        ));
+        for way in [side, other] {
+            let ends = [along(met.at, way, -round), along(met.at, way, round)];
+            super::view3d::line3(painter, view, ends, ink);
+        }
         let at = top + (foot - top) * 0.6 + vec2(12.0, 0.0);
         words_at(ui, painter, at, &format!("{} m up", plain(up)), false);
     }

@@ -22,8 +22,15 @@ struct World {
     // Where fog begins and is thickest, whether there's any, and how much a
     // dot of the sun's picture is of all of it.
     fog: vec4<f32>,
-    // The grid's middle, and how wide a cell is: 0 for none.
+    // How wide a cell of the grid is, how high it lies and how far it goes;
+    // and the colours of its lines through the middle.
     grid: vec4<f32>,
+    grid_across: vec4<f32>,
+    grid_forward: vec4<f32>,
+    // Plain colours behind it all, in place of the sky: 1 if they are.
+    behind_top: vec4<f32>,
+    behind_foot: vec4<f32>,
+    behind_under: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> world: World;
@@ -112,7 +119,7 @@ fn sky(way: vec3<f32>) -> vec3<f32> {
 // How much of the sun gets to `at`, whose side is turned `out`: 0 to 1.
 fn sunlit(at: vec3<f32>, out: vec3<f32>) -> f32 {
     // A little off the side, so it doesn't shade itself.
-    let p = world.sun_clip * vec4(at + out * world.sun_way.w * 1.5, 1.0);
+    let p = world.sun_clip * vec4(at + out * world.sun_way.w * 2.5, 1.0);
     let uv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
     let dot_size = world.fog.w;
     var lit = 0.0;
@@ -165,11 +172,21 @@ fn vs_all(@builtin(vertex_index) n: u32) -> All {
 
 @fragment
 fn fs_sky(a: All) -> @location(0) vec4<f32> {
-    if world.eye.w > 0.0 {
+    let is_flat = world.eye.w > 0.0;
+    let way = normalize(world.ahead.xyz + world.right.xyz * a.at.x + world.up.xyz * a.at.y);
+    if world.behind_top.w > 0.5 {
+        if is_flat {
+            return vec4(world.behind_under.rgb, 1.0);
+        }
+        // One clean step at the horizon, a pixel wide.
+        let over = clamp(way.y / max(fwidth(way.y), 1.0e-6) + 0.5, 0.0, 1.0);
+        let up = mix(world.behind_foot.rgb, world.behind_top.rgb, clamp(way.y * 1.6, 0.0, 1.0));
+        return vec4(mix(world.behind_under.rgb, up, over), 1.0);
+    }
+    if is_flat {
         return vec4(world.foot.rgb, 1.0);
     }
-    let way = world.ahead.xyz + world.right.xyz * a.at.x + world.up.xyz * a.at.y;
-    return vec4(sky(normalize(way)), 1.0);
+    return vec4(sky(way), 1.0);
 }
 
 struct OnGrid {
@@ -177,34 +194,46 @@ struct OnGrid {
     @location(0) at: vec2<f32>,
 }
 
-const GRID_REACH = 6.0;
-
-// The grid lying round its middle, six cells each way.
+// The grid, round what's under the eye.
 @vertex
 fn vs_grid(@builtin(vertex_index) n: u32) -> OnGrid {
     var o: OnGrid;
     let corner = vec2(f32(n & 1u), f32((n >> 1u) & 1u)) * 2.0 - 1.0;
-    let cell = world.grid.w;
-    // On whole cells, with room for the picked thing to move within one.
-    let middle = round(world.grid.xz / cell) * cell;
-    let at = middle + corner * (GRID_REACH + 1.0) * cell;
-    o.at = at / cell;
-    o.clip = world.clip * vec4(at.x, world.grid.y, at.y, 1.0);
+    o.at = world.eye.xz + corner * world.grid.z;
+    o.clip = world.clip * vec4(o.at.x, world.grid.y, o.at.y, 1.0);
     // A hair nearer than what it lies on.
     o.clip.z += select(0.003 * o.clip.z, 0.00001, world.eye.w > 0.5);
     return o;
 }
 
+// How much of a line a point is on, for lines `cell` apart: those too close to
+// tell apart are left out.
+fn on_lines(at: vec2<f32>, wide: vec2<f32>, cell: f32) -> f32 {
+    let dots = wide / cell;
+    let off = abs(fract(at / cell - 0.5) - 0.5) / dots;
+    let line = (1.0 - min(off, vec2(1.0))) * (1.0 - smoothstep(vec2(0.1), vec2(0.4), dots));
+    return max(line.x, line.y);
+}
+
 @fragment
 fn fs_grid(g: OnGrid) -> @location(0) vec4<f32> {
-    let wide = max(fwidth(g.at), vec2(1.0e-5));
-    let off = abs(fract(g.at - 0.5) - 0.5) / wide;
-    let line = 1.0 - min(min(off.x, off.y) / 1.1, 1.0);
-    // Lines too close to tell apart are left out.
-    let close = 1.0 - smoothstep(0.2, 0.6, max(wide.x, wide.y));
-    let far = length(g.at - world.grid.xz / world.grid.w) / GRID_REACH;
-    let see = line * close * (1.0 - smoothstep(0.1, 1.0, far)) * 0.75;
-    return vec4(vec3(see), see);
+    let wide = max(fwidth(g.at), vec2(1.0e-6));
+    let cell = world.grid.x;
+    let fine = on_lines(g.at, wide, cell) * 0.09;
+    let tenth = on_lines(g.at, wide, cell * 10.0) * 0.17;
+    let hundredth = on_lines(g.at, wide, cell * 100.0) * 0.17;
+    let see = max(fine, max(tenth, hundredth));
+    let far = 1.0 - smoothstep(0.3, 1.0, length(g.at - world.eye.xz) / world.grid.z);
+    var seen = vec4(vec3(see), see);
+    // Across is where forward is 0, and the other way round.
+    let axis = 1.0 - min(abs(g.at.yx) / wide.yx / 1.2, vec2(1.0));
+    if max(axis.x, axis.y) > 0.0 {
+        let is_across = axis.x >= axis.y;
+        let by = 0.65 * max(axis.x, axis.y);
+        let ink = select(world.grid_forward.rgb, world.grid_across.rgb, is_across);
+        seen = seen * (1.0 - by) + vec4(ink * by, by);
+    }
+    return seen * far;
 }
 
 @group(0) @binding(0) var mask: texture_2d<f32>;

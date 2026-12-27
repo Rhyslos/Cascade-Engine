@@ -1339,11 +1339,13 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 
 - **A new 3D level has a floor 20 metres wide** with its top at 0, a sun as at nine in the morning, and a camera behind looking at it. *Alternative:* an empty level.
 - **The sun's turned by the time of day,** from 6 to 18, on its card; its turn can be typed too. Its colour stays as chosen. *Alternative:* the colours following the hour.
-- **The grid lies on what's in the middle of the view while nothing's picked,** so an empty floor has a scale. *Alternative:* only under something picked.
+- **The grid lies at height 0, out to the horizon.** *Alternative:* under what's picked, at its height.
 - **Alt and a drag go round what's picked,** the middle button moves the view along, and the wheel goes nearer what's under the mouse. *Alternative:* only flying.
 - **A new camera sees what the view sees as it's made,** and its card has "Put it where I look from" and "Look from it". *Alternative:* a camera in the middle of the view.
 - **A level has one sun and sky.** *Alternative:* several suns.
-- **The view can be Lit or Plain,** all in one grey, to see shapes alone.
+- **The view opens Shaded,** in an even light on dark grey; Lit is as the game shows it, and Plain all in one grey. *Alternative:* opening Lit.
+- **A new level's floor is dark grey, and its sky a quiet blue,** to be coloured by whoever makes the game. *Alternative:* grass and a bright sky.
+- **Cameras and suns always show thin lines** for what they see and where they shine. *Alternative:* only once picked.
 - **The handles are where the thing stands,** as in 2D, so a turn goes about the same point as the numbers. *Alternative:* in its middle, as drawn.
 - **Things land on every ¼ metre and turn by 15°,** and Ctrl held lands anywhere. The magnet's menu changes both. *Alternative:* anywhere, unless Ctrl is held.
 - **Dragging the thing itself slides it over the level at its height,** once it's picked; otherwise a drag draws a box, so the floor never moves by mistake. *Alternative:* whatever's under the mouse moves.
