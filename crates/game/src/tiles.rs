@@ -258,6 +258,10 @@ pub fn cell_middle(seen: &Transform, cell: [f32; 2], at: (i32, i32)) -> [f32; 2]
     seen.then(&local).position
 }
 
+/// Where an Asset stands on a map: the lower left of the cells it covers, and
+/// those of them that are its own.
+pub type Standing = ((i32, i32), Vec<(i32, i32)>);
+
 /// A tile: a cell of one of a tile map's pictures, by the name game code
 /// paints it with.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1048,33 +1052,36 @@ impl TileMap {
     /// Empties every cell of the Asset standing in cell `at`, if one does:
     /// whether any was emptied.
     pub fn take_asset_at(&mut self, at: (i32, i32)) -> bool {
-        let Some(part) = self
-            .get(at)
-            .and_then(|n| self.tile(n))
-            .and_then(|t| t.asset.clone())
-        else {
-            return false;
-        };
+        let cells = self.asset_at(at).map_or(Vec::new(), |(_, cells)| cells);
+        let mut changed = false;
+        for cell in cells {
+            changed |= self.set(cell, None);
+        }
+        changed
+    }
+
+    /// The Asset standing in cell `at`, if one does: the lower left of the
+    /// cells it covers, as it looks, and those of them still its own.
+    pub fn asset_at(&self, at: (i32, i32)) -> Option<Standing> {
+        let asset_of = |cell| self.get(cell).and_then(|n| self.tile(n)?.asset.as_ref());
+        let part = asset_of(at)?;
         let turn = self.turn(at);
         let [x, y] = turn.cell(part.at, part.span);
         let first = (at.0 - x as i32, at.1 - y as i32);
-        let mut changed = false;
+        let mut cells = Vec::new();
         for j in 0..part.span[1] {
             for i in 0..part.span[0] {
                 let [x, y] = turn.cell([i, j], part.span);
                 let cell = (first.0 + x as i32, first.1 + y as i32);
-                let ours = self
-                    .get(cell)
+                let ours = asset_of(cell)
                     .filter(|_| self.turn(cell) == turn)
-                    .and_then(|n| self.tile(n))
-                    .and_then(|t| t.asset.as_ref())
                     .is_some_and(|a| a.name == part.name && a.at == [i, j]);
                 if ours {
-                    changed |= self.set(cell, None);
+                    cells.push(cell);
                 }
             }
         }
-        changed
+        Some((first, cells))
     }
 
     /// The name game code knows cell `at`'s tile by: an Asset's for any of

@@ -298,6 +298,30 @@ pub(crate) fn in_level<'c>(
                 }
             }
         }
+        if let Some(shows) = entity.strand.as_deref().and_then(|s| s.shows.as_ref())
+            && !shows.picture.is_empty()
+        {
+            let on_card = "choose another on its Strands card";
+            match picture_in(library, &shows.picture) {
+                None => problem(
+                    Weight::Error,
+                    format!("{}'s strands' picture is missing: {on_card}", entity.name),
+                ),
+                Some(picture) => {
+                    let has = |piece: &String| picture.pieces.iter().any(|p| p.name == *piece);
+                    if let Some(piece) = shows.piece.as_ref().filter(|p| !has(p)) {
+                        problem(
+                            Weight::Error,
+                            format!(
+                                "{}'s strands' piece, {piece}, isn't in {} any more: {on_card}",
+                                entity.name,
+                                picture.name()
+                            ),
+                        );
+                    }
+                }
+            }
+        }
         let lost_file = entity.tiles.as_deref().is_some_and(|map| {
             !map.file.is_empty()
                 && library.is_some_and(|l| {

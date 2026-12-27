@@ -649,6 +649,13 @@ impl World {
                 look.piece = Some(now.clone());
                 changed = true;
             }
+            let strand = entity.strand.as_deref_mut().and_then(|s| s.shows.as_mut());
+            if let Some(shows) = strand.filter(|s| s.picture == picture)
+                && let Some(now) = shows.piece.as_deref().and_then(|p| renames.get(p))
+            {
+                shows.piece = Some(now.clone());
+                changed = true;
+            }
             if let Some(map) = entity.tiles.as_deref_mut().filter(|m| m.picture == picture) {
                 changed |= map.rename_tiles(renames);
                 // Its floor tiles follow their new names.

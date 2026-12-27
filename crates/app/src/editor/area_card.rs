@@ -278,7 +278,6 @@ fn water_look(
     let small = ([0.0, 10.0], " units");
     holding |= number(ui, pending, "Top's line", &mut drawn.line, small, whose);
     holding |= number(ui, pending, "Waves", &mut drawn.waves, small, whose);
-    widgets::sentence(ui, "Drawn for a zone that's a box.");
     holding
 }
 

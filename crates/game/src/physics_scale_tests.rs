@@ -488,14 +488,19 @@ fn scale_a_level_opened_with_10000_bodies_on_tiles() {
     let mut world = World::default();
     ground(&mut world, 0.0);
     for n in 0..10_000 {
-        let at = [(n / 10) as f32 * 0.99 - 495.0, (n % 10) as f32 + 0.5];
-        thing(&mut world, at, NEW_BOX, true);
+        let at = [(n / 10) as f32 * 0.99 - 495.0, (n % 10) as f32];
+        let shape = Shape::Box {
+            size: [0.9, 1.0],
+            offset: [0.0, 0.5],
+        };
+        thing(&mut world, at, shape, true);
     }
+    let held = world.clone();
     let what = "a level opened with 10,000 bodies on tiles, its first tick";
     timed(what, 250.0, 1, |_| step(&mut world));
-    timed("10,000 bodies coming to rest, a tick", 90.0, 31, |_| {
-        step(&mut world);
-    });
+    let what = "10,000 bodies coming to rest, the whole second after it";
+    timed(what, 750.0, 1, |_| (0..60).for_each(|_| step(&mut world)));
+    let mut world = held;
     world.held = true;
     timed("10,000 bodies held, a tick", 5.0, 31, |_| step(&mut world));
 }

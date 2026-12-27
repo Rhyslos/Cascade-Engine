@@ -209,6 +209,8 @@ pub(crate) struct Kept {
     pub(crate) awake: bool,
     /// How long it's been still, in seconds.
     pub(crate) rested: f32,
+    /// Whether it still lies where it was put in.
+    pub(crate) unmoved: bool,
     /// Where it's hung about without getting anywhere, how it was turned
     /// there, and for how long.
     pub(crate) lingers: (Place, Turn, f32),

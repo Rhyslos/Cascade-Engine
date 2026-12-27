@@ -358,8 +358,34 @@ impl Editor {
             &moments,
         );
         self.keep_step(kept);
-        let kept =
-            super::strands::strand_card(ui, &mut self.world, &mut self.pending, id, adding.strand);
+        let has_strand = self.world.get(id).is_some_and(|e| e.strand.is_some());
+        let all = if has_strand {
+            self.picture_choices()
+        } else {
+            Vec::new()
+        };
+        let library = self.library.as_ref();
+        let pieces_of = |key: &str| -> Vec<String> {
+            let id = crate::library::AssetId::parse(key);
+            let pieces = id.zip(library).map(|(id, l)| l.pieces_of(&id));
+            pieces
+                .unwrap_or_default()
+                .iter()
+                .map(|p| p.name.clone())
+                .collect()
+        };
+        let pictures = super::strands::Pictures {
+            all: &all,
+            pieces_of: &pieces_of,
+        };
+        let kept = super::strands::strand_card(
+            ui,
+            &mut self.world,
+            &mut self.pending,
+            id,
+            adding.strand,
+            &pictures,
+        );
         self.keep_step(kept);
         let kept = trace_card(
             ui,

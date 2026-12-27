@@ -922,3 +922,28 @@ fn a_pile_put_to_sleep_one_by_one_wakes_as_it_was() {
     let top = space.state(11).unwrap();
     assert!((top.place.y - 9.5).abs() < 0.02 && !top.awake, "{top:?}");
 }
+
+#[test]
+fn whats_put_down_lying_sleeps_soon_and_whats_leaning_falls() {
+    let mut s = space(50.0, true);
+    floor(&mut s);
+    for n in 0..50 {
+        let at = ((n / 10) as f64 * 1.2, (n % 10) as f64 + 0.5);
+        falls(&mut s, 10 + n, at, boxed(1.0, 1.0));
+    }
+    // A pole leaning by one degree.
+    let pole = Body {
+        place: Place::new(-20.0, 2.0),
+        turn: Turn::NONE.turned(1.0_f32.to_radians()),
+        ..Body::default()
+    };
+    s.put(2, pole, vec![boxed(0.02, 4.0)]).unwrap();
+    for _ in 0..15 {
+        s.step(TICK);
+    }
+    assert_eq!(s.counts().awake, 1);
+    for _ in 0..120 {
+        s.step(TICK);
+    }
+    assert!(s.state(2).unwrap().place.y < 0.1, "{:?}", s.state(2));
+}

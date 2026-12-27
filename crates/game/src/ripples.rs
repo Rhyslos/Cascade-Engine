@@ -7,7 +7,8 @@ use crate::areas::What;
 use crate::grid::Area;
 use crate::kinds::Kind;
 use crate::strands::{Passing, passing};
-use crate::world::{EntityId, World};
+use crate::world::{EntityId, Transform, World};
+use crate::zones::Zone;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -19,6 +20,8 @@ const MOST: usize = 512;
 const STEP: f32 = 1.0 / 60.0;
 /// The most steps caught up on at once.
 const MOST_STEPS: u32 = 4;
+/// So far below the highest of its water, a rim no longer rises and falls.
+const RIM: f32 = 0.25;
 /// The highest a ripple goes, in units.
 const HIGHEST: f32 = 0.8;
 
@@ -58,10 +61,27 @@ pub struct Ripples {
     at: f64,
 }
 
+/// The water between two places across: straight along its bottom and top.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Strip {
+    /// Where it begins and ends.
+    pub across: [f32; 2],
+    /// How high its bottom is at the two.
+    pub bottom: [f32; 2],
+    /// And its top.
+    pub top: [f32; 2],
+    /// Whether its top is part of the surface, not under a roof.
+    pub open: bool,
+}
+
 /// One surface.
 #[derive(Debug, Clone)]
 struct Surface {
     area: Area,
+    /// Its water between one place across and the next, and what that was
+    /// worked out from.
+    strips: Vec<Strip>,
+    from: (Zone, Transform),
     /// How far each column is above where it rests, and how fast it goes.
     high: Vec<f32>,
     speed: Vec<f32>,
@@ -77,16 +97,16 @@ impl Ripples {
     /// move, as while the game's stopped.
     pub fn step(&mut self, world: &World, time: f64, seen: &Area, still: bool) {
         let having = world.having(Kind::Area);
-        let mut wet: BTreeMap<EntityId, Area> = BTreeMap::new();
+        let mut wet: BTreeMap<EntityId, (Area, &Zone, Transform)> = BTreeMap::new();
         for id in having {
             let zone = world.get(id).and_then(|e| e.zone.as_ref());
             let area = zone.and_then(|z| z.area.as_deref());
             let shown = area.is_some_and(|a| a.does == What::Water && a.drawn.is_some() && !a.off);
-            let boxed = zone
-                .filter(|z| shown && matches!(z.shape, crate::zones::ZoneShape::Box { .. }))
+            let filled = zone
+                .filter(|_| shown)
                 .zip(world.world_transform(id))
-                .and_then(|(z, placed)| z.area(&placed));
-            let Some([low, high]) = boxed else {
+                .and_then(|(zone, placed)| Some((zone.area(&placed)?, zone, placed)));
+            let Some(([low, high], zone, placed)) = filled else {
                 continue;
             };
             let in_view = low[0] < seen[1][0]
@@ -94,7 +114,7 @@ impl Ripples {
                 && low[1] < seen[1][1]
                 && high[1] + HIGHEST > seen[0][1];
             if in_view {
-                wet.insert(id, [low, high]);
+                wet.insert(id, ([low, high], zone, placed));
             }
         }
         self.live.retain(|id, _| wet.contains_key(id));
@@ -114,11 +134,13 @@ impl Ripples {
         } else {
             Vec::new()
         };
-        for (id, area) in wet {
+        for (id, (area, zone, placed)) in wet {
             let wide = area[1][0] - area[0][0];
             let count = ((wide / APART).ceil() as usize).clamp(2, MOST) + 1;
             let surface = self.live.entry(id).or_insert_with(|| Surface {
                 area,
+                strips: strips_of(zone, &placed, &area),
+                from: (zone.clone(), placed),
                 high: vec![0.0; count],
                 speed: vec![0.0; count],
             });
@@ -127,38 +149,152 @@ impl Ripples {
                 surface.speed = vec![0.0; count];
             }
             surface.area = area;
+            if surface.from.1 != placed || surface.from.0 != *zone {
+                surface.strips = strips_of(zone, &placed, &area);
+                surface.from = (zone.clone(), placed);
+            }
             for _ in 0..steps {
                 surface.go(&passing);
             }
         }
     }
 
-    /// Each surface: whose, the bottom and top of its water, and how far each
-    /// point along its top, evenly apart, is above that, its own small waves
-    /// counted, at the game's `time`.
+    /// Each surface: whose, and its water in strips, its ripples and its own
+    /// small waves counted, at the game's `time`.
     pub fn each<'a>(
         &'a self,
         world: &'a World,
         time: f64,
-    ) -> impl Iterator<Item = (EntityId, Area, Vec<f32>)> + 'a {
+    ) -> impl Iterator<Item = (EntityId, Vec<Strip>)> + 'a {
         self.live.iter().map(move |(id, surface)| {
             let area = world
                 .get(*id)
                 .and_then(|e| e.zone.as_ref()?.area.as_deref());
             let waves = area.and_then(|a| a.drawn.as_ref()).map_or(0.0, |d| d.waves);
-            let apart = surface.apart();
-            let own = |n: usize| {
-                let x = f64::from(surface.area[0][0]) + n as f64 * f64::from(apart);
-                let far = (x * 1.3 + time * 1.7).sin() + 0.6 * (x * 2.9 - time * 2.3).sin();
-                far as f32 / 1.6 * waves
+            let highest = surface.area[1][1];
+            let risen = |strip: &Strip| {
+                let top = [0, 1].map(|n| {
+                    let (x, top) = (strip.across[n], strip.top[n]);
+                    let rim = (highest - top) / RIM;
+                    if !strip.open || rim >= 1.0 {
+                        return top;
+                    }
+                    let far = f64::from(x);
+                    let own = (far * 1.3 + time * 1.7).sin() + 0.6 * (far * 2.9 - time * 2.3).sin();
+                    let up = surface.high_at(x) + own as f32 / 1.6 * waves;
+                    (top + up * (1.0 - rim.max(0.0))).max(strip.bottom[n])
+                });
+                Strip { top, ..*strip }
             };
-            let high = surface.high.iter().enumerate();
-            (*id, surface.area, high.map(|(n, h)| h + own(n)).collect())
+            (*id, surface.strips.iter().map(risen).collect())
         })
     }
 }
 
+/// The water filling `zone` as it stands at `placed`, in strips no wider than
+/// the columns of its surface: `area` is the box round it.
+fn strips_of(zone: &Zone, placed: &Transform, area: &Area) -> Vec<Strip> {
+    let from = placed.position;
+    let pieces: Vec<Vec<[f32; 2]>> = crate::areas::pieces_of(zone, placed)
+        .iter()
+        .map(|ring| {
+            ring.iter()
+                .map(|p| [p.x + from[0], p.y + from[1]])
+                .collect()
+        })
+        .collect();
+    let wide = area[1][0] - area[0][0];
+    let count = ((wide / APART).ceil() as usize).clamp(2, MOST);
+    let mut across: Vec<f32> = (0..=count)
+        .map(|n| area[0][0] + wide * n as f32 / count as f32)
+        .chain(pieces.iter().flatten().map(|p| p[0]))
+        .collect();
+    across.sort_by(f32::total_cmp);
+    across.dedup_by(|a, b| (*a - *b).abs() < 1.0e-3);
+    // How high a piece's bottom and top are at `x`.
+    let ends = |ring: &[[f32; 2]], x: f32| {
+        let mut ends: Option<[f32; 2]> = None;
+        for (n, a) in ring.iter().enumerate() {
+            let b = ring[(n + 1) % ring.len()];
+            let [low, high] = [a[0].min(b[0]), a[0].max(b[0])];
+            if x < low - 1.0e-3 || x > high + 1.0e-3 {
+                continue;
+            }
+            let shares = if high - low < 1.0e-3 {
+                [0.0, 1.0]
+            } else {
+                [((x - a[0]) / (b[0] - a[0])).clamp(0.0, 1.0); 2]
+            };
+            for share in shares {
+                let y = a[1] + (b[1] - a[1]) * share;
+                let [least, most] = ends.unwrap_or([y, y]);
+                ends = Some([least.min(y), most.max(y)]);
+            }
+        }
+        ends
+    };
+    let mut strips = Vec::new();
+    for two in across.windows(2) {
+        let (a, b) = (two[0], two[1]);
+        let middle = (a + b) / 2.0;
+        let here: Vec<(usize, [f32; 2])> = pieces
+            .iter()
+            .enumerate()
+            .filter_map(|(n, ring)| Some((n, ends(ring, middle)?)))
+            .filter(|(_, [low, high])| high - low > 1.0e-4)
+            .collect();
+        for (n, [_, high]) in &here {
+            // Straight between the two, so what's just inside them says how
+            // it ends: a side that stands straight up counts for neither.
+            let inside = (b - a) * 0.01;
+            let (Some(from), Some(to)) =
+                (ends(&pieces[*n], a + inside), ends(&pieces[*n], b - inside))
+            else {
+                continue;
+            };
+            strips.push(Strip {
+                across: [a, b],
+                bottom: [from[0], to[0]],
+                top: [from[1], to[1]],
+                open: !here
+                    .iter()
+                    .any(|(m, [l, h])| m != n && *h > high + 1.0e-3 && *l < high + 1.0e-3),
+            });
+        }
+    }
+    // The surface is what goes on from the highest without a break: water
+    // under a roof has none.
+    let highest = |s: &Strip| s.top[0].max(s.top[1]) > area[1][1] - 1.0e-3;
+    let mut found: Vec<bool> = strips.iter().map(|s| s.open && highest(s)).collect();
+    let goes_on =
+        |a: &Strip, b: &Strip| a.across[1] == b.across[0] && (a.top[1] - b.top[0]).abs() < 0.02;
+    let count = strips.len();
+    let near = pieces.len() * 2 + 2;
+    for n in 0..count {
+        let before = n.saturating_sub(near)..n;
+        found[n] |= strips[n].open
+            && (before.into_iter()).any(|m| found[m] && goes_on(&strips[m], &strips[n]));
+    }
+    for n in (0..count).rev() {
+        let after = n + 1..(n + near).min(count);
+        found[n] |= strips[n].open
+            && (after.into_iter()).any(|m| found[m] && goes_on(&strips[n], &strips[m]));
+    }
+    for (strip, open) in strips.iter_mut().zip(found) {
+        strip.open = open;
+    }
+    strips
+}
+
 impl Surface {
+    /// How far its surface is above where it rests, at `x` across.
+    fn high_at(&self, x: f32) -> f32 {
+        let last = self.high.len() - 1;
+        let along = ((x - self.area[0][0]) / self.apart()).clamp(0.0, last as f32);
+        let n = (along as usize).min(last - 1);
+        self.high[n] + (self.high[n + 1] - self.high[n]) * (along - n as f32)
+    }
+
     fn apart(&self) -> f32 {
         (self.area[1][0] - self.area[0][0]) / (self.high.len() - 1) as f32
     }

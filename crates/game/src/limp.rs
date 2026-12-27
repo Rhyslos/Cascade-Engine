@@ -9,7 +9,7 @@ use crate::joints::{Is, Joint};
 use crate::kinds::Kind;
 use crate::skeletons::{Placed, Skeleton};
 use crate::world::{EntityId, Transform, World};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// The shortest and thinnest a limb is, in pixels.
 const LEAST: f32 = 3.0;
@@ -45,6 +45,8 @@ pub struct Limp {
     pub turns: HashMap<String, f32>,
     /// How long until they go back by themselves, in seconds.
     pub lasts: Option<f32>,
+    /// Those loosened for good, which stay so once the rest have gone back.
+    pub loose: BTreeSet<String>,
     /// Going back: how long is left and how long it takes, in seconds, and
     /// where its entity comes from and goes.
     pub rising: Option<Rising>,
@@ -246,7 +248,22 @@ impl World {
         };
         let mut chosen: Vec<bool> = (0..skeleton.bones.len()).map(is_in).collect();
         let was = on.limp.as_deref().cloned();
+        let mut loose = BTreeSet::new();
         if let Some(was) = &was {
+            if !was.whole && which != Which::All {
+                loose = match was.lasts {
+                    Some(_) => was.loose.clone(),
+                    None => was.limbs.keys().cloned().collect(),
+                };
+                if let (None, Some(_)) = (lasts, was.lasts) {
+                    let bones = skeleton.bones.iter().zip(&chosen);
+                    loose.extend(bones.filter(|(_, c)| **c).map(|(b, _)| b.name.clone()));
+                    (stiff, lasts) = (was.stiff, was.lasts);
+                }
+                if lasts.is_none() {
+                    loose.clear();
+                }
+            }
             // What's limp already stays so.
             for (n, bone) in skeleton.bones.iter().enumerate() {
                 chosen[n] |= was.limbs.contains_key(&bone.name);
@@ -268,6 +285,7 @@ impl World {
             whole,
             stiff: stiff.clamp(0.0, 1.0),
             lasts,
+            loose,
             was_on: was.as_ref().map_or_else(
                 || {
                     let entity = self.get(id);
@@ -338,6 +356,11 @@ impl World {
                 limits
             };
             let (moving, spinning) = speeds.get(&bone.name).copied().unwrap_or(going);
+            let stiff = if limp.loose.contains(&bone.name) {
+                0.0
+            } else {
+                stiff
+            };
             if let Some(entity) = self.get_mut(limb) {
                 entity.collider = Some(Collider {
                     turns: true,
@@ -587,6 +610,10 @@ impl World {
             if let Some(left) = &mut limp.lasts {
                 *left -= seconds;
                 if *left <= 0.0 {
+                    if !limp.whole && !limp.loose.is_empty() {
+                        self.keep_loose(id, skeletons, time, per_unit);
+                        continue;
+                    }
                     self.get_up(id, 0.3, per_unit);
                     continue;
                 }
@@ -594,6 +621,31 @@ impl World {
             self.follow_own_limbs(id, limp, skeletons, time, per_unit);
         }
         moved
+    }
+
+    /// Has only those of `id`'s bones loosened for good stay limp.
+    fn keep_loose(&mut self, id: EntityId, skeletons: Skeletons, time: f64, per_unit: f32) {
+        let on = self.get_mut(id).and_then(|e| e.skeleton.as_deref_mut());
+        let Some((skeleton, limp)) =
+            on.and_then(|on| Some((skeletons(&on.file)?, on.limp.as_deref_mut()?)))
+        else {
+            return;
+        };
+        let loose = std::mem::take(&mut limp.loose);
+        limp.lasts = None;
+        limp.turns.retain(|bone, _| loose.contains(bone));
+        let kept = std::mem::take(&mut limp.limbs);
+        let (stay, go) = kept.into_iter().partition(|(bone, _)| loose.contains(bone));
+        limp.limbs = stay;
+        let go: BTreeMap<String, EntityId> = go;
+        for limb in go.into_values() {
+            self.kin.remove(&limb);
+            self.despawn(limb);
+        }
+        // Joined anew to the bones that are the animation's again.
+        if let Some(bone) = loose.first() {
+            self.go_limp(id, skeleton, Which::From(bone), (0.0, None), time, per_unit);
+        }
     }
 
     /// Whether all of `id` is limp and asleep, and it's already as its limbs

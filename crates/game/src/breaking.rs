@@ -89,6 +89,9 @@ pub(crate) struct Hit {
     pub(crate) knock: f32,
 }
 
+/// A cell of a tile map.
+type Cell = (i32, i32);
+
 /// The cells of a tile map that are hit, each where and how hard.
 type CellHits = BTreeMap<(i32, i32), ([f32; 2], f32)>;
 
@@ -489,37 +492,58 @@ impl World {
     /// they held up.
     fn break_cells(&mut self, id: EntityId, hits: &CellHits, per_unit: f32) {
         let mut round: BTreeSet<(i32, i32)> = BTreeSet::new();
+        // One bigger than a cell breaks once, by the hardest hit on it.
+        let mut whole: BTreeMap<Vec<Cell>, ([f32; 2], f32)> = BTreeMap::new();
+        if let Some(map) = self.get(id).and_then(|e| e.tiles.as_deref()) {
+            for (cell, hit) in hits {
+                let known = whole.entry(cells_of(map, *cell)).or_insert(*hit);
+                if hit.1 > known.1 {
+                    *known = *hit;
+                }
+            }
+        }
+        let hits = whole;
         // No more bits than may lie about: many tiles break into fewer each,
         // and the most of all leave none here and there.
         let bits = (MOST_LYING / hits.len().max(1)).clamp(2, 4);
         let leave = hits.len().min(MOST_LYING / bits);
-        for (n, (cell, (at, knock))) in hits.iter().enumerate() {
+        for (n, (cells, (at, knock))) in hits.iter().enumerate() {
             let leaves = n * leave / hits.len() != (n + 1) * leave / hits.len();
             let tile = if leaves {
-                let Some(tile) = self.tile_thing(id, &[*cell], per_unit) else {
+                let Some(tile) = self.tile_thing(id, &cells[..1], per_unit) else {
                     continue;
                 };
                 Some(tile)
             } else {
                 None
             };
-            self.empty_cell(id, *cell);
-            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                round.insert((cell.0 + dx, cell.1 + dy));
+            for cell in cells {
+                self.empty_cell(id, *cell);
+                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    round.insert((cell.0 + dx, cell.1 + dy));
+                }
             }
             let Some(tile) = tile else {
                 continue;
             };
-            let how = How::Bits(bits as u32, Some(*at));
+            // A bigger one breaks into more, and one solid in several places
+            // breaks in each.
+            let bits = (bits * cells.len().min(4)) as u32;
+            let how = How::Bits(bits, Some(*at));
             let breaks = Breaks {
-                bits: bits as u32,
+                bits,
                 lasts: 4.0,
                 ..Breaks::default()
             };
-            if let Some(entity) = self.get_mut(tile) {
-                entity.breaks = Some(Box::new(breaks));
+            let look = self.get(tile).and_then(|e| e.look.clone());
+            let more = self.get(tile).map(|e| e.children().to_vec());
+            for one in std::iter::once(tile).chain(more.unwrap_or_default()) {
+                if let Some(entity) = self.get_mut(one) {
+                    entity.look.clone_from(&look);
+                    entity.breaks = Some(Box::new(breaks.clone()));
+                }
+                self.break_up(one, &how, Some((*at, *knock)), per_unit);
             }
-            self.break_up(tile, &how, Some((*at, *knock)), per_unit);
             self.despawn(tile);
         }
         let mut held = BTreeSet::new();
@@ -561,14 +585,32 @@ impl World {
         // Each as it'll be: its name, where it stands, its look and
         // what's solid of it.
         let mut each: Vec<(String, Transform, Option<Look>, Vec<Collider>)> = Vec::new();
+        let mut done: BTreeSet<(i32, i32)> = BTreeSet::new();
         for cell in cells {
             let solid = crate::body_ground::Solid { map, collider };
-            let corners = solid.corners(*cell);
+            let asset = map.asset_at(*cell);
+            // One bigger than a cell once, all its picture solid, from the
+            // lower left of the cells it covers.
+            let (cell, tile, span, corners) = match &asset {
+                Some((first, _)) if !done.insert(*first) => continue,
+                Some((first, _)) => {
+                    let part = map.tile(map.get(*cell)?).and_then(|t| t.asset.as_ref())?;
+                    let seen = map.turn(*cell).span(part.span).map(|v| v as f32);
+                    let [w, h] = seen;
+                    let ring = [[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]];
+                    let ring = ring.map(|[x, y]| V2 { x, y }).to_vec();
+                    (first, map.tile(&part.name), part.span, vec![ring])
+                }
+                None => {
+                    let tile = map.tile(map.get(*cell)?);
+                    (cell, tile, [1, 1], solid.corners(*cell))
+                }
+            };
             if corners.is_empty() {
                 continue;
             }
-            let tile = map.tile(map.get(*cell)?);
-            let turn = map.turn(*cell);
+            let turn = map.turn(cells_of(map, *cell).first().copied()?);
+            let seen = turn.span(span).map(|v| v as f32);
             // Where its picture's feet go: turned round the cell's middle.
             let quarters = f32::from(turn.quarters()) * std::f32::consts::FRAC_PI_2;
             let turned = Transform {
@@ -577,11 +619,12 @@ impl World {
                 ..Transform::default()
             };
             let [nx, ny] = tile.map_or([0.0, 0.0], |t| map.nudge(t));
-            let feet = [nx / per_unit, -size[1] / 2.0 - ny / per_unit];
+            let tall = span[1] as f32 * size[1];
+            let feet = [nx / per_unit, -tall / 2.0 - ny / per_unit];
             let feet = turned.then(&Transform::at(feet)).position;
             let middle = [
-                (cell.0 as f32 + 0.5) * size[0],
-                (cell.1 as f32 + 0.5) * size[1],
+                (cell.0 as f32 + seen[0] / 2.0) * size[0],
+                (cell.1 as f32 + seen[1] / 2.0) * size[1],
             ];
             let standing = placed.then(&Transform {
                 position: [middle[0] + feet[0], middle[1] + feet[1]],
@@ -682,11 +725,21 @@ fn cell_size(map: &TileMap, per_unit: f32) -> [f32; 2] {
     map.cell.map(|v| v as f32 / per_unit.max(f32::EPSILON))
 }
 
-/// How strong the tile in `cell` is, if it breaks: one that stands for a piece
-/// bigger than a cell doesn't.
+/// How strong the tile in `cell` is, if it breaks: any cell of one bigger than
+/// a cell is as strong as the whole.
 fn strength(map: &TileMap, cell: (i32, i32)) -> Option<f32> {
     let tile = map.tile(map.get(cell)?)?;
-    (tile.strength > 0.0 && tile.solid && tile.asset.is_none()).then_some(tile.strength)
+    let whole = match &tile.asset {
+        Some(asset) => map.tile(&asset.name)?,
+        None => tile,
+    };
+    (whole.strength > 0.0 && tile.solid).then_some(whole.strength)
+}
+
+/// The cells of the tile in `cell`: more than one for one bigger than a cell.
+fn cells_of(map: &TileMap, cell: (i32, i32)) -> Vec<(i32, i32)> {
+    let all = map.asset_at(cell).map(|(_, cells)| cells);
+    all.filter(|cells| !cells.is_empty()).unwrap_or(vec![cell])
 }
 
 /// The tiles joined to the one in `from` that hold on to nothing: every one of

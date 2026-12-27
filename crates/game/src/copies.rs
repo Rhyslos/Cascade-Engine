@@ -329,12 +329,22 @@ impl World {
         if let Some(follows) = self.get_mut(onto).and_then(|e| e.follows.as_deref_mut()) {
             follows.path = path;
         }
+        self.join_inside(onto);
         made
     }
 
     /// Takes away what [`World::graft`] put under `copy`, with the links it
     /// sends there, to graft its file again.
     pub fn ungraft(&mut self, copy: EntityId) {
+        for id in self.having(crate::kinds::Kind::Joint) {
+            let to = self.get(id).and_then(|e| e.joint.as_deref()?.to);
+            let way = to.and_then(|to| self.way_into_copy(to));
+            if let Some((_, down)) = way.filter(|(top, _)| *top == copy)
+                && let Some(joint) = self.get_mut(id).and_then(|e| e.joint.as_mut())
+            {
+                (joint.to, joint.down) = (Some(copy), down);
+            }
+        }
         let children = self.get(copy).map(|e| e.children().to_vec());
         for child in children.unwrap_or_default() {
             if self.get(child).is_some_and(|e| e.in_copy) {

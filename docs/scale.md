@@ -549,8 +549,8 @@ cargo test --release -p app scale_200_tufts -- --ignored --nocapture
 | 200 tufts of grass, 1,400 blades, a frame | 0.53 ms | 1 ms |
 | The same, 1,000 things going past them | 0.89 ms | 2 ms |
 | 20 pools rippling, 1,000 things going past | 0.09 ms | 0.5 ms |
-| A level opened with 10,000 bodies on tiles, its first tick | 141 ms | 250 ms |
-| Those 10,000 coming to rest, a tick | 62.8 ms | 90 ms |
+| A level opened with 10,000 bodies lying on tiles, its first tick | 111 ms | 250 ms |
+| Those 10,000 coming to rest, all of the second after it | 237 ms | 750 ms |
 | Those 10,000, all awake, held still with the game, a tick | 2.55 ms | 5 ms |
 | A saved game going on with 5,000 asleep, its first tick | 20.7 ms | 60 ms |
 | 2,000 awake bodies taken away in one tick | 6.02 ms | 10 ms |
@@ -595,4 +595,4 @@ A third look, at what the second left and at what's drawn:
 | Grass in a level of 10,000 bodies asleep: every one was looked at each frame | 0.70 ms | 0.003 ms |
 | 1,000 things going past 200 tufts: every point of every blade was held against each | 3.65 ms | 0.89 ms |
 
-Not worth mending until a game asks: 1,000 characters cost about 4 ms more a tick once anything in the level has a body, as each stands among the bodies, spread over many small steps; and a level opened with 10,000 bodies awake costs what 10,000 awake cost, until they've come to rest. Let a pile settle in the editor and keep it so, and it's opened asleep: then it costs next to nothing.
+Not worth mending until a game asks: 1,000 characters cost about 4 ms more a tick once anything in the level has a body, as each stands among the bodies, spread over many small steps. A level opened with 10,000 loose things costs what 10,000 awake cost until they're at rest: a tenth of a second for what lies as it was put (1.9 seconds of slow ticks before), longer for what falls or leans against something first. Let a pile settle in the editor and keep it so, and it's opened asleep: then it costs next to nothing.

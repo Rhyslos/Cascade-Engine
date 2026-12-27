@@ -443,6 +443,7 @@ pub(crate) fn sprites<'a>(
                 stretch: look.stretch,
                 flip_x: seen.flip_x != flips,
                 tint: look.tint,
+                flash: look.flash,
                 part,
                 ..Sprite::new(picture, seen.position)
             });
@@ -546,8 +547,8 @@ pub(crate) fn lit([r, g, b, a]: [f32; 4], light: [f32; 3]) -> [f32; 4] {
 pub(crate) fn feel(world: &World, sprites: &mut [(EntityId, Sprite)]) {
     for (id, sprite) in sprites {
         if let Some(felt) = world.felt(*id) {
-            if !sprite.shard {
-                sprite.flash = felt.flash.unwrap_or(sprite.flash);
+            if let Some(flash) = felt.flash {
+                sprite.set_flash(flash);
             }
             sprite.stretch[0] *= felt.stretch[0];
             sprite.stretch[1] *= felt.stretch[1];
@@ -565,10 +566,7 @@ pub(crate) fn light(sprites: &mut [Sprite], light: [f32; 3]) {
     }
     for sprite in sprites {
         sprite.tint = lit(sprite.tint, light);
-        // A ribbon's corners are kept there.
-        if !sprite.ribbon && !sprite.shard {
-            sprite.flash = lit(sprite.flash, light);
-        }
+        sprite.set_flash(lit(sprite.flashed(), light));
     }
 }
 

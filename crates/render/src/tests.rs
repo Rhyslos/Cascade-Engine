@@ -526,7 +526,7 @@ fn a_piece_of_ribbon_fills_between_its_corners_and_fades_along() {
     let sprite = Sprite::ribbon(picture, [-8.0, -8.0], ribbon);
     assert_eq!(sprite.as_ribbon(), Some(ribbon));
     // Every sprite drawn is copied many times a frame.
-    assert!(std::mem::size_of::<Sprite>() <= 116);
+    assert!(std::mem::size_of::<Sprite>() <= 112);
     let black = [0.0, 0.0, 0.0, 1.0];
     renderer.draw(&device, &queue, &target, &camera, &[sprite], black);
     let shown = read(&device, &queue, &target);
@@ -587,6 +587,105 @@ fn a_shard_shows_only_its_piece_of_the_picture_where_it_was() {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn a_picture_spread_over_ribbons_is_the_picture_whole() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the drawing test didn't run");
+        return;
+    };
+    let mut renderer = Renderer::new(&device);
+    // Every pixel its own colour, but for see-through edges trimmed away.
+    let pixels: Vec<u8> = (0..16_u8)
+        .flat_map(|y| {
+            (0..16_u8).flat_map(move |x| {
+                let is_edge = x < 3 || y > 12;
+                [x * 16, y * 16, 128, if is_edge { 0 } else { 255 }]
+            })
+        })
+        .collect();
+    let picture = renderer
+        .add_picture(&device, &queue, [16, 16], &pixels)
+        .unwrap();
+    let target = Target::new(&device, [16, 16]);
+    let camera = Camera {
+        pixels_per_unit: 1.0,
+        ..Camera::default()
+    };
+    let black = [0.0, 0.0, 0.0, 1.0];
+    let mut shown = |sprites: &[Sprite]| {
+        renderer.draw(&device, &queue, &target, &camera, sprites, black);
+        read(&device, &queue, &target)
+    };
+    let want = shown(&[Sprite::new(picture, [0.0, -8.0])]);
+    for across in [false, true] {
+        for count in [1, 3, 4, 8, 16] {
+            let sprites: Vec<Sprite> = (0..count)
+                .map(|n| {
+                    let [from, to] = [n, n + 1].map(|n| n as f32 / count as f32);
+                    let [a, b] = [from, to].map(|v| v * 16.0 - 8.0);
+                    let (at, to_corners) = if across {
+                        ([a, -8.0], [[b, -8.0], [a, 8.0], [b, 8.0]])
+                    } else {
+                        ([-8.0, a], [[8.0, a], [-8.0, b], [8.0, b]])
+                    };
+                    let ribbon = Ribbon {
+                        to: to_corners,
+                        solid: [1.0, 1.0],
+                    };
+                    Sprite::ribbon(picture, at, ribbon).sliced(across, from, to)
+                })
+                .collect();
+            let got = shown(&sprites);
+            let off = want.iter().zip(&got).filter(|(a, b)| a.abs_diff(**b) > 17);
+            assert_eq!(off.count(), 0, "across: {across}, {count} pieces");
+        }
+    }
+}
+
+#[test]
+fn a_shard_flashes_turned_as_its_whole_picture_does() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the drawing test didn't run");
+        return;
+    };
+    let mut renderer = Renderer::new(&device);
+    let pixels: Vec<u8> = [30, 90, 200, 255].repeat(256);
+    let picture = renderer
+        .add_picture(&device, &queue, [16, 16], &pixels)
+        .unwrap();
+    let target = Target::new(&device, [16, 16]);
+    let camera = Camera {
+        pixels_per_unit: 1.0,
+        ..Camera::default()
+    };
+    let black = [0.0, 0.0, 0.0, 1.0];
+    let all = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    for (rotation, flash) in [
+        (0.0, [1.0, 1.0, 1.0, 0.8]),
+        (0.7, [1.0, 0.2, 0.0, 0.5]),
+        (-2.9, [0.0; 4]),
+    ] {
+        let whole = Sprite {
+            rotation,
+            flash,
+            ..Sprite::new(picture, [0.0, -4.0])
+        };
+        let mut shard = Sprite {
+            flash: [0.0; 4],
+            ..whole
+        }
+        .shard(all);
+        shard.set_flash(flash);
+        let [want, got] = [whole, shard].map(|sprite| {
+            renderer.draw(&device, &queue, &target, &camera, &[sprite], black);
+            read(&device, &queue, &target)
+        });
+        let far = want.iter().zip(&got).filter(|(a, b)| a.abs_diff(**b) > 3);
+        assert!(far.count() < 24, "{rotation}: only at its edges");
+        assert_eq!(whole.shard(all).flashed(), shard.flashed());
     }
 }
 

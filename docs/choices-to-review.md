@@ -1295,14 +1295,13 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **What's blown stands half as hard against wind on the ground.** *Alternative:* no wind for characters unless ticked.
 - **Gusts come and go by the area's own rhythm, the same every time the level is played.** *Alternative:* different each play.
 - **A blast is a call, `World.blast(at, radius, strength)`,** and walls shelter what's behind them. *Alternative:* a part of a moment.
-- **Strands are one part for ropes, vines, hair, grass, capes and flags,** drawn in two colours and for looks alone: nothing stands on them or is held by them. A rope that holds something is a chain of joints. *Alternative:* a picture along them, once a game asks.
-- **Water draws itself, with a line along its top and ripples,** unless "Drawn" is unticked on its card; only a zone that's a box is. *Alternative:* always left to the game's own pictures.
+- **Strands are one part for ropes, vines, hair, grass, capes and flags,** for looks alone: nothing stands on them or is held by them. A rope that holds something is a chain of joints. *Alternative:* ropes that hold.
+- **Water draws itself, with a line along its top and ripples,** unless "Drawn" is unticked on its card. *Alternative:* always left to the game's own pictures.
 - **A splash is one of the project's moments,** played where something comes in faster than 3 units a second.
 - **Something that breaks is taken away and its bits are new entities,** each a body wearing its own part of the picture. Only its own collider breaks; its children go with it. *Alternative:* bits drawn by hand.
 - **Bits lie for five seconds and fade,** at most 300 at once. *Alternative:* for good.
 - **How hard a hit breaks it is weight times how fast it stops:** 15 as made, so a crate dropped from a table holds and one from a roof doesn't.
-- **A tile breaks at a strength set on its sheet's Collision tab** (0 is never), into four bits. What's left holding on to nothing but tiles that break comes down as one body, up to 200 tiles. A piece bigger than a cell doesn't break.
-- **Bits don't flash or take light of their own yet:** they keep their picture's colours and tint.
+- **A tile breaks at a strength set on its sheet's Collision tab** (0 is never), into four bits. What's left holding on to nothing but tiles that break comes down as one body, up to 200 tiles.
 - **Limp is a call, not a part:** `entity.goLimp()`, on anything with a skeleton. Each bone becomes a body for as long as it lasts, as thick as a third of its length and bending 50 degrees either way unless its page says otherwise. *Alternative:* bodies drawn by hand for each skeleton.
 - **`entity.loosen(bone)`** lets only an arm or a tail go limp, `stagger(bone, knock)` bends it with a blow and brings it back, and `getUp()` stands it up where it lies.
 - **While it's all limp, its character and collider are off,** and come back as it gets up.
@@ -1329,3 +1328,9 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **A joint whose other thing is gone holds nothing,** also once the level is saved and opened, and Problems says so. *Alternative:* held by the place where it was.
 - **A copy hung from a place in the world hangs as far from that place wherever it stands.** *Alternative:* every copy hung from the same place.
 - **What someone carried stays behind, let go of, as they go to another level.** *Alternative:* carried again once they come back.
+- **A picture lies along strands** hanging down, standing up or lying along them, spread over the whole of each or again every so many units. *Alternative:* a picture a joint, as a chain of links would have.
+- **Water fills whatever shape its zone has, its surface at the highest part that's open above;** none is drawn under a roof. *Alternative:* a surface wherever there's a top.
+- **A piece bigger than a cell breaks as a whole,** at the strength set for it, into bits of its whole picture. *Alternative:* each cell of it by itself, which cuts a window in half.
+- **Bits flash as what they're bits of did,** when a moment or code has them flash. *Alternative:* never.
+- **What lies where it was put sleeps after a tenth of a second,** not half a second, so a level with thousands of loose things opens without a slow start. Something leaning by more than a hair still falls. *Alternative:* half a second for everything.
+- **An arm loosened for good stays loose after a blow,** and only the rest goes back to the animation. *Alternative:* everything back, the arm too.

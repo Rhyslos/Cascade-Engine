@@ -332,6 +332,19 @@ impl Editor {
         };
         self.prepare(gpu, size, filter);
         let looking = self.seen_through();
+        let picture_of = |key: &str, piece: Option<&str>| {
+            let picture = self.pictures.get(key).and_then(|(picture, _)| *picture)?;
+            let part = match piece {
+                None => None,
+                Some(name) => Some(self.piece_box(key, name)?),
+            };
+            Some((picture, part))
+        };
+        let soft = self.square.filter(|_| !sight.on_a_page()).map(|square| {
+            let time = self.clock.time();
+            self.soft
+                .sprites(&self.world, time, &self.between, square, picture_of)
+        });
         let (Some(target), Some(renderer)) = (&self.shown, &mut self.renderer) else {
             return;
         };
@@ -339,9 +352,7 @@ impl Editor {
         if let (Some(square), Some(dot)) = (self.square, self.dot) {
             if !sight.on_a_page() {
                 sprites.extend(self.trails.sprites(&self.world, square));
-                let time = self.clock.time();
-                let soft = &self.soft;
-                sprites.extend(soft.sprites(&self.world, time, &self.between, square));
+                sprites.extend(soft.into_iter().flatten());
             }
             let pictures = &self.pictures;
             sprites.extend(self.particles.sprites_between(
