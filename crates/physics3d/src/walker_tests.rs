@@ -737,3 +737,19 @@ fn any_way_up_it_goes_as_it_does_upright() {
         }
     }
 }
+
+#[test]
+fn a_crate_pushed_off_its_middle_turns_and_never_lifts() {
+    let mut space = yard();
+    crate_at(&mut space, 5, 0.8, v3(1.2, 0.0, 0.25));
+    let mut hero = Someone::at(0.0, 0.0, 0.0);
+    let mut highest: f32 = 0.0;
+    for _ in 0..60 {
+        hero.live(&mut space, v3(3.0, 0.0, 0.0));
+        highest = highest.max(space.state(5).unwrap().place.near().y);
+    }
+    let is = space.state(5).unwrap();
+    let ahead = is.turn.turn(v3(1.0, 0.0, 0.0));
+    assert!(ahead.z.abs() > 0.3, "{ahead:?}");
+    assert!(highest < 0.402, "{highest}");
+}

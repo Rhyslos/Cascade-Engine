@@ -199,6 +199,11 @@ const SHIVERS: f32 = 4.0;
 /// How long what stays awake has been still.
 const NEVER: f32 = -1.0;
 
+/// The fastest one push of something moved by hand may send what it touches on,
+/// in units a second: what two of them pinch isn't pressed harder and harder,
+/// and doesn't shoot out as it slips.
+const BY_HAND: f32 = 10.0;
+
 /// How much harder it is to roll on a rim than on a round side: what rocks on
 /// one comes to rest.
 const ON_ITS_RIM: f32 = 6.0;
@@ -1690,8 +1695,9 @@ impl Strong {
         let v = on(three(q.v), self.goes, self.weight, self.most, push);
         let ease = self.spins.0.dot(heft.turn_ease.of(self.spins.0));
         let hard = if ease > 0.0 { 1.0 / ease } else { 1.0 };
-        let w = on(three(q.w), self.spins, hard, self.most_turn, twist);
-        (q.v, q.w) = (four(v), four(w));
+        let w = on(q.spin(heft), self.spins, hard, self.most_turn, twist);
+        q.v = four(v);
+        q.set_spin(heft, w);
     }
 }
 
@@ -2550,6 +2556,9 @@ impl Space {
                 pb.made.shape.solid().round() + round_b,
             );
             let is_stiff = work.hefts[ia as usize].is_stiff() || work.hefts[ib as usize].is_stiff();
+            let is_by_hand = [a, b]
+                .iter()
+                .any(|k| k.made.kind == Kind::Moved && !k.is_loose());
             let belt = |k: &Kept, along: V3| k.turn.turn(along);
             work.contacts.push(Contact {
                 a: ia,
@@ -2558,6 +2567,7 @@ impl Space {
                 way,
                 soft: if is_stiff { firm } else { soft },
                 grip,
+                strongest: if is_by_hand { BY_HAND } else { f32::MAX },
                 bounce,
                 belt: belt(b, sb.along) - belt(a, sa.along),
                 rolls: match on {
@@ -2657,7 +2667,8 @@ impl Space {
             let Some(kept) = self.kept_mut(*slot) else {
                 continue;
             };
-            let (v, w, went) = (three(q.v), three(q.w), three(q.went));
+            let spin = q.spin(&work.hefts[index]);
+            let (v, w, went) = (three(q.v), spin, three(q.went));
             let to = kept.at.moved(went);
             let far = [to.x, to.y, to.z].iter().any(|v| v.abs() > FARTHEST);
             if far || !to.is_finite() || !v.is_finite() || !w.is_finite() {
@@ -2690,7 +2701,11 @@ impl Space {
         for (slot, part) in short {
             if let Some(kept) = self.kept_mut(slot) {
                 kept.went = kept.went * part;
-                kept.turned = Turn::NONE.turned(kept.turned.as_way() * part);
+                let was = kept.turned;
+                kept.turned = Turn::NONE.turned(was.as_way() * part);
+                // Its spin's held back with it: left as it was, something long
+                // and thin would spin about the way it no longer lies.
+                kept.spinning = kept.turned.turn(was.back(kept.spinning));
                 // It fell for only that part of the time.
                 let late = gravity * (kept.made.gravity * seconds * (1.0 - part));
                 let pulls = V3::of(kept.made.locks.map(|l| if l { 0.0 } else { 1.0 }));
@@ -3187,6 +3202,10 @@ fn pull(work: &mut Work, small: f32) {
 #[cfg(test)]
 #[path = "scenes_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "feel_tests.rs"]
+mod feel;
 
 #[cfg(test)]
 #[path = "soak_tests.rs"]

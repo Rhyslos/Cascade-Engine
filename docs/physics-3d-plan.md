@@ -153,14 +153,14 @@ These two wait for the pose, and come after 27 to 29 ([3d-tools-plan.md](3d-tool
 ### Milestone 9: finished (11 to 16 h)
 
 27. ✅ **Shown and looked back at:** shapes through walls, the hero explained, the last seconds.
-28. **More than one core,** if a game needs over 1,000 awake: tried for two hours before it's promised.
+28. ✅ **More than one core,** tried and left out: where things touch, looked at on two cores, saved nothing at 1,000 or 3,000 awake. One core stays, and it's the same on every computer.
 29. **Feel, a yard to play in, the words.** Then two rounds of reviews, for speed and for mistakes.
 
 **In all: 50 to 80 hours, and 3D itself besides.**
 
 ## Left out
 
-Driven vehicles with sprung wheels made for racing, sheets of cloth, walking about inside a moving ship (nothing is built that stops it later), soft bodies, liquids. Solving a whole chain at once is the first thing to add if ropes stretch.
+Driven vehicles with sprung wheels made for racing, sheets of cloth, walking about inside a moving ship (nothing is built that stops it later), soft bodies, liquids. Solving a whole chain at once is the first thing to add if ropes stretch or limbs sag: ten boards welded in a row and held at one end sag a tenth of their length.
 
 ## How it most likely goes wrong, and what shows it early
 

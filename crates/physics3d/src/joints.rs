@@ -370,9 +370,9 @@ impl Two {
         let (qa, qb) = (ta.then(ready.turn_a), tb.then(ready.turn_b));
         Self {
             va: three(a.v),
-            wa: three(a.w),
+            wa: a.spin(ha),
             vb: three(b.v),
-            wb: three(b.w),
+            wb: b.spin(hb),
             ease_a: ha.ease,
             ease_b: hb.ease,
             turn_a: turn_ease(ha, a),
@@ -387,12 +387,13 @@ impl Two {
         }
     }
 
-    fn keep(&self, ready: &Ready, all: &mut [Quick]) {
+    fn keep(&self, ready: &Ready, all: &mut [Quick], hefts: &[Heft]) {
         for (n, v, w) in [(ready.a, self.va, self.wa), (ready.b, self.vb, self.wb)] {
             // The first of all is what nothing moves.
             if n != 0 {
                 let q = &mut all[n as usize];
-                (q.v, q.w) = (four(v), four(w));
+                q.v = four(v);
+                q.set_spin(&hefts[n as usize], w);
             }
         }
     }
@@ -567,7 +568,7 @@ impl Ready {
                 two.push(push, rail.ra, rail.rb);
             }
         }
-        two.keep(self, all);
+        two.keep(self, all, hefts);
     }
 
     /// One pass: `putting_right` for the one that puts right what's out of
@@ -690,7 +691,7 @@ impl Ready {
                 self.across(&mut two, pass);
             }
         }
-        two.keep(self, all);
+        two.keep(self, all, hefts);
     }
 
     /// The second's end pushed to the first's, no harder than `most_push`.
