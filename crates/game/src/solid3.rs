@@ -114,6 +114,10 @@ pub struct Body3 {
     /// Its weight, in tonnes: none for what its shapes weigh.
     #[serde(with = "crate::short", skip_serializing_if = "Option::is_none")]
     pub weight: Option<f32>,
+    /// The most it pushes when code moves it, as the tonnes it could hold up:
+    /// what's in its way can hold it up. None pushes as hard as it takes.
+    #[serde(with = "crate::short", skip_serializing_if = "Option::is_none")]
+    pub strength: Option<f32>,
     /// Its share of the world's gravity: 0 floats, under 0 rises.
     #[serde(with = "crate::short")]
     pub gravity: f32,
@@ -192,6 +196,7 @@ impl Default for Body3 {
         Self {
             moves: Moves::Falls,
             weight: None,
+            strength: None,
             gravity: 1.0,
             slows: 0.0,
             spin_slows: 0.1,
@@ -242,6 +247,14 @@ pub fn body_problem(is: &Body3) -> Option<String> {
     let within = |v: f32, most: f32| v.is_finite() && v.abs() <= most;
     if is.weight.is_some_and(|w| !within(w, HEAVIEST) || w <= 0.0) {
         return Some(format!("its weight must be over 0 and at most {HEAVIEST}"));
+    }
+    if is
+        .strength
+        .is_some_and(|s| !within(s, HEAVIEST) || s <= 0.0)
+    {
+        return Some(format!(
+            "what it pushes up to must be over 0 and at most {HEAVIEST}"
+        ));
     }
     if !within(is.gravity, MOST_GRAVITY) {
         return Some(format!(

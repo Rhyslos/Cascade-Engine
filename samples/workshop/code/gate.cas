@@ -1,0 +1,35 @@
+-- Opens and shuts a gate every so often. Its Body pushes only so hard, so what stands under
+-- it holds it up: it goes red, and shuts once that's gone.
+import Entity from "game";
+
+module Gate {
+    float high: 2.2 (0..10, "How far up it goes, in metres");
+    float speed: 1.5 (0.1..10, "Metres a second");
+    float waits: 3 (0.5..60, "Seconds between opening and shutting");
+    private Vector3 shut: [0, 0, 0];
+    private Colour plain: [1, 1, 1];
+    private bool opens: false;
+    init {
+        shut: entity.position;
+        plain: entity.colour;
+        every waits {
+            opens: not opens;
+        }
+    }
+    update {
+        float up: entity.position.y - shut.y;
+        is opens? then {
+            entity.position: shut + [0, Maths.min(up + speed * delta, high), 0];
+        }
+        or {
+            entity.position: shut + [0, Maths.max(up - speed * delta, 0), 0];
+        }
+        is entity.isHeldUp()? then {
+            entity.colour: [0.9, 0.2, 0.15];
+        }
+        or {
+            entity.colour: plain;
+        }
+    }
+}
+end

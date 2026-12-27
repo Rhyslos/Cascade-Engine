@@ -366,6 +366,54 @@ fn a_gate_moves_it_along_and_crushes_it_on_a_wall() {
 }
 
 #[test]
+fn a_gate_that_can_be_held_up_stops_at_it_and_shuts_once_its_out() {
+    let mut game = Game::new([0.0; 3]);
+    let wall = solid(Is3::Box, [4.0, 3.0, 1.0], [0.0, 0.0, 3.0]);
+    add(&mut game.world, "Wall", wall);
+    let mut gate = solid(Is3::Box, [3.0, 3.0, 0.4], [0.0, 0.0, -1.5]);
+    gate.body = Some(Body3 {
+        moves: crate::body::Moves::ByHand,
+        strength: Some(0.3),
+        ..Body3::default()
+    });
+    let gate = add(&mut game.world, "Gate", gate);
+    let mut told = Vec::new();
+    for tick in 0..480 {
+        // On from wherever it is, as code does it.
+        let mut to = game.world.place3(gate).unwrap();
+        to.at[2] = (to.at[2] + 1.5 * TICK).min(2.3);
+        game.world.put3(gate, &to);
+        let frame = game.keys.sample(&game.actions);
+        game.world.run_characters3(&frame, TICK);
+        let (_, happened) = game.world.step_bodies3(TICK);
+        told.extend(happened.into_iter().filter_map(|what| match what {
+            crate::bodies::Happened::HeldUp(id) => Some((tick, id)),
+            crate::bodies::Happened::Crushed { .. } => panic!("{tick}: crushed"),
+            _ => None,
+        }));
+        let at = game.world.place3(gate).unwrap().at[2];
+        if tick == 240 {
+            assert!(game.world.is_held_up3(gate));
+            assert!(
+                (1.5..1.75).contains(&at),
+                "his width short of the wall: {at}"
+            );
+            assert!((2.1..2.25).contains(&game.at()[2]), "{:?}", game.at());
+            // Out at the side.
+            let out = Place3 {
+                at: [3.0, 0.0, 0.0],
+                ..game.world.place3(game.hero).unwrap()
+            };
+            game.world.put3(game.hero, &out);
+        }
+    }
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(!game.world.is_held_up3(gate));
+    let at = game.world.place3(gate).unwrap().at;
+    assert!((at[2] - 2.3).abs() < 0.01 && at[0] == 0.0, "{at:?}");
+}
+
+#[test]
 fn it_walks_right_round_a_planet_jumps_there_and_the_camera_goes_with_it() {
     const ROUND: f32 = 8.0;
     let mut game = Game::new([0.0; 3]);

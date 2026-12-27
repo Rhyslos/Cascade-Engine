@@ -1140,6 +1140,7 @@ impl Context {
                 }
                 Happened::Dropped { by, what } => tell(by, "Dropped", Carried::Entity(what)),
                 Happened::Broke(id) => tell(id, "JointBroke", Carried::Nothing),
+                Happened::HeldUp(id) => tell(id, "HeldUp", Carried::Nothing),
                 Happened::Rested(id) => tell(id, "Rested", Carried::Nothing),
                 Happened::Woke(id) => tell(id, "Woke", Carried::Nothing),
                 Happened::Crushed { who, by } => tell(who, "Crushed", Carried::Entity(by)),

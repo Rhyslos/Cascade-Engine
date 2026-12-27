@@ -68,3 +68,28 @@ fn a_model_is_solid_as_it_looks_wrapped_or_in_pieces_and_never_as_it_looks_when_
     assert!(pick("Solid: As it looks", false, &mut shown));
     assert_eq!(shown.pieces, 0);
 }
+
+#[test]
+fn what_code_moves_can_be_given_a_strength_and_have_it_taken_away() {
+    use crate::ui::test_window::{Window, click};
+    let picked = Picked {
+        name: "Gate".into(),
+        ids: Vec::new(),
+    };
+    let world = World::default();
+    let mut pending = Pending::default();
+    let mut shown = Body3::default();
+    for wanted in [Some(STRONG), None] {
+        let mut window = Window::new();
+        let mut draw = |ui: &mut egui::Ui| {
+            pending.start_frame();
+            let mut rows = Rows::new(&mut pending, &picked);
+            strength_rows(ui, &world, &mut rows, &mut shown);
+        };
+        window.frame(vec![], &mut draw);
+        window.frame(vec![], &mut draw);
+        let at = window.find("Can be held up").center();
+        click(&mut window, at, &mut draw);
+        assert_eq!(shown.strength, wanted);
+    }
+}

@@ -123,6 +123,8 @@ const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes in
     event EnteredZone(Entity zone);
     -- Sent as it goes out of an area.
     event LeftZone(Entity zone);
+    -- Sent as something in its way holds up its body, which code moves only so hard.
+    event HeldUp();
     -- Where it is, in metres, across, up and forward; relative to its parent, if it has one.
     Vector3 position: [0, 0, 0];
     -- How it's turned, in degrees about x, y and z; relative to its parent, if it has one.
@@ -153,6 +155,9 @@ const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes in
     Vector3 spinning: [0, 0, 0];
     -- What its body weighs, in tonnes. Set to nothing, what its shapes make it.
     float weight: 1;
+    -- How hard its body pushes when code moves it, as the tonnes it could hold up: what's in its way
+    -- can hold it up. Nothing for as hard as it takes.
+    float pushStrength: nothing;
     -- Its body's share of the world's gravity: 0 floats, under 0 rises.
     float gravity: 1;
     -- What its collider is made of, as named in Project settings › Materials: its grip, bounce
@@ -181,6 +186,8 @@ const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes in
     method bool isSwimming() { return false; }
     -- Whether its ready-made character crouches, or has no room to stand up.
     method bool isCrouching() { return false; }
+    -- Whether something in its way holds up its body, which code moves only so hard.
+    method bool isHeldUp() { return false; }
     -- How deep under water its place is, in metres: 0 out of it.
     method float depth() { return 0; }
     -- Joins its body to another's as the two stand, or to the world where it is. At is where on it, and
@@ -545,6 +552,14 @@ for _, name in { "weight", "gravity", "grip", "bounce", "cameraAngle", "cameraFa
 		check(engine.set_number3(id, name, value))
 	end
 end
+get.pushStrength = function(id)
+	local value, problem = engine.number3(id, "pushStrength")
+	check(problem)
+	return if value == nil or value < 0 then nil else value
+end
+set.pushStrength = function(id, value)
+	check(engine.set_number3(id, "pushStrength", value))
+end
 for _, name in { "characterOn", "characterFlies", "areaOn", "bodyOn", "colliderOn", "frozen", "traceOn", "cameraOn" } do
 	get[name] = function(id)
 		local value, problem = engine.switch3(id, name)
@@ -637,6 +652,9 @@ return {
 		end,
 		isResting = function(e)
 			return engine.is3(ids[e], "resting")
+		end,
+		isHeldUp = function(e)
+			return engine.is3(ids[e], "heldUp")
 		end,
 		isOnGround = function(e)
 			return engine.is3(ids[e], "ground")
@@ -969,6 +987,8 @@ fn read_number(c: &Context, id: f64, name: &str) -> Result<f64, String> {
             let body = is.and_then(|is| is.body.as_ref());
             match name {
                 "gravity" => body.map(|b| b.gravity),
+                // Under 0 for one that pushes as hard as it takes.
+                "pushStrength" => body.map(|b| b.strength.unwrap_or(-1.0)),
                 _ => body
                     .and_then(|b| b.weight)
                     .or_else(|| Some(is?.character.as_ref()?.weight))
@@ -1002,20 +1022,22 @@ fn set_number(c: &mut Context, id: f64, name: &str, value: Option<f64>) -> Resul
         _ => with(c, id, (&tool, "Body"), has_body)?,
     };
     let (low, high) = match name {
-        "weight" => (0.0, HEAVIEST),
+        "weight" | "pushStrength" => (0.0, HEAVIEST),
         "gravity" => (-crate::body::MOST_GRAVITY, crate::body::MOST_GRAVITY),
         "grip" => (0.0, crate::solid3::MOST_GRIP),
         "cameraAngle" => (1.0, 170.0),
         "cameraFar" => (0.0, 1000.0),
         _ => (0.0, 1.0),
     };
-    if value.is_none() && name != "weight" {
+    // None is a weight from its shapes, and a push as hard as it takes.
+    let may_be_none = matches!(name, "weight" | "pushStrength");
+    if value.is_none() && !may_be_none {
         return Err(format!("{tool} was given nothing: give it a number."));
     }
     let fits =
-        |v: f64| (f64::from(low)..=f64::from(high)).contains(&v) && !(name == "weight" && v == 0.0);
+        |v: f64| (f64::from(low)..=f64::from(high)).contains(&v) && !(may_be_none && v == 0.0);
     if let Some(value) = value.filter(|v| !fits(*v)) {
-        let low = if name == "weight" {
+        let low = if may_be_none {
             "more than 0".to_string()
         } else {
             low.to_string()
@@ -1038,6 +1060,7 @@ fn set_number(c: &mut Context, id: f64, name: &str, value: Option<f64>) -> Resul
     match (name, &mut is.body, &mut is.character, &mut is.collider) {
         ("weight", Some(body), ..) => body.weight = value,
         ("weight", _, Some(character), _) => character.weight = value.unwrap_or(0.08),
+        ("pushStrength", Some(body), ..) => body.strength = value,
         ("gravity", Some(body), ..) => body.gravity = value.unwrap_or(1.0),
         ("grip", .., Some(collider)) => collider.grip = value.unwrap_or(0.6),
         ("bounce", .., Some(collider)) => collider.bounce = value.unwrap_or(0.0),
@@ -1826,6 +1849,9 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             };
             if what == "resting" {
                 return c.world.is_resting3(id);
+            }
+            if what == "heldUp" {
+                return c.world.is_held_up3(id);
             }
             let is = c.world.in3d(id).and_then(|is| is.character.as_ref());
             let goes = is.and_then(|c| c.going).unwrap_or_default();

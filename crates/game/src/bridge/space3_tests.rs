@@ -496,6 +496,51 @@ fn code_joins_things_and_asks_how_they_hold() {
 }
 
 #[test]
+fn code_moves_a_lift_that_can_be_held_up() {
+    let (mut world, id) = yard([0.0, 0.2, 0.0]);
+    let load = world.get_mut(id).unwrap().in3d.as_mut().unwrap();
+    load.body.as_mut().unwrap().weight = Some(1.0);
+    let lift = In3d {
+        shape: Some(Shape3 {
+            size: [2.0, 0.2, 2.0],
+            ..Shape3::default()
+        }),
+        collider: Some(Collider3::default()),
+        body: Some(Body3 {
+            moves: crate::body::Moves::ByHand,
+            ..Body3::default()
+        }),
+        ..In3d::at([0.0, 0.0, 0.0])
+    };
+    let lift = add(&mut world, "Lift", lift);
+    let said = run(
+        &mut world,
+        lift,
+        "    link entity.HeldUp: held;
+    init {
+        print(entity.pushStrength);
+        entity.pushStrength: 0.5;
+        after 1 {
+            print(entity.isHeldUp(), entity.position.y < 0.05);
+            entity.pushStrength: 3;
+        }
+        after 2.1 { print(entity.isHeldUp(), entity.position.y > 0.9); }
+    }
+    update {
+        entity.position: entity.position + [0, delta, 0];
+    }
+    method held() { print(\"held\"); }",
+        140,
+    );
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(
+        lines,
+        ["nothing", "held", "true true", "false true"],
+        "{said}"
+    );
+}
+
+#[test]
 fn the_sample_workshops_code_turns_a_motor_round() {
     let (mut world, id) = yard([0.0, 0.02, 0.0]);
     let slides = Joint {
