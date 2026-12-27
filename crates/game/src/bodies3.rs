@@ -106,12 +106,33 @@ struct Known3 {
 #[derive(Debug, Clone)]
 struct Walks3 {
     walker: Walker,
-    /// What the walker's made from: how high, wide, steep and high a step, and
-    /// its weight and how much it pushes.
-    from: [f32; 6],
+    /// The same, crouching.
+    low: Walker,
+    /// It crouches.
+    is_low: bool,
+    /// What the walkers are made from: how high, wide, steep and high a step,
+    /// its weight and how much it pushes, how high it is crouching, and whether
+    /// it stands firm.
+    from: [f32; 8],
     /// What it stands on.
     on: Option<On>,
+    /// For how many ticks it's been squeezed.
+    squeezed: u8,
+    /// What it passes through until it's clear of it, having been crushed by it.
+    through: Vec<Key>,
 }
+
+impl Walks3 {
+    fn now(&self) -> &Walker {
+        if self.is_low { &self.low } else { &self.walker }
+    }
+}
+
+/// For how many ticks a character's squeezed before it's crushed.
+const CRUSHES: u8 = 3;
+/// What loose things push it with slower than this, in metres a second, it
+/// holds on its feet.
+const HOLDS: f32 = 0.3;
 
 /// The 3D physics of a level, and which entity is which body.
 #[derive(Debug, Clone)]
@@ -130,6 +151,8 @@ pub(crate) struct Bodies3 {
     fresh: bool,
     next_loose: Key,
     next_firm: Key,
+    /// What characters met since the last step.
+    told: Vec<Happened>,
     /// For how many more ticks it's kept only because it was asked something.
     asked: u8,
 }
@@ -283,6 +306,7 @@ impl Bodies3 {
             fresh: true,
             next_loose: 1,
             next_firm: FIRM,
+            told: Vec::new(),
             asked: 0,
         }
     }
@@ -530,6 +554,8 @@ impl Bodies3 {
             c.climbs * size,
             c.weight,
             c.pushes,
+            c.low * size,
+            f32::from(u8::from(c.firm)),
         ];
         let feet = Place::at(v(place.at));
         if let Some(known) = self.known.get_mut(&owner)
@@ -538,13 +564,13 @@ impl Bodies3 {
             if known.placed != *place {
                 known.placed = *place;
                 walks.on = None;
-                let middle = walks.walker.middle(feet);
+                let middle = walks.now().middle(feet);
                 self.space.place(known.key, middle, Turn::NONE);
             }
             return;
         }
         self.forget(owner);
-        let Ok(walker) = c.walker(size) else {
+        let Some((walker, low)) = c.walker(size).ok().zip(c.crouched(size).ok()) else {
             return;
         };
         let (body, parts) = walker.body(feet, c.weight);
@@ -564,8 +590,12 @@ impl Bodies3 {
                 placed: *place,
                 walks: Some(Walks3 {
                     walker,
+                    low,
+                    is_low: false,
                     from,
                     on: None,
+                    squeezed: 0,
+                    through: Vec::new(),
                 }),
             },
         );
@@ -585,32 +615,53 @@ impl Bodies3 {
         let feet = Place::at(v(known.placed.at));
         let walks = known.walks.as_mut()?;
         let on = walks.on.and_then(|on| Some((on, on.key?)));
-        let by_hand = |key: Key| {
-            let made = self.space.made(key);
-            made.is_some_and(|b| b.kind == Goes::Moved)
-        };
         let carries = on.and_then(|(on, key)| {
             let speed = self.space.speed_at(key, on.at)?;
-            // What's loose is pressed down on, not ridden up and down.
-            let up = if by_hand(key) { speed.y } else { 0.0 };
-            Some(v3(speed.x, up, speed.z))
+            if by_hand(&self.space, key) {
+                return Some(speed);
+            }
+            // What's loose is pressed down on, not ridden up and down, and
+            // carries the less the lighter than the rider it is.
+            let state = self.space.state(key)?;
+            let share = (state.weight / walks.from[4]).min(1.0);
+            Some(v3(speed.x, 0.0, speed.z) * share)
         });
         let carries = carries.unwrap_or(V3::ZERO);
-        let spins = on.filter(|(_, key)| by_hand(*key));
+        let spins = on.filter(|(_, key)| by_hand(&self.space, *key));
         let spins = spins.and_then(|(_, key)| Some(self.space.state(key)?.spinning.y));
+        let own = [key];
+        let mut among = Among {
+            but: &own,
+            ..Among::default()
+        };
+        if !walks.through.is_empty() {
+            let into = walks.now().into(&self.space, feet, 0.0, &among);
+            let still = |key: &Key| into.iter().any(|(k, _)| k == key);
+            walks.through.retain(still);
+        }
+        let but: Vec<Key> = walks.through.iter().copied().chain(own).collect();
+        among.but = &but;
         let steps = steps(&Finds {
             on: walks.on,
             carries,
             deep: self.space.deep(feet).unwrap_or(0.0),
+            shoved: if walks.from[7] > 0.0 {
+                V3::ZERO
+            } else {
+                shoved(&self.space, key, walks.on.and_then(|on| on.key))
+            },
+            is_low: walks.is_low && !walks.walker.fits(&self.space, feet, &among),
         });
-        let but = [key];
-        let among = Among {
-            but: &but,
-            ..Among::default()
-        };
+        if steps.low != walks.is_low {
+            walks.is_low = steps.low;
+            // The pill among the bodies changes with it.
+            let (body, parts) = walks.now().body(feet, walks.from[4]);
+            self.space.remove(key);
+            self.space.put(key, body, parts).ok()?;
+        }
         let by = steps.speed * seconds;
-        let walked = if steps.swims {
-            walks.walker.float(&self.space, feet, by, &among)
+        let walked = if steps.swims || steps.flies {
+            walks.now().float(&self.space, feet, by, &among)
         } else {
             let goes = Moves3 {
                 by: v3(by.x, 0.0, by.z),
@@ -622,7 +673,7 @@ impl Bodies3 {
                     carries * seconds
                 },
             };
-            walks.walker.go(&self.space, feet, &goes, &among)
+            walks.now().go(&self.space, feet, &goes, &among)
         };
         let gives = |key: Key| {
             let made = self.space.made(key);
@@ -631,7 +682,7 @@ impl Bodies3 {
         // Out of the water onto a bank as high as itself.
         let climbs = steps.swims && walked.on.is_none() && {
             let (ahead, far) = v3(steps.wants.x, 0.0, steps.wants.z).direction();
-            let (walker, high) = (&walks.walker, walks.from[0]);
+            let (walker, high) = (walks.now(), walks.from[0]);
             far > 0.0 && walker.bank(&self.space, walked.feet, ahead * 0.1, high, &among)
         };
         let came = Came {
@@ -642,14 +693,32 @@ impl Bodies3 {
             carries,
         };
         walks.on = walked.on;
+        let crushes = |walks: &Walks3| {
+            let into = walks.now().into(&self.space, walked.feet, 0.01, &among);
+            let moved = into
+                .into_iter()
+                .filter(|(key, _)| by_hand(&self.space, *key));
+            moved.max_by(|a, b| a.1.total_cmp(&b.1)).map(|(key, _)| key)
+        };
+        let by = walked.squeezed.then(|| crushes(walks)).flatten();
+        walks.squeezed = by.map_or(0, |_| walks.squeezed + 1);
+        if let Some(by) = by.filter(|_| walks.squeezed >= CRUSHES) {
+            walks.squeezed = 0;
+            walks.through.push(by);
+            if let Some(by) = self.names.get(&by) {
+                self.told.push(Happened::Crushed { who: id, by: *by });
+            }
+        }
         let stands = Stands {
             was: feet,
             walked: &walked,
             wants: v3(steps.wants.x, 0.0, steps.wants.z),
             pushes: walks.from[5],
             pull: self.space.settings().gravity.length(),
+            firm: walks.from[7] > 0.0,
         };
-        walks.walker.stand(&mut self.space, key, &stands, seconds);
+        let walker = walks.now().clone();
+        walker.stand(&mut self.space, key, &stands, seconds);
         let turned = spins.unwrap_or(0.0) * seconds * (180.0 / std::f32::consts::PI);
         Some((walked.feet.near().three(), turned, steps, came))
     }
@@ -847,6 +916,7 @@ impl World {
                 .filter_map(both)
                 .map(|(a, b)| Happened::Touched(a, b)),
         );
+        happened.append(&mut bodies.told);
         happened.extend(report.slept.iter().filter_map(name).map(Happened::Rested));
         happened.extend(report.woke.iter().filter_map(name).map(Happened::Woke));
         happened.extend(report.lost.iter().filter_map(name).map(Happened::Lost));
@@ -865,6 +935,31 @@ impl World {
 
 /// How gravity pulls in 3D as made: twice the real thing, as games have it.
 const GRAVITY3: [f32; 3] = [0.0, -20.0, 0.0];
+
+/// Whether the body `key` is moved by code.
+fn by_hand(space: &Space, key: Key) -> bool {
+    let made = space.made(key);
+    made.is_some_and(|b| b.kind == Goes::Moved)
+}
+
+/// How fast what's loose shoves the character called `key` across, but for what
+/// it stands `on`.
+fn shoved(space: &Space, key: Key, on: Option<Key>) -> V3 {
+    let mut shoved = V3::ZERO;
+    for met in space.meetings(key) {
+        let is_loose = space.made(met.other).is_some_and(|b| b.kind == Goes::Falls);
+        if !is_loose || on == Some(met.other) {
+            continue;
+        }
+        let (way, level) = v3(met.way.x, 0.0, met.way.z).direction();
+        let speed = space.speed_at(met.other, met.at).unwrap_or(V3::ZERO);
+        let lack = speed.dot(way) - HOLDS - shoved.dot(way);
+        if level > 0.3 && lack > 0.0 {
+            shoved += way * lack;
+        }
+    }
+    shoved
+}
 
 #[cfg(test)]
 #[path = "bodies3_tests.rs"]

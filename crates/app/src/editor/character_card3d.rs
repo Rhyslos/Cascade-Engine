@@ -31,7 +31,8 @@ pub(super) fn carry(own: &mut Character3, before: &Character3, after: &Character
         )+ };
     }
     carry!(high wide run_speed speed_up slow_down jump_height time_up lower_jump grace
-        early_press fastest_fall swims steepest climbs pushes weight turns moves jump on);
+        early_press fastest_fall swims low creeps flies steepest climbs pushes weight firm turns
+        moves jump crouch on);
 }
 
 /// Draws how big `character` is, standing at `place`, and the way it faces.
@@ -109,6 +110,10 @@ fn character_rows(
             "Climbing out"
         } else if goes.swims {
             "Swimming"
+        } else if c.flies {
+            "Flying"
+        } else if goes.low {
+            "Crouching"
         } else if goes.ground {
             "On the ground"
         } else {
@@ -122,6 +127,12 @@ fn character_rows(
     number(ui, ("High", " m", "height"), &mut c.high, MEASURES);
     number(ui, ("Wide", " m", "width"), &mut c.wide, MEASURES);
     c.wide = c.wide.min(c.high);
+    number(
+        ui,
+        ("Crouching", " m high", "crouching height"),
+        &mut c.low,
+        [c.wide, c.high],
+    );
     c.climbs = c.climbs.min(c.high);
     fields::group_heading(ui, "Moving");
     let fast = [0.0, FASTEST];
@@ -138,6 +149,12 @@ fn character_rows(
         &mut c.slow_down,
         time,
     );
+    number(
+        ui,
+        ("Crouched", " m/s", "crouching speed"),
+        &mut c.creeps,
+        fast,
+    );
     number(ui, ("Swims", " m/s", "swimming"), &mut c.swims, fast);
     number(
         ui,
@@ -153,6 +170,9 @@ fn character_rows(
     );
     let r = fields::checkbox_row(ui, "Faces the way it goes", &mut c.turns);
     rows.note(&r, "turning");
+    let r = fields::checkbox_row(ui, "Flies", &mut c.flies);
+    let r = r.on_hover_text("Nothing pulls it down, and it goes where the camera looks");
+    rows.note(&r, "flying");
     fields::group_heading(ui, "Jumping");
     let mut number = |ui: &mut egui::Ui, row, value: &mut f32, range| {
         rows.number(ui, row, value, range, false);
@@ -200,9 +220,13 @@ fn character_rows(
     );
     let heavy = [0.0001, STRONGEST];
     rows.number(ui, ("Weighs", " t", "weight"), &mut c.weight, heavy, false);
+    let r = fields::checkbox_row(ui, "Stands firm", &mut c.firm);
+    let r = r.on_hover_text("Nothing loose shoves it");
+    rows.note(&r, "standing firm");
     fields::group_heading(ui, "Keys (Project settings › Actions)");
     keys(ui, rows, actions, ("Moves with", true), &mut c.moves);
     keys(ui, rows, actions, ("Jump", false), &mut c.jump);
+    keys(ui, rows, actions, ("Crouch", false), &mut c.crouch);
     let said = format!(
         "Goes the way the camera looks with {}, and jumps with {}. It pushes things up to {} along level ground, and swims in water over its chest: {} rises, and it dives the way the camera looks.",
         c.moves,

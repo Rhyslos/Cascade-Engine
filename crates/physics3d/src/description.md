@@ -31,7 +31,7 @@
 | `body.rs` | What a body and its parts are told to be, and what's kept of them. |
 | `forces.rs` | What pushes things without touching them, asked once a tick what it does to each. |
 | `asking.rs` | Asking what's where: what a line or a shape meets on its way, what a shape touches where it's put, and the nearest place on anything. |
-| `walker.rs` | How something that walks is moved by rules, asking only the space: slopes, stairs, edges, walls, lifts, water, and how it stands among loose things. |
+| `walker.rs` | How something that walks is moved by rules, asking only the space: slopes, stairs, edges, walls, lifts, water, whether there's room for it, and how it stands among loose things. |
 | `areas.rs` | Water, wind, gravity of a place, a pull and thick air: each a `Force`, felt in a `Room`. Water's height is asked of a `Surface`. |
 | `flow.rs` | What moving air or water does to a body's skin, and what's under a surface: how it's held up, slowed and righted. |
 | `space.rs` | The space bodies are in: putting them in, changing them, one step from start to end, sleep, and what's told after. Start here. |

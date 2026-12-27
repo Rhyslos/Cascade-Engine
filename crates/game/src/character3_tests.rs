@@ -68,7 +68,7 @@ impl Game {
             world,
             hero,
             keys: Devices::default(),
-            actions: Actions::default(),
+            actions: Actions::in_3d(),
             did: Vec::new(),
         }
     }
@@ -247,6 +247,125 @@ fn it_swims_floats_and_climbs_out() {
 }
 
 #[test]
+fn it_crouches_under_a_table_and_stands_up_once_theres_room() {
+    let mut game = Game::new([0.0; 3]);
+    let table = solid(Is3::Box, [4.0, 0.2, 3.0], [0.0, 1.3, 3.5]);
+    add(&mut game.world, "Table", table);
+    game.keys.set("W", true);
+    game.ticks(60);
+    assert!(game.at()[2] < 1.8, "too high for it: {:?}", game.at());
+    game.keys.set("C", true);
+    game.ticks(40);
+    assert!(game.goes().low && game.at()[2] > 2.0, "{:?}", game.at());
+    // Let go under it, it stays down.
+    game.keys.set("C", false);
+    game.keys.set("W", false);
+    game.ticks(30);
+    assert!(game.goes().low);
+    let at = game.at()[2];
+    game.keys.set("W", true);
+    game.ticks(30);
+    let went = game.at()[2] - at;
+    assert!((went - 1.0).abs() < 0.15, "at a crouch: {went}");
+    game.ticks(80);
+    assert!(!game.goes().low && game.at()[2] > 6.0, "{:?}", game.at());
+}
+
+#[test]
+fn flying_it_goes_where_the_camera_looks_and_stays_there() {
+    let mut game = Game::new([0.0; 3]);
+    let hero = game.world.state_mut(game.hero).unwrap();
+    let hero = hero.in3d.as_deref_mut().unwrap();
+    hero.character.as_deref_mut().unwrap().flies = true;
+    game.keys.set("Space", true);
+    game.ticks(60);
+    game.keys.set("Space", false);
+    game.ticks(30);
+    let high = game.at()[1];
+    assert!(high > 4.0, "{high}");
+    game.ticks(60);
+    assert!((game.at()[1] - high).abs() < 0.001, "it stays up");
+    // The camera looks 15 degrees down.
+    game.keys.set("W", true);
+    game.ticks(40);
+    let at = game.at();
+    let slope = (high - at[1]) / at[2];
+    assert!((slope - 0.268).abs() < 0.01, "{high} {at:?}");
+    game.keys.set("W", false);
+    game.keys.set("C", true);
+    game.ticks(200);
+    assert!(
+        game.at()[1].abs() < 0.02 && !game.goes().low,
+        "{:?}",
+        game.at()
+    );
+}
+
+#[test]
+fn a_boulder_shoves_it_unless_it_stands_firm_and_a_pebble_doesnt() {
+    for (firm, size, shoved) in [(false, 1.6, true), (true, 1.6, false), (false, 0.1, false)] {
+        let mut game = Game::new([0.0; 3]);
+        let hero = game.world.state_mut(game.hero).unwrap();
+        let hero = hero.in3d.as_deref_mut().unwrap();
+        hero.character.as_deref_mut().unwrap().firm = firm;
+        let mut rock = solid(Is3::Ball, [size; 3], [0.0, 0.0, 3.0]);
+        rock.body = Some(Body3 {
+            sets_off: [0.0, 0.0, -4.0],
+            ..Body3::default()
+        });
+        add(&mut game.world, "Rock", rock);
+        game.ticks(120);
+        let went = -game.at()[2];
+        if shoved {
+            assert!(went > 1.2 && went < 4.0, "{went}");
+        } else {
+            assert!(went.abs() < 0.12, "{firm} {size}: {went}");
+        }
+    }
+}
+
+#[test]
+fn a_gate_moves_it_along_and_crushes_it_on_a_wall() {
+    let mut game = Game::new([0.0; 3]);
+    let wall = solid(Is3::Box, [4.0, 3.0, 1.0], [0.0, 0.0, 3.0]);
+    add(&mut game.world, "Wall", wall);
+    let mut gate = solid(Is3::Box, [3.0, 3.0, 0.4], [0.0, 0.0, -1.5]);
+    gate.body = Some(Body3 {
+        moves: crate::body::Moves::ByHand,
+        ..Body3::default()
+    });
+    let gate = add(&mut game.world, "Gate", gate);
+    let mut crushed = Vec::new();
+    for tick in 0..220 {
+        let at = -1.5 + 1.5 * tick as f32 * TICK;
+        let to = Place3 {
+            at: [0.0, 0.0, at],
+            ..game.world.place3(gate).unwrap()
+        };
+        game.world.put3(gate, &to);
+        let frame = game.keys.sample(&game.actions);
+        game.world.run_characters3(&frame, TICK);
+        let (_, happened) = game.world.step_bodies3(TICK);
+        for what in happened {
+            if let crate::bodies::Happened::Crushed { who, by } = what {
+                assert_eq!((who, by), (game.hero, gate));
+                crushed.push(tick);
+            }
+        }
+        let ahead = game.at()[2] - at;
+        if crushed.is_empty() && at > -0.4 {
+            assert!(
+                ahead > 0.40,
+                "{tick}: the gate's at {at}, he's {ahead} ahead"
+            );
+        }
+    }
+    // Between the two there's 0.6 less than he's wide.
+    assert_eq!(crushed.len(), 1, "told once: {crushed:?}");
+    assert!((128..136).contains(&crushed[0]), "{crushed:?}");
+}
+
+#[test]
 fn the_camera_comes_nearer_rather_than_going_into_a_wall() {
     let mut game = Game::new([0.0; 3]);
     add(
@@ -290,6 +409,7 @@ fn what_it_is_is_written_and_read_back_and_problems_are_told() {
     };
     assert!(wrong(|_| {}).is_none());
     assert!(wrong(|c| c.wide = 3.0).is_some());
+    assert!(wrong(|c| c.low = 0.0).is_some());
     assert!(wrong(|c| c.steepest = 88.0).is_some());
     assert!(wrong(|c| c.climbs = 9.0).is_some());
     assert!(wrong(|c| c.weight = 0.0).is_some());
