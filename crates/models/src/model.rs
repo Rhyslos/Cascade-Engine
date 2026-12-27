@@ -160,11 +160,27 @@ pub struct Part {
     pub triangles: Vec<[u32; 3]>,
 }
 
+/// One of the pieces its file has it in, by name: some of a part's triangles.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Piece {
+    /// Its name in the file: empty if it has none.
+    pub name: String,
+    /// Which of the model's parts its triangles are in.
+    pub part: usize,
+    /// Which of that's triangles: from the first up to, not with, the second.
+    pub triangles: [u32; 2],
+}
+
+/// The most pieces kept apart: those after them have no name.
+pub(crate) const MOST_PIECES: usize = 4_096;
+
 /// A model.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Model {
     /// Its triangles by material.
     pub parts: Vec<Part>,
+    /// The pieces its file has it in.
+    pub pieces: Vec<Piece>,
     /// Its materials: at least one.
     pub materials: Vec<Material>,
     /// Its pictures.
@@ -183,9 +199,41 @@ impl Model {
         self.parts.iter().map(|p| p.triangles.len()).sum()
     }
 
+    /// Notes that `part`'s triangles from `first` on are of the piece `name`.
+    pub(crate) fn piece(&mut self, name: &str, part: usize, first: usize) {
+        let last = self.parts.get(part).map_or(0, |p| p.triangles.len());
+        let triangles = [first, last].map(|n| n as u32);
+        let before = self.pieces.iter_mut().rev().find(|p| p.part == part);
+        if let Some(before) = before
+            && before.triangles[1] == triangles[0]
+            && before.name == name
+        {
+            before.triangles[1] = triangles[1];
+        } else if self.pieces.len() < MOST_PIECES {
+            let name = name.to_string();
+            self.pieces.push(Piece {
+                name,
+                part,
+                triangles,
+            });
+        }
+    }
+
     /// Looked over once it's read: empty parts left out, its bounds measured.
     pub(crate) fn finished(mut self) -> Result<Self, Trouble> {
+        // Where each part comes once the empty ones are gone.
+        let mut left = 0;
+        let places: Vec<usize> = (self.parts.iter())
+            .map(|p| {
+                left += usize::from(!p.triangles.is_empty());
+                left.saturating_sub(1)
+            })
+            .collect();
         self.parts.retain(|p| !p.triangles.is_empty());
+        self.pieces.retain(|p| p.triangles[0] < p.triangles[1]);
+        for piece in &mut self.pieces {
+            piece.part = places.get(piece.part).copied().unwrap_or(0);
+        }
         if self.materials.is_empty() {
             self.materials.push(Material::default());
         }

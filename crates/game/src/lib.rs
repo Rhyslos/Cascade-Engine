@@ -60,6 +60,7 @@ pub mod lines;
 pub mod links;
 pub mod material_files;
 pub mod materials;
+pub mod model_is;
 pub mod moments;
 mod mover;
 pub mod moving;

@@ -4,7 +4,7 @@
 
 use crate::beside::{Files, is_beside, plain};
 use crate::gltf_file::{ours, smooth};
-use crate::model::{Limits, Material, Model, Part, Trouble, V3, cross, less};
+use crate::model::{Limits, MOST_PIECES, Material, Model, Part, Piece, Trouble, V3, cross, less};
 use crate::pictures;
 use std::collections::HashMap;
 
@@ -224,6 +224,8 @@ struct Gathered {
     corners: Vec<Named>,
     /// For each triangle, whether it's part of something smooth.
     smooth: Vec<bool>,
+    /// Each of the file's pieces in it, by name, and its first triangle.
+    pieces: Vec<(String, usize)>,
 }
 
 /// Reads the model in `bytes`.
@@ -235,6 +237,7 @@ pub(crate) fn read(bytes: &[u8], files: &dyn Files, limits: &Limits) -> Result<M
     let (mut places, mut colours): (Vec<V3>, Vec<[u8; 4]>) = (Vec::new(), Vec::new());
     let (mut on, mut outs): (Vec<[f32; 2]>, Vec<V3>) = (Vec::new(), Vec::new());
     let mut part: Option<usize> = None;
+    let mut piece = String::new();
     let mut plain_one: Option<usize> = None;
     let (mut is_smooth, mut triangles, mut has_lines) = (false, 0, false);
     for (line, word, rest) in lines(&text) {
@@ -304,11 +307,20 @@ pub(crate) fn read(bytes: &[u8], files: &dyn Files, limits: &Limits) -> Result<M
                     }
                 };
                 let gathered = &mut parts[which].1;
+                if gathered
+                    .pieces
+                    .last()
+                    .is_none_or(|(name, _)| *name != piece)
+                {
+                    let from = gathered.smooth.len();
+                    gathered.pieces.push((piece.clone(), from));
+                }
                 for n in 1..side.len() - 1 {
                     gathered.corners.extend([side[0], side[n], side[n + 1]]);
                     gathered.smooth.push(is_smooth);
                 }
             }
+            "o" | "g" => piece = rest.to_string(),
             "l" | "p" => has_lines = true,
             _ => {}
         }
@@ -365,8 +377,19 @@ pub(crate) fn read(bytes: &[u8], files: &dyn Files, limits: &Limits) -> Result<M
             // Turned over, as right and left change places.
             part.triangles.push([a, c, b]);
         }
+        let all = part.triangles.len();
         model.parts.push(part);
+        let ends = gathered.pieces.iter().skip(1).map(|(_, from)| *from);
+        let ends = ends.chain([all]).collect::<Vec<_>>();
+        for ((name, from), to) in gathered.pieces.into_iter().zip(ends) {
+            model.pieces.push(Piece {
+                name,
+                part: model.parts.len() - 1,
+                triangles: [from as u32, to as u32],
+            });
+        }
     }
+    model.pieces.truncate(MOST_PIECES);
     model.finished()
 }
 

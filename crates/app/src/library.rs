@@ -4,19 +4,21 @@
 //! can point at a picture and still find it after.
 //!
 //! Each such file has a small sidecar beside it, `<file>.cmeta` (TOML: its
-//! ID, a hash of its content, and for a picture cut into pieces, how it
-//! was cut and its pieces). A file renamed or moved outside the
+//! ID, a hash of its content, for a picture cut into pieces, how it was
+//! cut and its pieces, and for a model how every one of it is). A file renamed or moved outside the
 //! editor leaves its sidecar behind; the next look finds the file again by
 //! its content and moves the sidecar after it. A copy that brought its
 //! sidecar gets a new ID, the original keeping its own. Sidecars are never
 //! deleted. The folder is looked at again every second (`rescan`), so
 //! changes made outside the editor show up by themselves.
 
+use game::model_is::ModelIs;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::SystemTime;
 
 /// The extension of a sidecar.
@@ -304,6 +306,8 @@ pub(crate) struct Entry {
     pub(crate) sheet_of: Option<AssetId>,
     /// For a sprite sheet: its looks, each its name and its picture.
     pub(crate) looks: Vec<game::clips::ClipLook>,
+    /// For a model: how every one of it is, if that's not as its file has it.
+    pub(crate) model: Option<Arc<ModelIs>>,
     /// For a picture with a `.rip` file beside it (`rip.rs`): that file's
     /// size and when it last changed.
     pub(crate) rip: Option<(u64, Option<SystemTime>)>,
@@ -319,6 +323,7 @@ impl Entry {
             pieces: Vec::new(),
             sheet_of: None,
             looks: Vec::new(),
+            model: None,
         }
         .entry()
     }
@@ -378,6 +383,8 @@ struct Sidecar {
     grid: Option<Grid>,
     #[serde(default, rename = "piece", skip_serializing_if = "Vec::is_empty")]
     pieces: Vec<Piece>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    model: Option<ModelIs>,
 }
 
 impl Sidecar {
@@ -388,6 +395,7 @@ impl Sidecar {
             hash,
             grid: None,
             pieces: Vec::new(),
+            model: None,
         }
     }
 }
@@ -404,6 +412,8 @@ struct Ship {
     sheet_of: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     looks: Vec<game::clips::ClipLook>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    model: Option<ModelIs>,
 }
 
 impl Ship {
@@ -415,6 +425,7 @@ impl Ship {
             pieces: entry.pieces.clone(),
             sheet_of: id(&entry.sheet_of),
             looks: entry.looks.clone(),
+            model: entry.model.as_deref().cloned(),
         }
     }
 
@@ -430,6 +441,7 @@ impl Ship {
             pieces: self.pieces,
             sheet_of: id(self.sheet_of),
             looks: self.looks,
+            model: self.model.map(Arc::new),
             rip: None,
         }
     }
@@ -692,6 +704,7 @@ impl Library {
                 if let Some(sidecar) = &read {
                     entry.grid = sidecar.grid;
                     entry.pieces.clone_from(&sidecar.pieces);
+                    entry.model = sidecar.model.clone().map(Arc::new);
                 }
                 match read.and_then(|s| AssetId::parse(&s.id)) {
                     Some(id) if !taken.contains(&id) => {
@@ -744,11 +757,12 @@ impl Library {
                     .iter()
                     .position(|(_, s)| !s.hash.is_empty() && s.hash == *hash)
             });
-            let mut cut = (None, Vec::new());
+            let mut cut = (None, Vec::new(), entry.model.clone());
             let id = match found {
                 Some(o) => {
                     let (old_sidecar, sidecar) = orphans.remove(o);
-                    cut = (sidecar.grid, sidecar.pieces.clone());
+                    let model = sidecar.model.clone().map(Arc::new);
+                    cut = (sidecar.grid, sidecar.pieces.clone(), model);
                     let id =
                         AssetId::parse(&sidecar.id).unwrap_or_else(|| AssetId::new(&full, &taken));
                     let new_sidecar = format!("{}.{SIDECAR}", entry.path);
@@ -764,7 +778,10 @@ impl Library {
                     let id = AssetId::new(&full, &taken);
                     write_sidecar(
                         &self.root.join(format!("{}.{SIDECAR}", entry.path)),
-                        &Sidecar::new(&id, hash.unwrap_or_default()),
+                        &Sidecar {
+                            model: entry.model.as_deref().cloned(),
+                            ..Sidecar::new(&id, hash.unwrap_or_default())
+                        },
                     );
                     id
                 }
@@ -772,7 +789,7 @@ impl Library {
             taken.insert(id);
             if let Some(entry) = entries.get_mut(n) {
                 entry.id = Some(id);
-                (entry.grid, entry.pieces) = cut;
+                (entry.grid, entry.pieces, entry.model) = cut;
             }
         }
         sort(&mut entries);
@@ -809,7 +826,7 @@ impl Library {
                         changes.moved.push((was.path.clone(), entry.path.clone()));
                     }
                     let same = was.size == entry.size && was.modified == entry.modified;
-                    if (!same || was.rip != entry.rip)
+                    if (!same || was.rip != entry.rip || was.model != entry.model)
                         && let Some(id) = &entry.id
                     {
                         changes.changed.push(*id);
@@ -873,6 +890,7 @@ impl Library {
                     hash,
                     grid: entry.grid,
                     pieces: entry.pieces.clone(),
+                    model: entry.model.as_deref().cloned(),
                     ..Sidecar::new(id, String::new())
                 },
             );
@@ -932,6 +950,29 @@ impl Library {
             entry.pieces = sidecar.pieces;
         }
         self.boxes = boxes_of(&self.entries);
+        self.revision += 1;
+        Ok(())
+    }
+
+    /// Keeps how every one of the model at `path` is, beside its file.
+    pub(crate) fn set_model(&mut self, path: &str, is: &ModelIs) -> Result<(), String> {
+        let entry = self.at(path).ok_or("it's not there any more")?.clone();
+        let id = entry.id.ok_or("it isn't a model Cascade knows")?;
+        let place = format!("{path}.{SIDECAR}");
+        let full = self.root.join(&place);
+        let before = read_sidecar(&full);
+        let before = before.unwrap_or_else(|| Sidecar::new(&id, String::new()));
+        let model = (*is != ModelIs::default()).then(|| is.clone());
+        self.sidecars.remove(&place);
+        let sidecar = Sidecar { model, ..before };
+        if !write_sidecar(&full, &sidecar) {
+            return Err("the file beside it couldn't be written".to_string());
+        }
+        if let Some(n) = self.by_id.get(&id).copied()
+            && let Some(entry) = self.entries.get_mut(n)
+        {
+            entry.model = sidecar.model.map(Arc::new);
+        }
         self.revision += 1;
         Ok(())
     }
@@ -1201,6 +1242,7 @@ fn walk(root: &Path) -> Vec<Entry> {
                     pieces: Vec::new(),
                     sheet_of: None,
                     looks: Vec::new(),
+                    model: None,
                     rip: None,
                 });
             } else if kind.is_file() {
@@ -1215,6 +1257,7 @@ fn walk(root: &Path) -> Vec<Entry> {
                     pieces: Vec::new(),
                     sheet_of: None,
                     looks: Vec::new(),
+                    model: None,
                     rip: None,
                 });
             }
@@ -1255,6 +1298,9 @@ fn read_sidecar_text(text: &str) -> Option<Sidecar> {
     let mut sidecar: Sidecar = toml::from_str(text).ok()?;
     AssetId::parse(&sidecar.id)?;
     // Pieces past the most, or with no size, are left out.
+    if let Some(is) = &mut sidecar.model {
+        is.tidy();
+    }
     sidecar.pieces.truncate(MOST_PIECES);
     sidecar
         .pieces

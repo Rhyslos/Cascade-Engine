@@ -1,0 +1,587 @@
+//! A model's page, as the drawing the project lead approved
+//! (`docs/design/model-page/`): the model on the stage, the pieces its file has
+//! it in on the left, and in Properties how every one of it is: its size and
+//! front, the materials it wears, and how it's solid. A change is seen in the
+//! level at once.
+
+use super::Editor;
+use super::doc_tabs::Front;
+use super::library_panel::Dragged;
+use super::materials::file_row_or;
+use super::model_files::About;
+use super::open_files::OpenFiles;
+use super::solid_cards3d::{STILL_CUTTING, solid_rows};
+use super::stage3d::{Set, Sight, Stage};
+use super::view3d::Drawn3;
+use crate::library::{AssetId, Kind};
+use crate::ui::fields::{self, Number};
+use crate::ui::icons::Icon;
+use crate::ui::theme::{colour, size, text};
+use crate::ui::{frame, widgets};
+use eframe::egui::{self, Color32, Rect, Stroke, Ui, vec2};
+use eframe::egui_wgpu;
+use game::model_is::{Faces, MODEL_SIZES, ModelIs, StandsOn};
+use render::solid::{MeshId, Solid, Stands};
+use std::sync::Arc;
+
+/// More triangles than this aren't drawn as wires.
+const MOST_WIRES: usize = 60_000;
+/// How much of the stage a model fills: a little room round it.
+const ROOM: f32 = 1.1;
+
+/// What it's seen as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum SeenAs {
+    #[default]
+    Lit,
+    Clay,
+    Wires,
+}
+
+/// A piece on the graphics card alone, for the line round it: of which reading
+/// of which model, and which of its pieces.
+struct Alone {
+    of: (AssetId, u64, usize),
+    mesh: Option<MeshId>,
+}
+
+/// The models open, and the one in front.
+#[derive(Default)]
+pub(super) struct ModelPage {
+    pub(super) files: OpenFiles<ModelIs>,
+    stage: Stage,
+    seen_as: SeenAs,
+    /// Shown with the solids it's cut into.
+    solids: bool,
+    /// The piece picked.
+    picked: Option<usize>,
+    alone: Option<Alone>,
+}
+
+impl ModelPage {
+    /// The model in front, to be on the graphics card.
+    pub(super) fn seen(&self) -> Option<AssetId> {
+        self.files.front()?.id
+    }
+
+    /// The materials it wears, to be there too.
+    pub(super) fn worn(&self) -> impl Iterator<Item = AssetId> {
+        let worn = self.files.front().into_iter();
+        worn.flat_map(|open| open.file.materials.values())
+            .filter_map(|key| AssetId::parse(key))
+    }
+}
+
+impl Editor {
+    /// Opens the model at `path` in the project on its tab, in front.
+    pub(super) fn open_model(&mut self, path: &str) {
+        if let Some(at) = self.model_page.files.find(path) {
+            self.bring_model_forward(at);
+            return;
+        }
+        let Some(entry) = self.library.as_ref().and_then(|l| l.at(path)) else {
+            return;
+        };
+        if !self.in_3d() {
+            self.message = Some(format!(
+                "{} is a 3D model: it's for a project in 3D, which File › New project makes",
+                entry.stem()
+            ));
+            return;
+        }
+        let is = entry.model.as_deref().cloned().unwrap_or_default();
+        let named = (path, entry.stem());
+        let at = self.model_page.files.add(named, entry.id, is);
+        self.bring_model_forward(at);
+    }
+
+    /// Brings the open model `at` to the front, on its tab.
+    pub(super) fn bring_model_forward(&mut self, at: usize) {
+        if self.model_page.files.front_at() != Some(at) {
+            self.model_page.picked = None;
+        }
+        self.model_page.files.bring(at);
+        self.in_front = Front::Model;
+    }
+
+    /// Closes the model open on `path`, if it is: every one of it is as it was
+    /// kept again.
+    pub(super) fn close_model_at(&mut self, path: &str) {
+        let Some(closed) = self.model_page.files.close(path) else {
+            return;
+        };
+        self.model_page.picked = None;
+        if self.model_page.files.front().is_none() {
+            self.put_behind(Front::Model);
+        }
+        if let Some(id) = closed.id {
+            self.models.try_on(id, None);
+        }
+    }
+
+    /// Undoes (`back`) or redoes a change to the model in front; what the status
+    /// bar says.
+    pub(super) fn step_model(&mut self, back: bool) -> String {
+        let said = self.model_page.files.step(back);
+        self.see_model();
+        said
+    }
+
+    /// Saves how every one of the model in front is; whether it's saved.
+    pub(super) fn save_model(&mut self) -> bool {
+        let Some((library, open)) = self.library.as_mut().zip(self.model_page.files.front_mut())
+        else {
+            return false;
+        };
+        match library.set_model(&open.path, &open.file) {
+            Ok(()) => {
+                open.unsaved = false;
+                true
+            }
+            Err(why) => {
+                self.message = Some(format!("Couldn't save {}: {why}", open.name));
+                false
+            }
+        }
+    }
+
+    /// Has every one of the model in front seen as it is now.
+    fn see_model(&mut self) {
+        if let Some(open) = self.model_page.files.front()
+            && let Some(id) = open.id
+        {
+            let is = open.unsaved.then(|| Arc::new(open.file.clone()));
+            self.models.try_on(id, is);
+        }
+    }
+
+    /// The model in front wears the material `dragged` in place of its file's
+    /// `own`: one step.
+    fn model_wears(&mut self, own: &str, dragged: &Dragged) {
+        let Some((open, key)) = self.model_page.files.front_mut().zip(dragged.id.as_ref()) else {
+            return;
+        };
+        let was = open.file.clone();
+        let key = key.as_str().to_string();
+        open.file.materials.insert(own.to_string(), key);
+        if open.file != was {
+            open.steps.note(was);
+            open.unsaved = true;
+        }
+        self.message = Some(format!("{own} is {} now", dragged.name));
+        self.see_model();
+    }
+
+    /// The left column on a model's page: the pieces its file has it in, each
+    /// with its material. A click picks one, and a material may be dropped on it.
+    pub(super) fn model_parts(&mut self, ui: &mut Ui, area: Rect) {
+        let id = self.model_page.seen();
+        let about = id.and_then(|id| self.models.about(id.as_str()));
+        let count = about.map_or(0, |about| about.pieces.len());
+        let head = frame::column_head(ui, area, "Parts", "", &count.to_string());
+        let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(head.shrink(size::GAP)));
+        inside.spacing_mut().item_spacing.y = 0.0;
+        let Some((about, open)) = about.zip(self.model_page.files.front()) else {
+            return;
+        };
+        let names = self.material_file_choices();
+        let mut picked = self.model_page.picked;
+        let mut dropped = None;
+        egui::ScrollArea::vertical()
+            .id_salt("model's parts")
+            .auto_shrink([false, false])
+            .show_rows(&mut inside, size::TREE_ROW_H, count, |ui, shown| {
+                for n in shown {
+                    let piece = &about.pieces[n];
+                    let own = &about.materials[piece.material].name;
+                    let worn = open.file.materials.get(own);
+                    let worn = worn.and_then(|key| names.iter().find(|(kept, _)| kept == key));
+                    let made_of = worn.map_or(own, |(_, name)| name);
+                    let icon = Some((Icon::Cube, colour::KIND_MODEL));
+                    let is_picked = picked == Some(n);
+                    let (row, response) =
+                        frame::list_row(ui, icon, &piece.name, made_of, 0, is_picked);
+                    if response.clicked() {
+                        picked = (!is_picked).then_some(n);
+                    }
+                    if let Some(dragged) = material_over(ui, row) {
+                        dropped = Some((own.clone(), dragged));
+                    }
+                }
+            });
+        self.model_page.picked = picked;
+        if let Some((own, dragged)) = dropped {
+            self.model_wears(&own, &dragged);
+        }
+    }
+
+    /// The middle of a model's page: the model on the stage.
+    pub(super) fn model_centre(&mut self, ui: &mut Ui, area: Rect, gpu: &egui_wgpu::RenderState) {
+        let Some(id) = self.model_page.seen() else {
+            return;
+        };
+        self.keep_models(ui.ctx());
+        let drawn = self.drawn3.get_or_insert_with(|| Drawn3::new(gpu));
+        if drawn.put_models_of(&mut self.models, (&self.world, Some(id)), gpu) {
+            drawn.changed = true;
+        }
+        let page = &mut self.model_page;
+        let (Some(about), Some(open)) = (self.models.about(id.as_str()), page.files.front()) else {
+            let words = match self.models.wrong(id.as_str()) {
+                Some(why) => format!("It can't be read. {why}"),
+                None => "Being read…".to_string(),
+            };
+            frame::empty_note(ui, area, &words);
+            return;
+        };
+        let clay = page.seen_as != SeenAs::Lit;
+        let mut set = set_of(about, clay);
+        let solid = |mesh: MeshId, own: &str, picked: bool| Solid {
+            mesh,
+            wears: (open.file.materials.get(own)).and_then(|key| self.material_looks.skin(key)),
+            stands: Stands {
+                ways: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                at: [0.0; 3],
+            },
+            tint: if clay { [0.5; 3] } else { [1.0; 3] },
+            shades: !picked,
+            picked,
+            stays_out: false,
+        };
+        page.picked = page.picked.filter(|n| *n < about.pieces.len());
+        let alone = drawn.keep_alone(&mut page.alone, (id, page.picked), about, gpu);
+        let parts = drawn.models_on_card().parts(id.as_str()).iter();
+        set.things = parts.map(|(mesh, own)| solid(*mesh, own, false)).collect();
+        if let Some((mesh, n)) = alone {
+            let own = &about.materials[about.pieces[n].material].name;
+            set.things.push(solid(mesh, own, true));
+        }
+        let response = page.stage.show(ui, area, gpu, drawn, &set);
+        let sight = page.stage.sight(&set, area);
+        let known = self.models.known3(id);
+        // The piece under a place on the stage.
+        let under = |at: egui::Pos2| {
+            let (from, way) = sight.line(at);
+            let which = known?.shell.shell().meets(from, way)?.which;
+            let has = |[from, to]: [u32; 2]| (from..to).contains(&which);
+            about.pieces.iter().position(|p| has(p.triangles))
+        };
+        if response.clicked()
+            && let Some(at) = response.interact_pointer_pos()
+        {
+            page.picked = under(at).filter(|n| page.picked != Some(*n));
+        }
+        let over = ui.painter().with_clip_rect(area);
+        let mut said = vec![high(about)];
+        if page.seen_as == SeenAs::Wires {
+            let shell = known.map(|known| known.shell.shell());
+            let triangles = shell.map_or(&[][..], |shell| shell.triangles());
+            if triangles.len() > MOST_WIRES {
+                said.push("Too many triangles to draw the wires of".to_string());
+            } else {
+                wires(&over, &sight, triangles);
+            }
+        }
+        if page.solids
+            && let Some(known) = known
+        {
+            match known.shell.cut_soon(open.file.pieces.unwrap_or(0).max(1)) {
+                Some(pieces) => {
+                    let line = Stroke::new(1.0, colour::ACCENT);
+                    for [a, b] in pieces.edges() {
+                        if let Some((a, b)) = sight.spot(a).zip(sight.spot(b)) {
+                            over.line_segment([a, b], line);
+                        }
+                    }
+                }
+                None => ui.ctx().request_repaint_after(STILL_CUTTING),
+            }
+        }
+        page.pills(ui, area);
+        label(&over, area, &said.join(" · "));
+        let dropped = material_over(ui, area).and_then(|dragged| {
+            let at = ui.input(|i| i.pointer.latest_pos())?;
+            let own = &about.materials[about.pieces.get(under(at)?)?.material].name;
+            Some((own.clone(), dragged))
+        });
+        if let Some((own, dragged)) = dropped {
+            self.model_wears(&own, &dragged);
+        }
+    }
+
+    /// The right column on a model's page.
+    pub(super) fn model_properties(&mut self, ui: &mut Ui, area: Rect) {
+        ui.painter().rect_filled(area, 0.0, colour::PANEL);
+        let Some((name, id)) = self
+            .model_page
+            .files
+            .front()
+            .map(|o| (o.name.clone(), o.id))
+        else {
+            return;
+        };
+        let head = frame::column_head(ui, area, "Properties", &name, "");
+        let materials = self.material_file_choices();
+        let worn: Vec<AssetId> = self.model_page.worn().collect();
+        let balls: Vec<(AssetId, Option<egui::TextureId>)> =
+            (worn.into_iter().map(|id| (id, self.material_ball_of(id)))).collect();
+        let about = id.and_then(|id| self.models.about(id.as_str()));
+        let shell = id
+            .and_then(|id| self.models.known3(id))
+            .map(|k| k.shell.clone());
+        let Some(open) = self.model_page.files.front_mut() else {
+            return;
+        };
+        if let Some(library) = &self.library {
+            open.used.look(library, &open.path, &open.name, "Model");
+        }
+        let before = open.file.clone();
+        let mut opened = None;
+        let mut side = ui.new_child(egui::UiBuilder::new().max_rect(head.shrink(size::CARD_GAP)));
+        egui::ScrollArea::vertical()
+            .id_salt("model settings")
+            .auto_shrink([false, false])
+            .show(&mut side, |ui| {
+                let is = &mut open.file;
+                fields::card(ui, "Model", |ui| model_rows(ui, is, about));
+                ui.add_space(size::CARD_GAP);
+                if let Some(about) = about {
+                    fields::card(ui, "Materials", |ui| {
+                        worn_rows(ui, is, about, &materials, &balls);
+                    });
+                    ui.add_space(size::CARD_GAP);
+                }
+                fields::card(ui, "Solid", |ui| {
+                    let most = is.pieces.unwrap_or(0).max(1);
+                    let cut = shell.as_ref().map(|shell| shell.cut_soon(most));
+                    if cut.as_ref().is_some_and(Option::is_none) {
+                        ui.ctx().request_repaint_after(STILL_CUTTING);
+                    }
+                    let count = cut.flatten().map(|cut| cut.count());
+                    solid_rows(ui, &mut is.pieces, None, false, count);
+                    fields::tip_line(
+                        ui,
+                        "Wherever it's solid, unless its Collider says otherwise.",
+                    );
+                });
+                ui.add_space(size::CARD_GAP);
+                opened = open.used.card(ui);
+            });
+        if self.model_page.files.watch(ui, before) {
+            self.see_model();
+        }
+        if let Some(path) = opened {
+            let entry = self.library.as_ref().and_then(|l| l.at(&path)).cloned();
+            if let Some(entry) = entry {
+                self.open_entry(&entry);
+            }
+        }
+    }
+}
+
+impl ModelPage {
+    /// What it's seen as, and whether its solids are shown, over `area`'s top.
+    fn pills(&mut self, ui: &mut Ui, area: Rect) {
+        let row = Rect::from_min_size(
+            area.min + vec2(size::GAP, size::GAP),
+            vec2(area.width() * 0.6, size::FIELD_H),
+        );
+        let mut at = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(row)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        let ways = [
+            (SeenAs::Lit, "Lit"),
+            (SeenAs::Clay, "Clay"),
+            (SeenAs::Wires, "Wires"),
+        ];
+        widgets::segmented(&mut at, "Seen as", &mut self.seen_as, &ways);
+        let spot = Rect::from_min_size(
+            egui::pos2(at.min_rect().right() + size::GAP, row.top()),
+            vec2(widgets::pill_width(ui, "Solids", false), size::FIELD_H),
+        );
+        if widgets::pill(ui, spot, "Solids", false, self.solids, "model's solids").clicked() {
+            self.solids = !self.solids;
+        }
+        self.stage.light_pills(ui, area);
+    }
+}
+
+impl Drawn3 {
+    /// Has the piece `picked` of a model on the card alone, for the line round
+    /// it: which mesh, and which piece.
+    fn keep_alone(
+        &mut self,
+        alone: &mut Option<Alone>,
+        (id, picked): (AssetId, Option<usize>),
+        about: &About,
+        gpu: &egui_wgpu::RenderState,
+    ) -> Option<(MeshId, usize)> {
+        let serial = self.models_on_card().serial(id.as_str());
+        let of = serial.zip(picked).map(|(serial, n)| (id, serial, n));
+        if alone.as_ref().map(|alone| alone.of) != of {
+            if let Some(mesh) = alone.take().and_then(|old| old.mesh) {
+                self.solids().forget(mesh);
+            }
+            if let Some(of) = of {
+                let piece = about.pieces.get(of.2);
+                let mesh = piece.and_then(|piece| self.models_on_card().piece(id.as_str(), piece));
+                let mesh = mesh.and_then(|mesh| {
+                    let solids = self.solids();
+                    solids.add_mesh(&gpu.device, &gpu.queue, &mesh)
+                });
+                *alone = Some(Alone { of, mesh });
+            }
+        }
+        let alone = alone.as_ref()?;
+        Some((alone.mesh?, alone.of.2))
+    }
+}
+
+/// The stage for a model: its middle, how far it reaches, and its floor, where
+/// it stands or under it.
+fn set_of(about: &About, clay: bool) -> Set {
+    let [low, high] = about.bounds;
+    let half = [0, 1, 2].map(|n| 0.5 * (high[n] - low[n]));
+    Set {
+        middle: [0, 1, 2].map(|n| 0.5 * (low[n] + high[n])),
+        reach: half.iter().map(|v| v * v).sum::<f32>().sqrt() * ROOM,
+        floor: low[1].min(0.0),
+        clay,
+        ..Set::default()
+    }
+}
+
+/// How high it is, in words.
+fn high(about: &About) -> String {
+    format!("{} m high", super::cards3d::short(about.measures[1]))
+}
+
+/// `words` at the foot of `area`, on a dark back.
+fn label(painter: &egui::Painter, area: Rect, words: &str) {
+    let ink = colour::TEXT_PRIMARY;
+    let laid = painter.layout_no_wrap(words.to_string(), text::small(), ink);
+    let room = laid.size() + vec2(2.0 * size::GAP, size::GAP);
+    let at = area.left_bottom() + vec2(size::GAP, -size::GAP - room.y);
+    let back = Rect::from_min_size(at, room);
+    painter.rect_filled(back, size::radius::SMALL, colour::PANEL);
+    painter.galley(at + vec2(size::GAP, 0.5 * size::GAP), laid, ink);
+}
+
+/// The edges of those of `triangles` that face the eye.
+fn wires(painter: &egui::Painter, sight: &Sight, triangles: &[[[f32; 3]; 3]]) {
+    let line = Stroke::new(1.0, colour::TEXT_META);
+    for three in triangles.iter().filter(|three| sight.faces(**three)) {
+        let [Some(a), Some(b), Some(c)] = three.map(|at| sight.spot(at)) else {
+            continue;
+        };
+        for ends in [[a, b], [b, c], [c, a]] {
+            painter.line_segment(ends, line);
+        }
+    }
+}
+
+/// The material let go of over `area` this frame, if one is. While one's held
+/// there, a line says it would be taken.
+fn material_over(ui: &Ui, area: Rect) -> Option<Dragged> {
+    let at = ui.input(|i| i.pointer.latest_pos())?;
+    let held = egui::DragAndDrop::payload::<Dragged>(ui.ctx())?;
+    if held.kind != Kind::Material || !area.contains(at) || !ui.clip_rect().contains(at) {
+        return None;
+    }
+    if ui.input(|i| i.pointer.any_released()) {
+        let taken = egui::DragAndDrop::take_payload::<Dragged>(ui.ctx())?;
+        return Some((*taken).clone());
+    }
+    let line = Stroke::new(1.0, colour::ACCENT);
+    let inside = egui::StrokeKind::Inside;
+    ui.painter().rect_stroke(area, 0.0, line, inside);
+    None
+}
+
+fn model_rows(ui: &mut Ui, is: &mut ModelIs, about: Option<&About>) {
+    fields::row(ui, "Size", |ui| {
+        let number = Number {
+            range: f64::from(MODEL_SIZES[0])..=f64::from(MODEL_SIZES[1]),
+            speed: 0.01,
+            ..Number::default()
+        };
+        fields::number_box(ui, "Size", &mut is.size, &number, f32::INFINITY);
+    });
+    fields::row(ui, "Its front is", |ui| {
+        let ways = [Faces::Forward, Faces::Right, Faces::Back, Faces::Left];
+        let words = ["Forward", "What's right", "What's behind", "What's left"];
+        let mut chosen = ways.iter().position(|w| *w == is.faces).unwrap_or(0);
+        if fields::dropdown(ui, "Its front is", &mut chosen, &words, f32::INFINITY) {
+            is.faces = ways[chosen];
+        }
+    });
+    fields::row(ui, "Stands on", |ui| {
+        let ways = [StandsOn::AsMade, StandsOn::Feet, StandsOn::Middle];
+        let words = ["What its file says", "Its foot", "Its middle"];
+        let mut chosen = ways.iter().position(|w| *w == is.stands).unwrap_or(0);
+        if fields::dropdown(ui, "Stands on", &mut chosen, &words, f32::INFINITY) {
+            is.stands = ways[chosen];
+        }
+    });
+    let Some(about) = about else {
+        return;
+    };
+    for line in super::cards3d::about_lines(about) {
+        widgets::sentence(ui, &line);
+    }
+}
+
+/// A row for each material its file gives it: what it looks like, its name, and
+/// what's worn in its place.
+fn worn_rows(
+    ui: &mut Ui,
+    is: &mut ModelIs,
+    about: &About,
+    materials: &[(String, String)],
+    balls: &[(AssetId, Option<egui::TextureId>)],
+) {
+    for own in &about.materials {
+        let mut key = is.materials.get(&own.name).cloned().unwrap_or_default();
+        let was = key.clone();
+        let top = ui.cursor().min;
+        ui.horizontal(|ui| {
+            ui.add_space(BALL + size::GAP);
+            ui.vertical(|ui| {
+                file_row_or(ui, &own.name, &mut key, materials, "From the file");
+            });
+        });
+        let spot = Rect::from_min_size(
+            top + vec2(0.0, 0.5 * (size::FIELD_H - BALL)),
+            vec2(BALL, BALL),
+        );
+        let ball = AssetId::parse(&was).and_then(|id| balls.iter().find(|(k, _)| *k == id));
+        match ball.and_then(|(_, texture)| *texture) {
+            Some(texture) => {
+                let whole = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+                ui.painter().image(texture, spot, whole, Color32::WHITE);
+            }
+            None => {
+                let [r, g, b] = own.colour;
+                let ink = Color32::from_rgb(r, g, b);
+                ui.painter().circle_filled(spot.center(), 0.42 * BALL, ink);
+            }
+        }
+        if key != was {
+            is.materials.insert(own.name.clone(), key);
+            is.materials.retain(|_, key| !key.is_empty());
+        }
+    }
+    fields::tip_line(
+        ui,
+        "Every one in the game looks so. One of them can wear something else on its own card in the level.",
+    );
+}
+
+/// How big a material's ball is in its row.
+const BALL: f32 = 20.0;
+
+#[cfg(test)]
+#[path = "model_page_tests.rs"]
+mod tests;

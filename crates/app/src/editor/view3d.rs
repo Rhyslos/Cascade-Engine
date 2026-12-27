@@ -3,6 +3,7 @@
 //! picks. Its compass, its pills and what's marked over the level.
 
 use super::Editor;
+use super::bits3d::Of;
 use super::commands::Command;
 use super::joint_handles3d::Joint3;
 use super::model_files::OnCard;
@@ -364,6 +365,26 @@ impl Drawn3 {
             .draw(&gpu.device, &gpu.queue, target, scene, things);
     }
 
+    /// The models on the card.
+    pub(super) fn models_on_card(&self) -> &OnCard {
+        &self.models
+    }
+
+    /// Puts what `shown` has, a level and a page's model, on the card from what
+    /// was read since; whether any was.
+    pub(super) fn put_models_of(
+        &mut self,
+        models: &mut super::model_files::ModelFiles,
+        shown: (&World, Option<crate::library::AssetId>),
+        gpu: &egui_wgpu::RenderState,
+    ) -> bool {
+        let any = Editor::put_models(models, shown, gpu, &mut self.solids, &mut self.models);
+        if any {
+            self.last = None;
+        }
+        any
+    }
+
     /// Notes that a material on the card changed.
     pub(super) fn material_changed(&mut self) {
         self.changed = true;
@@ -403,8 +424,8 @@ impl Drawn3 {
     }
 
     /// Lets go of the models `world` doesn't show.
-    pub(super) fn keep_models_of(&mut self, world: &World) {
-        self.models.keep_only(&mut self.solids, world);
+    pub(super) fn keep_models_of(&mut self, world: &World, also: Option<crate::library::AssetId>) {
+        self.models.keep_only(&mut self.solids, world, also);
         self.last = None;
     }
 }
@@ -597,15 +618,8 @@ impl Editor {
         self.keep_models(ui.ctx());
         let brushed = self.brushed3();
         let drawn = self.drawn3.get_or_insert_with(|| Drawn3::new(gpu));
-        if Self::put_models(
-            &mut self.models,
-            &self.world,
-            gpu,
-            &mut drawn.solids,
-            &mut drawn.models,
-        ) {
-            drawn.last = None;
-        }
+        let shown = (&self.world, self.model_page.seen());
+        drawn.put_models_of(&mut self.models, shown, gpu);
         drawn.keep_own_shapes(gpu, &self.world);
         let on_card = (&mut drawn.solids, &drawn.models, &self.material_looks);
         if drawn.bits.follow(gpu, on_card, &self.world) {
@@ -654,15 +668,22 @@ impl Editor {
                 let felt = stretched(world, id);
                 let ways = [0, 1, 2].map(|n| place.turn.0[n].map(|v| v * place.size * felt[n]));
                 let is_picked = is_picked(world, picked, id);
-                Some(models.parts(&model.file).iter().map(move |part| Solid {
-                    mesh: *part,
-                    wears: None,
-                    stands: Stands { ways, at: place.at },
-                    tint: flashed(world, id, if plain { [0.5; 3] } else { [1.0; 3] }),
-                    shades: !model.no_shadow,
-                    picked: is_picked,
-                    stays_out: false,
-                }))
+                let known = world.known3(id);
+                let wears = move |own: &str| looks.skin(model.wears(&known?.is, own)?);
+                Some(
+                    models
+                        .parts(&model.file)
+                        .iter()
+                        .map(move |(part, own)| Solid {
+                            mesh: *part,
+                            wears: wears(own),
+                            stands: Stands { ways, at: place.at },
+                            tint: flashed(world, id, if plain { [0.5; 3] } else { [1.0; 3] }),
+                            shades: !model.no_shadow,
+                            picked: is_picked,
+                            stays_out: false,
+                        }),
+                )
             })
             .flatten();
         let grounds = world.having(Kind::Ground3);
@@ -703,24 +724,23 @@ impl Editor {
                     (None, shape) => shape.as_ref().is_some_and(|s| s.no_shadow),
                 };
                 let is_picked = is_picked(world, picked, id);
-                let wears = match (&is.model, &is.shape) {
-                    (None, Some(shape)) => looks.skin(&shape.material),
+                let known = world.known3(id);
+                let wears = move |of: &Of| match (of, &is.model, &is.shape) {
+                    (Of::Shape, _, Some(shape)) => looks.skin(&shape.material),
+                    (Of::Own(own), Some(model), _) => looks.skin(model.wears(&known?.is, own)?),
                     _ => None,
                 };
-                let parts = drawn.bits.parts(id).iter().enumerate();
-                Some(parts.filter_map(move |(n, part)| {
-                    Some(Solid {
-                        mesh: (*part)?,
-                        wears: wears.filter(|_| n == 0),
-                        stands: Stands {
-                            ways,
-                            at: place.point(middle),
-                        },
-                        tint: flashed(world, id, if plain { [0.5; 3] } else { [1.0; 3] }),
-                        shades: !no_shadow,
-                        picked: is_picked,
-                        stays_out: false,
-                    })
+                Some(drawn.bits.parts(id).iter().map(move |(part, of)| Solid {
+                    mesh: *part,
+                    wears: wears(of),
+                    stands: Stands {
+                        ways,
+                        at: place.point(middle),
+                    },
+                    tint: flashed(world, id, if plain { [0.5; 3] } else { [1.0; 3] }),
+                    shades: !no_shadow,
+                    picked: is_picked,
+                    stays_out: false,
                 }))
             })
             .flatten();

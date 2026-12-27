@@ -155,7 +155,8 @@ impl Editor {
             DocTab::Effect(at) => self.effect_unsaved(at),
             DocTab::Sound(at) => self.sound_open(at).is_some_and(|(.., unsaved)| unsaved),
             DocTab::Moment(at) => self.moment_open(at).is_some_and(|(.., unsaved)| unsaved),
-            DocTab::Material(at) => self.material_open(at).is_some_and(|(.., unsaved)| unsaved),
+            DocTab::Material(at) => (self.material_page.files.tab(at)).is_some_and(|(.., is)| is),
+            DocTab::Model(at) => (self.model_page.files.tab(at)).is_some_and(|(.., is)| is),
             DocTab::Flow(at) => self.flow_unsaved(at),
             DocTab::Level(_)
             | DocTab::Translations
@@ -200,6 +201,8 @@ impl Editor {
             self.save_moment()
         } else if self.front() == Front::Material {
             self.save_material()
+        } else if self.front() == Front::Model {
+            self.save_model()
         } else if self.front() == Front::Code {
             self.save_code()
         } else {

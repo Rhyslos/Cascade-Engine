@@ -36,37 +36,40 @@ fn numbers_differ_only_where_those_picked_do() {
 }
 
 #[test]
-fn a_model_is_solid_as_it_looks_wrapped_or_in_pieces_and_never_as_it_looks_when_it_falls() {
+fn a_model_is_solid_as_its_page_says_or_as_its_own_card_does() {
     use crate::ui::test_window::{Window, click};
-    let picked = Picked {
-        name: "Mug".into(),
-        ids: Vec::new(),
-    };
-    let mut pending = Pending::default();
-    let mut shown = Collider3::default();
-    let mut pick = |name: &str, falls: bool, shown: &mut Collider3| {
+    let mut pieces = None;
+    let pick = |name: &str, on_page: Option<Option<u8>>, falls: bool, pieces: &mut _| {
         let mut window = Window::new();
+        let mut changed = false;
         let mut draw = |ui: &mut egui::Ui| {
-            pending.start_frame();
-            let mut rows = Rows::new(&mut pending, &picked);
-            model_rows(ui, &mut rows, shown, falls, Some(5));
+            changed |= solid_rows(ui, pieces, on_page, falls, Some(5));
         };
         window.frame(vec![], &mut draw);
-        window.frame(vec![], &mut draw);
+        if !window.has(name) {
+            let at = window.find("Solid").center();
+            click(&mut window, at, &mut draw);
+            window.frame(vec![], &mut draw);
+        }
         if !window.has(name) {
             return false;
         }
         let at = window.find(name).center();
         click(&mut window, at, &mut draw);
-        true
+        window.frame(vec![], &mut draw);
+        changed
     };
-    assert!(pick("Solid: Pieces", false, &mut shown));
-    assert_eq!(shown.pieces, FEW);
-    assert!(pick("Pieces at most: 32", true, &mut shown));
-    assert_eq!(shown.pieces, 32);
-    assert!(!pick("Solid: As it looks", true, &mut shown));
-    assert!(pick("Solid: As it looks", false, &mut shown));
-    assert_eq!(shown.pieces, 0);
+    let on_page = Some(Some(8));
+    assert!(pick("Cut into pieces", on_page, false, &mut pieces));
+    assert_eq!(pieces, Some(FEW));
+    assert!(pick("Pieces at most: 32", on_page, true, &mut pieces));
+    assert_eq!(pieces, Some(32));
+    assert!(!pick("As it looks", on_page, true, &mut pieces));
+    assert!(pick("As it looks", on_page, false, &mut pieces));
+    assert_eq!(pieces, Some(0));
+    assert!(pick("As its page says", on_page, false, &mut pieces));
+    assert_eq!(pieces, None);
+    assert!(!pick("As its page says", None, false, &mut pieces));
 }
 
 #[test]

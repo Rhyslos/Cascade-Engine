@@ -188,6 +188,7 @@ fn a_models_file_is_kept_in_the_level_and_carried_to_all_that_are_picked() {
         model: Some(game::in3d::Model3 {
             file: file.into(),
             no_shadow,
+            ..Default::default()
         }),
         ..In3d::default()
     };
@@ -322,7 +323,7 @@ fn a_model_in_pieces_falls_with_what_lies_in_it_and_a_wrapped_one_holds_it_up() 
         let id = place(&mut editor, "crate.obj", [x, 0.5, 0.0]);
         let is = editor.world.get_mut(id).unwrap().in3d.as_mut().unwrap();
         is.collider = Some(Collider3 {
-            pieces,
+            pieces: Some(pieces),
             ..Collider3::default()
         });
         is.body = Some(Body3::default());

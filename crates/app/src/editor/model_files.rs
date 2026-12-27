@@ -6,8 +6,9 @@ use super::Editor;
 use crate::library::{AssetId, Entry, Library};
 use eframe::{egui, egui_wgpu};
 use game::broken3::Broken3;
-use game::in3d::{Shell3, Shells};
+use game::in3d::{Known3, Shell3, Shells};
 use game::kinds::Kind;
+use game::model_is::ModelIs;
 use game::world::World;
 use models::{Files, Limits, Model, Shell};
 use render::solid::{Corner, Mesh, MeshId, Picture, Skin, SkinId, Solids};
@@ -25,14 +26,41 @@ const AT_ONCE: usize = 2;
 /// How soon it's looked again whether one's read.
 const AGAIN: Duration = Duration::from_millis(40);
 
+/// One of the pieces a model's file has it in.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct PieceOf {
+    /// Its name: its material's if its file gives it none.
+    pub(super) name: String,
+    /// Which of the model's own materials it has, of those listed.
+    pub(super) material: usize,
+    /// Its triangles: from the first up to the second, all the model's counted
+    /// one after another.
+    pub(super) triangles: [u32; 2],
+    /// Which part they're in, and how many come before that's.
+    part: usize,
+    before: u32,
+}
+
+/// A material a model's file gives it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct OwnMaterial {
+    pub(super) name: String,
+    /// About how it looks from afar.
+    pub(super) colour: [u8; 3],
+}
+
 /// What's known of a model without looking at it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct About {
     pub(super) triangles: usize,
-    pub(super) materials: usize,
+    /// The materials its file gives it, each name once.
+    pub(super) materials: Vec<OwnMaterial>,
+    pub(super) pieces: Vec<PieceOf>,
     pub(super) pictures: usize,
     /// How wide, high and deep it is.
     pub(super) measures: [f32; 3],
+    /// Its least and its greatest corner.
+    pub(super) bounds: [[f32; 3]; 2],
     /// How far up its lowest corner is.
     lowest: f32,
     /// The files it needs that aren't there or can't be read, in words.
@@ -68,6 +96,8 @@ type Stamp = Option<(u64, Option<SystemTime>)>;
 struct Known {
     /// The files it was read from as they were then, its own first.
     from: Vec<(String, Stamp)>,
+    /// How every one of it was then.
+    was: Arc<ModelIs>,
     read: Option<Read>,
     /// Counts how often it was read.
     serial: u64,
@@ -78,7 +108,9 @@ struct Known {
     texture: Option<egui::TextureHandle>,
 }
 
-type Came = (AssetId, String, Stamp, Result<Read, String>);
+/// One that was read: where, how its file and every one of it was then, and what
+/// came of it.
+type Came = (AssetId, String, (Stamp, Arc<ModelIs>), Result<Read, String>);
 
 /// The project's model files.
 pub(super) struct ModelFiles {
@@ -89,6 +121,8 @@ pub(super) struct ModelFiles {
     /// The Library's revision they were last compared with.
     revision: Option<u64>,
     shells: Arc<Shells>,
+    /// How those being worked on are now, before they're saved.
+    tried: HashMap<AssetId, Arc<ModelIs>>,
 }
 
 impl Default for ModelFiles {
@@ -101,6 +135,7 @@ impl Default for ModelFiles {
             busy: 0,
             revision: None,
             shells: Arc::default(),
+            tried: HashMap::new(),
         }
     }
 }
@@ -131,8 +166,9 @@ impl Files for Beside {
     }
 }
 
-/// Reads the model at `path`; with its `picture`, and `whole` to be drawn.
-fn read(path: &Path, picture: bool, whole: bool) -> Result<Read, String> {
+/// Reads the model at `path`, every one of which `is` so; with its `picture`,
+/// and `whole` to be drawn.
+fn read(path: &Path, is: &ModelIs, picture: bool, whole: bool) -> Result<Read, String> {
     let limits = Limits::default();
     let most = usize::try_from(limits.file_bytes).unwrap_or(usize::MAX);
     let bytes = crate::files::read_bytes(path, most)?;
@@ -144,29 +180,75 @@ fn read(path: &Path, picture: bool, whole: bool) -> Result<Read, String> {
         folder: path.parent().map(Path::to_path_buf).unwrap_or_default(),
         asked: RefCell::default(),
     };
-    let model = models::read(&bytes, &ending, &beside, &limits).map_err(|why| why.0)?;
+    let mut model = models::read(&bytes, &ending, &beside, &limits).map_err(|why| why.0)?;
+    is.put(&mut model);
     let shell = Shell::of(&model);
     let picture = picture.then(|| {
         let dots = models::portrait(&model, &shell, PICTURE);
         egui::ColorImage::from_rgba_unmultiplied([PICTURE; 2], &dots)
     });
     let [low, high] = model.bounds;
-    let used: BTreeSet<usize> = model.parts.iter().map(|part| part.material).collect();
+    let (materials, pieces) = names_of(&model);
+    let most = model.parts.iter().max_by_key(|part| part.triangles.len());
+    let most = most.and_then(|part| model.materials.get(part.material));
+    let mostly = most.map_or("", |m| m.name.as_str());
     Ok(Read {
         about: About {
             triangles: model.triangles(),
-            materials: used.len(),
+            materials,
+            pieces,
+            bounds: model.bounds,
             pictures: model.pictures.len(),
             measures: [0, 1, 2].map(|n| high[n] - low[n]),
             lowest: low[1],
             missing: model.missing.clone(),
             left_out: model.left_out.clone(),
         },
-        shell: Arc::new(Shell3::new(shell)),
+        shell: Arc::new(Shell3::new(shell).made_of(mostly)),
         picture,
         whole: whole.then_some(model),
         beside: beside.asked.into_inner(),
     })
+}
+
+/// The materials `model`'s file gives it, and the pieces it has it in.
+fn names_of(model: &Model) -> (Vec<OwnMaterial>, Vec<PieceOf>) {
+    let mut materials: Vec<OwnMaterial> = Vec::new();
+    let mut before = Vec::with_capacity(model.parts.len());
+    let mut all = 0;
+    for part in &model.parts {
+        before.push(all);
+        all += part.triangles.len() as u32;
+        let Some(material) = model.materials.get(part.material) else {
+            continue;
+        };
+        if !materials.iter().any(|m| m.name == material.name) {
+            let [r, g, b, _] = seen_as(model, material);
+            materials.push(OwnMaterial {
+                name: material.name.clone(),
+                colour: [r, g, b],
+            });
+        }
+    }
+    let pieces = model.pieces.iter().filter_map(|piece| {
+        let own = &model
+            .materials
+            .get(model.parts.get(piece.part)?.material)?
+            .name;
+        Some(PieceOf {
+            name: if piece.name.is_empty() {
+                own.clone()
+            } else {
+                piece.name.clone()
+            },
+            material: materials.iter().position(|m| m.name == *own)?,
+            triangles: piece.triangles.map(|n| n + before[piece.part]),
+            part: piece.part,
+            before: before[piece.part],
+        })
+    });
+    let pieces = pieces.collect();
+    (materials, pieces)
 }
 
 /// How the file at `path` in the Library is now.
@@ -206,23 +288,28 @@ impl ModelFiles {
         self.busy += 1;
         let (here, full) = (self.here.clone(), library.full_path(entry));
         let (path, stamp) = (entry.path.clone(), Some((entry.size, entry.modified)));
+        let is = is_now(&self.tried, entry);
         std::thread::spawn(move || {
-            let came = std::panic::catch_unwind(|| read(&full, picture, whole))
+            let came = std::panic::catch_unwind(|| read(&full, &is, picture, whole))
                 .unwrap_or_else(|_| Err("it's damaged".to_string()));
-            let _ = here.send((id, path, stamp, came));
+            let _ = here.send((id, path, (stamp, is), came));
         });
     }
 
     /// Takes in one that was read.
-    fn take(&mut self, library: &Library, (id, path, stamp, came): Came) {
+    fn take(&mut self, library: &Library, (id, path, (stamp, is), came): Came) {
         self.busy = self.busy.saturating_sub(1);
         let known = self.known.entry(id).or_default();
         known.is_coming = false;
-        known.is_old = false;
+        // It may have been changed while it was read.
+        let now = library.get(&id).map(|entry| is_now(&self.tried, entry));
+        known.is_old = now.is_some_and(|now| !now.stands_as(&is));
+        known.was = is.clone();
         known.from = vec![(path.clone(), stamp)];
         let shells = Arc::make_mut(&mut self.shells);
         match came {
             Ok(read) => {
+                self.revision = None;
                 known.from.extend(read.beside.iter().map(|name| {
                     let at = beside(&path, name);
                     let stamp = stamp_of(library, &at);
@@ -231,7 +318,8 @@ impl ModelFiles {
                 known.serial += 1;
                 known.wrong = None;
                 known.texture = None;
-                shells.insert(id.as_str().to_string(), read.shell.clone());
+                let shell = read.shell.clone();
+                shells.insert(id.as_str().to_string(), Known3 { shell, is });
                 known.read = Some(read);
             }
             Err(why) => {
@@ -272,7 +360,34 @@ impl ModelFiles {
                     .from
                     .iter()
                     .any(|(path, stamp)| stamp_of(library, path) != *stamp);
+            let Some(entry) = library.get(id) else {
+                continue;
+            };
+            let is = is_now(&self.tried, entry);
+            known.is_old |= !is.stands_as(&known.was);
+            // What it wears and how it's solid needs no reading again.
+            let there = self.shells.get(id.as_str());
+            if there.is_some_and(|there| *there.is != *is)
+                && let Some(there) = Arc::make_mut(&mut self.shells).get_mut(id.as_str())
+            {
+                there.is = is;
+            }
         }
+    }
+
+    /// Has every one of the model `id` be as it `is` before that's saved: none
+    /// for as it's kept.
+    pub(super) fn try_on(&mut self, id: AssetId, is: Option<Arc<ModelIs>>) {
+        match is {
+            Some(is) => self.tried.insert(id, is),
+            None => self.tried.remove(&id),
+        };
+        self.revision = None;
+    }
+
+    /// The triangles of the model `id`, and how every one of it is.
+    pub(super) fn known3(&self, id: AssetId) -> Option<&Known3> {
+        self.shells.get(id.as_str())
     }
 
     /// Waits until each of `files` is read, or can't be.
@@ -331,6 +446,12 @@ impl ModelFiles {
     }
 }
 
+/// How every one of the model `entry` is now.
+fn is_now(tried: &HashMap<AssetId, Arc<ModelIs>>, entry: &Entry) -> Arc<ModelIs> {
+    let tried = entry.id.and_then(|id| tried.get(&id));
+    tried.or(entry.model.as_ref()).cloned().unwrap_or_default()
+}
+
 /// The models `world` shows.
 fn shown_in(world: &World) -> BTreeSet<&str> {
     world
@@ -350,7 +471,8 @@ pub(super) struct OnCard {
 #[derive(Debug)]
 struct Worn {
     serial: u64,
-    parts: Vec<MeshId>,
+    /// Each with the name of its material in the file.
+    parts: Vec<(MeshId, String)>,
     skins: Vec<SkinId>,
     /// Its triangles, for the bits it breaks into, and its colour inside.
     model: Model,
@@ -358,8 +480,9 @@ struct Worn {
 }
 
 impl OnCard {
-    /// The parts of the model `file`, to draw.
-    pub(super) fn parts(&self, file: &str) -> &[MeshId] {
+    /// The parts of the model `file`, to draw, each with the name of the
+    /// material its file gives it.
+    pub(super) fn parts(&self, file: &str) -> &[(MeshId, String)] {
         let known = AssetId::parse(file).and_then(|id| self.models.get(&id));
         known.map_or(&[], |worn| &worn.parts)
     }
@@ -370,34 +493,71 @@ impl OnCard {
         Some(worn.serial)
     }
 
-    /// What's left of the model `file` in `bit`, to put on the card.
-    pub(super) fn cut_down(&self, file: &str, bit: &Broken3) -> Vec<Mesh> {
+    /// The triangles of `piece` of the model `file` alone.
+    pub(super) fn piece(&self, file: &str, piece: &PieceOf) -> Option<Mesh> {
+        let worn = self.models.get(&AssetId::parse(file)?)?;
+        let part = worn.model.parts.get(piece.part)?;
+        let [from, to] = piece.triangles.map(|n| (n - piece.before) as usize);
+        let mut places: HashMap<u32, u32> = HashMap::new();
+        let mut corners = Vec::new();
+        let triangles = part.triangles.get(from..to)?.iter().map(|three| {
+            three.map(|n| {
+                *places.entry(n).or_insert_with(|| {
+                    corners.push(part.corners[n as usize]);
+                    corners.len() as u32 - 1
+                })
+            })
+        });
+        let alone = models::Part {
+            material: part.material,
+            triangles: triangles.collect(),
+            corners,
+        };
+        Some(mesh_of(&alone, worn.skins.get(part.material).copied()))
+    }
+
+    /// What's left of the model `file` in `bit`, to put on the card, `inside`
+    /// its colour where it broke if the bit has none. Each with the name of its
+    /// material in the file, but for the sides where it broke.
+    pub(super) fn cut_down(
+        &self,
+        file: &str,
+        bit: &Broken3,
+        inside: Option<[f32; 3]>,
+    ) -> Vec<(Mesh, Option<String>)> {
         let Some(worn) = AssetId::parse(file).and_then(|id| self.models.get(&id)) else {
             return Vec::new();
         };
-        let inside = bit.inside.map(|c| c.map(|v| (v * 255.0).round() as u8));
+        let inside = bit
+            .inside
+            .or(inside)
+            .map(|c| c.map(|v| (v * 255.0).round() as u8));
         let inside = inside.map_or(worn.inside, |[r, g, b]| [r, g, b, 255]);
         let (parts, within) = bit.of_model(&worn.model, inside);
-        let outside = parts
-            .iter()
-            .map(|part| mesh_of(part, worn.skins.get(part.material).copied()));
+        let outside = parts.iter().map(|part| {
+            let skin = worn.skins.get(part.material).copied();
+            let material = worn.model.materials.get(part.material);
+            let name = material.map(|m| m.name.clone()).unwrap_or_default();
+            (mesh_of(part, skin), Some(name))
+        });
         outside
-            .chain(within.iter().map(|part| mesh_of(part, None)))
+            .chain(within.iter().map(|part| (mesh_of(part, None), None)))
             .collect()
     }
 
     fn forget(&mut self, solids: &mut Solids, id: &AssetId) {
         if let Some(worn) = self.models.remove(id) {
-            worn.parts.into_iter().for_each(|m| solids.forget(m));
+            worn.parts.into_iter().for_each(|(m, _)| solids.forget(m));
             worn.skins.into_iter().for_each(|s| solids.forget_skin(s));
         }
     }
 
-    /// Lets go of those `world` doesn't show.
-    pub(super) fn keep_only(&mut self, solids: &mut Solids, world: &World) {
+    /// Lets go of those neither `world` shows nor a page, `also`.
+    pub(super) fn keep_only(&mut self, solids: &mut Solids, world: &World, also: Option<AssetId>) {
         let shown: BTreeSet<AssetId> = shown_in(world)
             .into_iter()
             .filter_map(AssetId::parse)
+            .chain(also)
             .collect();
         let gone: Vec<AssetId> = self.models.keys().copied().collect();
         for id in gone.iter().filter(|id| !shown.contains(id)) {
@@ -443,7 +603,9 @@ fn put(gpu: &egui_wgpu::RenderState, solids: &mut Solids, model: &Model, serial:
         .collect();
     let parts = model.parts.iter().filter_map(|part| {
         let mesh = mesh_of(part, skins.get(part.material).copied());
-        solids.add_mesh(device, queue, &mesh)
+        let material = model.materials.get(part.material);
+        let name = material.map(|m| m.name.clone()).unwrap_or_default();
+        Some((solids.add_mesh(device, queue, &mesh)?, name))
     });
     Worn {
         serial,
@@ -452,6 +614,13 @@ fn put(gpu: &egui_wgpu::RenderState, solids: &mut Solids, model: &Model, serial:
         inside: inside_of(model),
         model: Model {
             parts: model.parts.clone(),
+            // Only their names are needed.
+            materials: (model.materials.iter())
+                .map(|m| models::Material {
+                    name: m.name.clone(),
+                    ..models::Material::default()
+                })
+                .collect(),
             ..Model::default()
         },
     }
@@ -476,9 +645,11 @@ fn mesh_of(part: &models::Part, skin: Option<SkinId>) -> Mesh {
 fn inside_of(model: &Model) -> [u8; 4] {
     let most = model.parts.iter().max_by_key(|part| part.triangles.len());
     let material = most.and_then(|part| model.materials.get(part.material));
-    let Some(material) = material else {
-        return [128, 128, 128, 255];
-    };
+    material.map_or([128, 128, 128, 255], |material| seen_as(model, material))
+}
+
+/// About how `material` of `model` looks from afar.
+fn seen_as(model: &Model, material: &models::Material) -> [u8; 4] {
     let picture = material.picture.and_then(|n| model.pictures.get(n));
     let mean = picture.map_or([1.0; 3], |picture| {
         // Some hundreds of its dots are enough.
@@ -502,7 +673,9 @@ impl Editor {
             return;
         };
         self.models.catch_up(library);
-        for file in shown_in(&self.world) {
+        let also = self.model_page.seen();
+        let also = also.as_ref().map(AssetId::as_str);
+        for file in shown_in(&self.world).into_iter().chain(also) {
             if let Some(entry) = AssetId::parse(file).and_then(|id| library.get(&id)) {
                 let on_card = entry.id.is_some_and(|id| self.is_on_card(&id));
                 self.models.want(library, entry, false, !on_card, AT_ONCE);
@@ -543,7 +716,7 @@ impl Editor {
     /// doesn't show.
     pub(super) fn forget_models_elsewhere(&mut self) {
         if let Some(drawn) = &mut self.drawn3 {
-            drawn.keep_models_of(&self.world);
+            drawn.keep_models_of(&self.world, self.model_page.seen());
         }
     }
 
@@ -551,13 +724,14 @@ impl Editor {
     /// whether any was.
     pub(super) fn put_models(
         models: &mut ModelFiles,
-        world: &World,
+        (world, also): (&World, Option<AssetId>),
         gpu: &egui_wgpu::RenderState,
         solids: &mut Solids,
         on_card: &mut OnCard,
     ) -> bool {
         let mut any = false;
-        for id in shown_in(world).into_iter().filter_map(AssetId::parse) {
+        let shown = shown_in(world).into_iter().filter_map(AssetId::parse);
+        for id in shown.chain(also) {
             let Some(known) = models.known.get_mut(&id) else {
                 continue;
             };

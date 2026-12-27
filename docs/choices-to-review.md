@@ -1465,3 +1465,7 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **`entity.material` in code changes the look and the feel at once,** in 3D. *Alternative:* a call for each.
 - **A new 3D project has five material files** (Ice, Metal, Rubber, Stone and Wood) in a folder called materials, and no list in Project settings. An older 3D project's list has a button that makes files of it. *Alternative:* both kinds side by side.
 - **A picture of bumps can be of heights or of the blue kind,** told apart by its colours. *Alternative:* saying which on the page.
+- **A double click on a model opens its page.** Placing it in the level is a drag, or a right click. *Alternative:* a double click places it, as before.
+- **How a model is on its page is kept beside its file,** in the small file with its ID, so the model's own file is never changed and can be saved again from where it was made. *Alternative:* a file of its own for each.
+- **A model feels like the material most of it wears,** unless its Collider says another. *Alternative:* each piece like its own.
+- **Wires are drawn for models of up to 60,000 triangles,** over plain clay. *Alternative:* for any, slower.

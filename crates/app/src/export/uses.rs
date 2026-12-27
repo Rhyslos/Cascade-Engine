@@ -175,9 +175,14 @@ impl Uses {
                         let one = |n: &usize| {
                             let entry = &entries[*n];
                             if entry.kind == Kind::Model {
-                                return of_model(library, entry)
+                                let needs = of_model(library, entry);
+                                let worn = entry.model.iter().flat_map(|is| is.materials.values());
+                                let worn = worn.filter_map(|key| named.ids.get(key.as_str()));
+                                return needs
                                     .iter()
-                                    .filter_map(|at| named.places.get(at.as_str()).copied())
+                                    .filter_map(|at| named.places.get(at.as_str()))
+                                    .chain(worn)
+                                    .copied()
                                     .collect();
                             }
                             let Some(says) = says(entry.kind) else {

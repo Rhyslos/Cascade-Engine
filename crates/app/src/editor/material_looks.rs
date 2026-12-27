@@ -69,6 +69,8 @@ pub(super) struct MaterialLooks {
     /// Each as a ball, for the Library, and those it asked for this frame.
     balls: HashMap<AssetId, Ball>,
     asked: BTreeSet<AssetId>,
+    /// The materials as they're felt, and the Library's revision they're from.
+    felt: Option<(u64, game::materials::Materials)>,
     /// Pictures of balls no longer needed.
     let_go: Vec<egui::TextureId>,
 }
@@ -94,6 +96,7 @@ impl Default for MaterialLooks {
             ready,
             balls: HashMap::new(),
             asked: BTreeSet::new(),
+            felt: None,
             let_go: Vec::new(),
         }
     }
@@ -377,6 +380,7 @@ impl MaterialLooks {
     pub(super) fn forget_card(&mut self) {
         self.worn.clear();
         self.coming.clear();
+        self.felt = None;
         self.let_go
             .extend(self.balls.drain().map(|(_, ball)| ball.texture));
     }
@@ -421,7 +425,14 @@ impl MaterialLooks {
 pub(super) fn worn_in(world: &World) -> BTreeSet<AssetId> {
     let shapes = world.having(game::kinds::Kind::Shape3).into_iter();
     let shapes = shapes.filter_map(|id| Some(world.in3d(id)?.shape.as_ref()?.material.as_str()));
+    let models = world.having(game::kinds::Kind::Model3).into_iter();
+    let models = models.filter_map(|id| {
+        let own = world.in3d(id)?.model.as_ref()?.materials.values();
+        let every = world.known3(id).into_iter();
+        Some(own.chain(every.flat_map(|known| known.is.materials.values())))
+    });
     shapes
+        .chain(models.flatten().map(String::as_str))
         .filter(|key| !key.is_empty())
         .filter_map(AssetId::parse)
         .collect()
@@ -435,12 +446,16 @@ impl Editor {
         if !self.in_3d() {
             return;
         }
+        self.keep_made_of();
         let Some(library) = &self.library else {
             return;
         };
         let mut wanted = worn_in(&self.world);
         if self.front() == Front::Material {
             wanted.extend(self.material_page.seen());
+        }
+        if self.front() == Front::Model {
+            wanted.extend(self.model_page.worn());
         }
         self.material_looks.free(&mut gpu.renderer.write());
         let balls = std::mem::take(&mut self.material_looks.asked);
@@ -460,9 +475,32 @@ impl Editor {
 
     /// The material `entry` as a ball, in the Library: none until it's drawn.
     pub(super) fn material_ball(&mut self, entry: &Entry) -> Option<egui::TextureId> {
-        let id = entry.id.filter(|_| self.in_3d())?;
+        self.material_ball_of(entry.id.filter(|_| self.in_3d())?)
+    }
+
+    /// The material `id` as a ball: none until it's drawn.
+    pub(super) fn material_ball_of(&mut self, id: AssetId) -> Option<egui::TextureId> {
         self.material_looks.asked.insert(id);
         self.material_looks.balls.get(&id).map(|ball| ball.texture)
+    }
+
+    /// What the game's things are made of now, for the level to feel it as it's
+    /// worked on.
+    fn keep_made_of(&mut self) {
+        let Some(revision) = self.library.as_ref().map(|l| l.revision()) else {
+            return;
+        };
+        if self.material_looks.felt.as_ref().map(|(r, _)| *r) != Some(revision) {
+            self.material_looks.felt = Some((revision, self.materials_now()));
+        }
+        if let Some((_, materials)) = self
+            .material_looks
+            .felt
+            .as_ref()
+            .filter(|_| !self.running())
+        {
+            self.world.set_materials(materials.clone());
+        }
     }
 
     /// The project's material files, as their ID and the name people see.
