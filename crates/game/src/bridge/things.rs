@@ -246,6 +246,9 @@ return {
 				if made == nil then
 					return nil
 				end
+				if E.in_3d then
+					engine.put3(made.top, at.x, at.y, at.z)
+				end
 				for _, part in made.parts do
 					local values = {}
 					for _, v in part.values do

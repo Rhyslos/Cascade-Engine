@@ -90,6 +90,7 @@ fn load(code: &str, all: &str) -> Result<(), String> {
         screens.entry(screen).or_default();
     }
     let names = Names {
+        in_3d: false,
         stops: false,
         features: list("Feature"),
         features_on: Vec::new(),

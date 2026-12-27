@@ -1386,3 +1386,8 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **He swims when the water's over his chest:** forwards goes along the top, looking down takes him under, Jump rises, and he climbs out onto a bank up to his own height over his feet. *Alternative:* a dive key, or no swimming until a game asks.
 - **Steps go up at once, and the camera smooths them out.** *Alternative:* the hero himself gliding up them, a little behind where he is.
 - **What shivers in a heap doesn't keep it awake:** once nine in ten have lain still for two seconds, all of it sleeps. *Alternative:* waiting for every one, which a single jammed log can put off for ever.
+- **In a 3D game `entity.position` is a `Vector3` and `entity.turn` a `Rotation`,** the same names as in 2D. A project is one or the other, so its code only ever sees its own. *Alternative:* names of their own, `entity.position3`.
+- **What's flat isn't there in a 3D game's code:** tile maps, skeletons, sprite animations, 2D colliders and joints. What isn't about a place is the same: tags, screens, conversations, sounds, saving, settings. *Alternative:* all of it, with much that does nothing.
+- **`entity.position` moves a body that's moved by hand,** pushing what's in its way, so 3D has no `glideTo`. *Alternative:* `glideTo` as in 2D.
+- **`entity.toWorld([0, 0, 1])` is where a place of its own is,** a metre ahead of it here, for a sword's tip or a muzzle, and `toOwn` the other way round. *Alternative:* working it out from its turn.
+- **`entity.depth()` is how deep its place is under water, in metres,** where 2D's `underwater()` is how much of it is. *Alternative:* the same in both.

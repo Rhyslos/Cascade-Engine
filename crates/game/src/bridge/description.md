@@ -5,6 +5,7 @@ Between game code and the engine. Game code reaches the engine only through the 
 ## Already here, use it
 
 - **A new call for game code:** its area's file, `CALLS` in `mod.rs`, and a node for it in `flow/nodes.toml` (a test asks for one). `docs/game-code.md` follows in batches
+- **A call for 3D games:** `space3.rs`, its words in `OF_ENTITY`, `OF_WORLD` or `OWN` there; what's kept of the flat library is in its lists
 - **An entity from game code's number:** `context::on_entity` to read, `change_entity` to change, `move_entity` to place
 - **Numbers that must be real:** `context::real`
 - **An event told at the start of a tick:** `Told` on `Context::told` (`context.rs`)
@@ -29,6 +30,7 @@ Between game code and the engine. Game code reaches the engine only through the 
 | `clock.rs` | The game's time, and seeded random numbers. |
 | `input.rs` | `Input` and the state `Action`, the mouse on game things, and rumble. |
 | `entity.rs` | An entity's place, turn, size, mirroring and family. |
+| `space3.rs` | Game code in a 3D level: the library made from the flat one (what's kept is listed at its top), and an entity's place, turn, body and character there. |
 | `trails.rs` | A trail, turned on or off: `entity.trailOn`. |
 | `lights.rs` | A light, lit or put out: `entity.lightOn`, `lightReach`, `lightColour`. |
 | `looks.rs` | Looks and clips: tint, piece, clip, facing, frame events, and what hitboxes strike. |

@@ -288,6 +288,7 @@ impl Editor {
             clips,
             tiles,
             names: game::bridge::Names {
+                in_3d: self.in_3d(),
                 stops: false,
                 features: self
                     .project

@@ -63,6 +63,7 @@ mod routes;
 mod screens;
 mod settings;
 mod sounds;
+mod space3;
 mod stops;
 mod tags;
 mod texts;
@@ -182,6 +183,29 @@ pub const CALLS: &[&str] = &[
     "fade_in",
     "slow",
     // Rays: the first collider along a line.
+    "place3",
+    "set_place3",
+    "colour3",
+    "set_colour3",
+    "speed3",
+    "set_speed3",
+    "number3",
+    "set_number3",
+    "switch3",
+    "set_switch3",
+    "hit3",
+    "rest3",
+    "is3",
+    "depth3",
+    "speed_at3",
+    "touching3",
+    "stands_on3",
+    "seen3",
+    "within3",
+    "gravity3",
+    "set_gravity3",
+    "camera3",
+    "put3",
     "ray",
     // A collider's layers, one bit each (layer 1 the lowest), read and set.
     "layers",
@@ -927,7 +951,7 @@ impl Bridge {
             tell_wide,
             tell_game,
             everyone,
-        } = bridge.timed(|lua| host::load(lua, game.helpers().clone()))?;
+        } = bridge.timed(|lua| host::load(lua, game.helpers().clone(), game_names.in_3d))?;
         if let Some(set) = &bridge.stops {
             let mut set = set.borrow_mut();
             set.loaded = Some((game.helpers().clone(), everyone.clone()));

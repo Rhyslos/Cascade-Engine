@@ -389,6 +389,8 @@ pub struct World {
     /// The 3D physics, while anything in a 3D level has a body. Never copied
     /// with the world.
     pub(crate) bodies3: crate::bodies3::Lent3,
+    /// How gravity pulls in 3D, once game code has set it.
+    pub(crate) pull3: Option<crate::in3d::V3>,
     /// What the physics is told, while the last seconds of play are kept
     /// (`recorder.rs`). Never copied with the world.
     pub(crate) recording: crate::recorder::Recording,

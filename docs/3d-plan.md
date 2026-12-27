@@ -21,6 +21,6 @@ One pull request each.
 4. ✅ **Handles:** move, turn and size, with snapping and the height line.
 5. ⬜ **Straight-on views, and two side by side.**
 6. ✅ **Models:** `.glb`, `.gltf` and `.obj` files brought in, pictured in the Library, and dragged into the level.
-7. ⬜ **Playing:** the game seen through its camera, and `entity.position` and its turn from Cas.
+7. ✅ **Playing:** the game seen through its camera, and `entity.position` and its turn from Cas.
 
 Then the physics.

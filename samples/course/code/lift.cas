@@ -1,0 +1,29 @@
+-- Something that goes from where it stands to a place beside it and back, over and over,
+-- taking what's on it along. Its Body moves By hand.
+import Entity from "game";
+
+module Lift {
+    float across: 0 (-50..50, "How far to the right it goes");
+    float up: 3 (-50..50, "How far up it goes");
+    float forward: 0 (-50..50, "How far forward it goes");
+    float seconds: 4 (0.5..60, "How long it takes, each way");
+    private Vector3 from: [0, 0, 0];
+    private float time: 0;
+    init {
+        from: entity.position;
+    }
+    update {
+        time +: delta;
+        -- 0 where it stands, 1 at the far end, slow at both.
+        float along: (1 - Maths.cos(time / seconds * 180)) / 2;
+        entity.position: from + [across * along, up * along, forward * along];
+    }
+}
+
+module Turntable {
+    float speed: 40 (-360..360, "Degrees a second");
+    update {
+        entity.turn: Rotation.around(Vector3.up, speed * delta) * entity.turn;
+    }
+}
+end

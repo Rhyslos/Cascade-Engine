@@ -6,7 +6,7 @@
 //! camera. In water over its chest it swims, down where the camera looks once
 //! it's under, up while Jump is held.
 
-use crate::character::{Did, FASTEST, HIGHEST, LONGEST};
+use crate::character::{Did, FASTEST, HIGHEST, LONGEST, PUSH_FADE};
 use crate::in3d::{Place3, Turn3, V3, length};
 use crate::input::Frame;
 use crate::world::{EntityId, World};
@@ -123,6 +123,10 @@ pub struct Goes3 {
     pub moving: V3,
     /// How fast it still goes from what it left, as a jump off a lift does.
     pub drift: V3,
+    /// A push from outside, in metres a second across, that fades.
+    pub pushed: V3,
+    /// It was thrown up: it leaves the ground, jump or not.
+    pub thrown: bool,
     /// Seconds since it last stood on the ground.
     pub since_ground: f32,
     /// Seconds since jump was last pressed.
@@ -144,6 +148,8 @@ impl Default for Goes3 {
         Self {
             moving: [0.0; 3],
             drift: [0.0; 3],
+            pushed: [0.0; 3],
+            thrown: false,
             // Longer than any time that counts, and an ordinary number, for a
             // saved game.
             since_ground: LONG_AGO,
@@ -259,7 +265,7 @@ pub fn character3_problem(is: &Character3) -> Option<String> {
         ));
     }
     let going = is.going.unwrap_or_default();
-    let numbers = going.moving.iter().chain(&going.drift);
+    let numbers = going.moving.iter().chain(&going.drift).chain(&going.pushed);
     if numbers
         .chain([&going.since_ground, &going.since_press])
         .any(|v| !v.is_finite())
@@ -303,6 +309,8 @@ pub(crate) struct Steps {
     pub(crate) swims: bool,
     /// It jumped.
     pub(crate) jumped: bool,
+    /// It leaves what it stood on, by a jump or thrown.
+    pub(crate) leaves: bool,
 }
 
 impl Character3 {
@@ -310,7 +318,8 @@ impl Character3 {
     /// `finds` itself.
     fn steps(&mut self, asks: &Asks, finds: &Finds, seconds: f32) -> Steps {
         let mut now = self.going.unwrap_or_default();
-        let grounded = finds.on.is_some();
+        let thrown = std::mem::take(&mut now.thrown);
+        let grounded = finds.on.is_some() && !thrown;
         let age = |v: f32| (v + seconds).min(LONG_AGO);
         now.since_ground = if grounded { 0.0 } else { age(now.since_ground) };
         now.since_press = if asks.jump.pressed {
@@ -354,6 +363,7 @@ impl Character3 {
                 speed: Way::of(now.moving),
                 wants,
                 swims: !leaps,
+                leaves: leaps,
                 jumped: leaps,
             };
         }
@@ -373,6 +383,9 @@ impl Character3 {
             change = change.min(quickest) * (grip / SLIPPERY).max(0.02);
         }
         let level = toward(v3(moving.x, 0.0, moving.z), wants, change);
+        // What it was pushed by fades, whatever it does itself.
+        let pushed = Way::of(now.pushed);
+        now.pushed = toward(pushed, Way::ZERO, PUSH_FADE * seconds).three();
         let mut up = if grounded && !now.rising {
             0.0
         } else {
@@ -399,9 +412,10 @@ impl Character3 {
         now.moving = [level.x, up, level.z];
         self.going = Some(now);
         Steps {
-            speed: Way::of(now.moving) + Way::of(now.drift),
+            speed: Way::of(now.moving) + Way::of(now.drift) + pushed,
             wants,
             swims: false,
+            leaves: jumped || thrown,
             jumped,
         }
     }
@@ -490,7 +504,7 @@ impl World {
                 now.moving[1] = 0.0;
                 now.rising = false;
             }
-            if was.ground && !came.ground && !steps.jumped && !steps.swims {
+            if was.ground && !came.ground && !steps.leaves && !steps.swims {
                 // Walked off what carried it.
                 now.drift = [came.carries.x, 0.0, came.carries.z];
             }
