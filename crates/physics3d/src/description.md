@@ -51,4 +51,5 @@
 | `lanes.rs` | One number, or four worked on together, so the solver is written once. |
 | `tree.rs` | A tree of boxes, for finding what's near. |
 | `scenes_tests.rs` | Whole scenes with known answers: stacks, slopes, rolling, skating, bounces, lifts, fast things, one noted fingerprint for every computer, and the scale check. |
+| `feel_tests.rs` | How it feels, in numbers held to what's true or meant: a post topples as slowly as its size says, a coin rings down, a door shuts softly, a cart keeps its line. |
 | `soak_tests.rs` | Random things done to random bodies for a long while. |

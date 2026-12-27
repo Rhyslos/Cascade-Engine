@@ -707,3 +707,36 @@ fn how_long_joints_take() {
         println!("TIMED {people} limp people: {took:.2} ms a tick");
     }
 }
+
+#[test]
+fn a_limp_person_goes_down_the_stairs_in_one_piece() {
+    let mut space = Space::new(Settings::default());
+    let floor = v3(30.0, 1.0, 30.0);
+    a_box(&mut space, 1, floor, v3(0.0, -0.5, 0.0), Kind::Still);
+    for n in 0..10 {
+        let high = 0.25 * (10 - n) as f32;
+        let at = v3(0.0, 0.5 * high, 0.35 * n as f32 + 0.175);
+        let step = v3(4.0, high, 0.35);
+        a_box(&mut space, 2 + n, step, at, Kind::Still);
+    }
+    person(&mut space, 100, v3(0.0, 2.75, 0.4));
+    for key in 100..111 {
+        space.set_moving(key, v3(0.3, 0.0, 2.5), V3::ZERO);
+    }
+    let (mut off, mut spins, mut slept) = (0.0f32, 0.0f32, None);
+    for tick in 0..600 {
+        space.step(TICK);
+        for n in 0..10 {
+            off = off.max(space.joint_now(100 + n).unwrap().off);
+        }
+        for key in 100..111 {
+            spins = spins.max(space.state(key).unwrap().spinning.length());
+        }
+        if space.awake().count() == 0 {
+            slept.get_or_insert(tick);
+        }
+    }
+    assert!(off < 0.03 && spins < 100.0, "{off} {spins}");
+    assert!(slept.is_some_and(|tick| tick < 300), "{slept:?}");
+    assert!(at(&space, 100).z > 3.0, "down at the foot");
+}

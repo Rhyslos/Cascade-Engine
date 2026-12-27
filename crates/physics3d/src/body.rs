@@ -46,7 +46,7 @@ impl Default for Surface {
         Self {
             grip: 0.6,
             bounce: 0.0,
-            rolls: 0.02,
+            rolls: 0.05,
             along: V3::ZERO,
             wins: false,
         }

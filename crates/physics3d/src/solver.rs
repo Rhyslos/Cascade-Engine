@@ -16,6 +16,10 @@ use crate::touching::{MARGIN, MOST_POINTS};
 #[repr(align(64))]
 pub(crate) struct Quick {
     pub(crate) v: [f32; 4],
+    /// How it spins. What spins unevenly ([`Heft::tumbles`]) has it as it's seen
+    /// by itself as it lay when the tick began: how hard it is to turn is as it
+    /// was then, and what's long and thin would gain from being pushed as if it
+    /// still lay so.
     pub(crate) w: [f32; 4],
     /// How far its middle has gone since the tick began, and turned.
     pub(crate) went: [f32; 4],
@@ -52,6 +56,24 @@ impl Quick {
             v: three(self.turned),
             w: self.turned[3],
         }
+    }
+
+    /// How it spins in the world.
+    #[inline(always)]
+    pub(crate) fn spin(&self, heft: &Heft) -> V3 {
+        match heft.tumbles {
+            Some(_) => self.turn().turn(three(self.w)),
+            None => three(self.w),
+        }
+    }
+
+    /// Set spinning so in the world.
+    #[inline(always)]
+    pub(crate) fn set_spin(&mut self, heft: &Heft, w: V3) {
+        self.w = four(match heft.tumbles {
+            Some(_) => self.turn().back(w),
+            None => w,
+        });
     }
 
     /// How fast the point `r` from its middle goes.
@@ -214,6 +236,8 @@ pub(crate) struct Block<L> {
     firm: L,
     gives: L,
     grip: L,
+    /// The fastest one push may send either on, however hard it's pressed.
+    strongest: L,
     /// How fast one surface slides past the other by itself.
     belt: [L; 2],
     /// The middle of the points, from each middle.
@@ -244,6 +268,8 @@ pub(crate) struct Contact {
     pub(crate) way: V3,
     pub(crate) soft: Soft,
     pub(crate) grip: f32,
+    /// The fastest one push may send either on.
+    pub(crate) strongest: f32,
     pub(crate) bounce: f32,
     /// How fast the second's surface slides past the first's by itself.
     pub(crate) belt: V3,
@@ -386,6 +412,7 @@ impl Block<f32> {
             firm: c.soft.firm,
             gives: c.soft.gives,
             grip: c.grip,
+            strongest: c.strongest,
             belt: [c.belt.dot(t1), c.belt.dot(t2)],
             mid_a: W3::each(|_| mid_a),
             mid_b: W3::each(|_| mid_b),
@@ -423,6 +450,7 @@ impl Block<f32> {
             firm: 1.0,
             gives: 0.0,
             grip: 0.0,
+            strongest: 0.0,
             belt: [0.0; 2],
             mid_a: W3::zero(),
             mid_b: W3::zero(),
@@ -525,6 +553,7 @@ impl<L: Lanes> Block<L> {
             firm: number!(firm),
             gives: number!(gives),
             grip: number!(grip),
+            strongest: number!(strongest),
             belt: [number!(belt[0]), number!(belt[1])],
             mid_a: way!(mid_a),
             mid_b: way!(mid_b),
@@ -735,7 +764,7 @@ pub(crate) fn solve<L: Lanes>(
             } else {
                 -(p.ease * (speed + p.gap.where_over(gap, none)))
             };
-            let now = (p.push + push).most(none);
+            let now = (p.push + push).most(none).least(p.ease * c.strongest);
             more[i] = now - p.push;
             p.push = now;
             p.greatest = p.greatest.most(now);
@@ -778,9 +807,11 @@ pub(crate) fn go(all: &mut [Quick], hefts: &[Heft], h: f32, fastest: f32, most_s
             continue;
         }
         let turned = if let Some((ways, hard, ease)) = heft.tumbles {
-            let (turn, w) = spinning::carried(q.turn().then(ways), w, hard, ease, h);
-            q.w = four(w);
-            turn.then(ways.undone()).tidied()
+            let was = q.turn();
+            let (turn, w) = spinning::carried(was.then(ways), was.turn(w), hard, ease, h);
+            let turned = turn.then(ways.undone()).tidied();
+            q.w = four(turned.back(w));
+            turned
         } else {
             q.turn().turned(w * h)
         };

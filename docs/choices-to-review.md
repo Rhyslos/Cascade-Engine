@@ -1456,3 +1456,5 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **A picked character's card says in words why it does what it does** while the game runs: what it stands on, what's in its way and by how much. *Alternative:* a panel of its own with numbers.
 - **The samples have a page of their own on the launcher,** 3D first. A click makes a copy in your projects' folder and opens it, and after that opens the same copy; a right-click makes another. *Alternative:* a row of samples under your own projects.
 - **The samples are inside the program,** two and a half megabytes of it, so they're there with no network and always fit the build. *Alternative:* fetched when asked for.
+- **The physics keeps to one core.** Two were tried where things touch, and saved nothing with 1,000 or 3,000 awake. *Alternative:* trying again with more of the work shared, if a game needs thousands awake.
+- **What two things moved by code pinch isn't pressed harder and harder,** so it slips out where it used to shoot off at 30 metres a second. *Alternative:* a strength on every gate and door, which code can still set.
