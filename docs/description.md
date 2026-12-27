@@ -9,6 +9,7 @@ Notes about building Cascade.
 | `alpha-1.md` | The roadmap (Alpha 1): nine milestones, from Firefight to the farming and life game, then visual scripting, sound, game feel and finished games, each feature with why a game needs it. |
 | `physics-plan.md` | The plan for Cascade's own physics: what it must be, its shape, one tick step by step, the hero, every step with the test that ends it, and what's left out. |
 | `3d-plan.md` | 3D's first steps: how it's built beside 2D, and what's done, from drawing to a small game that plays. Read it before any work on 3D. |
+| `3d-tools-plan.md` | What 3D's tools lack, asked for and found, in a first order. Read it before planning a 3D page or tool: it waits until the 3D physics is finished. |
 | `physics-3d-plan.md` | The plan for physics in 3D, not started: what the studies and trials found, what's decided, the steps with the test that ends each, the gate between our own and the existing library, and what the project lead has chosen. |
 | `rebuild.md` | The roadmap before Alpha 1, kept as it ended: the order Cascade was rebuilt in. |
 | `parts-bin.md` | Where each part comes from in the earlier engine, Solis, and whether to copy it, cut it down, rebuild it or leave it behind. |
