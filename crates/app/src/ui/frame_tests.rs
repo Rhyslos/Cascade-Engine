@@ -176,6 +176,18 @@ fn the_bottom_panel_folds_to_its_tab_bar_and_the_view_takes_the_room() {
 }
 
 #[test]
+fn a_page_with_no_list_takes_the_left_slots_room() {
+    let with = place(window(1440.0, 900.0), &Sizes::default());
+    let without = with.without_left();
+    assert_eq!(without.left.width(), 0.0);
+    assert_eq!(without.centre.left(), 0.0);
+    assert_eq!(without.bottom.left(), 0.0);
+    assert_eq!(without.centre.right(), with.centre.right());
+    assert_eq!(without.right, with.right);
+    assert_eq!(without.sizes, with.sizes, "it comes back as wide");
+}
+
+#[test]
 fn a_middle_click_closes_a_document_tab() {
     use crate::ui::test_window::Window;
     let mut window = Window::new();

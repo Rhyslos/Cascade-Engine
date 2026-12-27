@@ -178,6 +178,23 @@ pub(crate) fn place_folding(room: Rect, sizes: &Sizes, open: f32) -> Places {
     }
 }
 
+impl Places {
+    /// These with the left slot shut, the centre and the bottom panel taking
+    /// its room: for a page with nothing of its own to show there.
+    pub(crate) fn without_left(mut self) -> Self {
+        let from = self.left.left();
+        self.left.set_right(from);
+        self.centre.set_left(from);
+        self.bottom.set_left(from);
+        self
+    }
+
+    /// Whether the left slot is there.
+    fn has_left(&self) -> bool {
+        self.left.width() > 0.0
+    }
+}
+
 /// `wanted`, or `standard` if it isn't a number.
 fn clean(wanted: f32, standard: f32) -> f32 {
     if wanted.is_finite() { wanted } else { standard }
@@ -189,11 +206,13 @@ pub(crate) fn lines(ui: &Ui, places: &Places) {
     let painter = ui.painter();
     let ink = colour::LINE;
     let middle = places.left.y_range();
-    painter.vline(
-        places.left.right() + 0.5,
-        middle,
-        Stroke::new(size::LINE, ink),
-    );
+    if places.has_left() {
+        painter.vline(
+            places.left.right() + 0.5,
+            middle,
+            Stroke::new(size::LINE, ink),
+        );
+    }
     painter.vline(
         places.right.left() - 0.5,
         middle,
@@ -251,10 +270,15 @@ pub(crate) fn drag_edges(ui: &Ui, places: &Places, sizes: &mut Sizes) {
             ),
         ),
     ];
-    // A folded or folding bottom panel's edge doesn't drag.
-    let folded = places.open < 1.0;
     for (edge, grip) in edges {
-        if folded && matches!(edge, Edge::Bottom) {
+        // A folded or folding bottom panel's edge doesn't drag, nor a shut
+        // left slot's.
+        let is_there = match edge {
+            Edge::Left => places.has_left(),
+            Edge::Right => true,
+            Edge::Bottom => places.open >= 1.0,
+        };
+        if !is_there {
             continue;
         }
         let response = ui.interact(

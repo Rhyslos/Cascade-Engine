@@ -1064,7 +1064,10 @@ impl Editor {
             self.drawer_open,
             DRAWER_SECONDS,
         );
-        let places = frame::place_folding(room, &self.sizes, open);
+        let mut places = frame::place_folding(room, &self.sizes, open);
+        if !self.front().has_a_list() {
+            places = places.without_left();
+        }
         self.ribbon(ui, places.ribbon, places.right.x_range(), &mut command);
         match self.front() {
             Front::TileMap => self.tile_map_pictures(ui, places.left),
@@ -1078,6 +1081,7 @@ impl Editor {
             Front::Export => self.exports_list(ui, places.left),
             // The Conversation and flow pages take the left and right slots themselves.
             Front::Conversation | Front::Flow => {}
+            front if !front.has_a_list() => {}
             _ => self.level_panel(ui, places.left, &mut command),
         }
         self.slots(ui, &places);
