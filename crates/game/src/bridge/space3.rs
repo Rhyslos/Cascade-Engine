@@ -5,10 +5,13 @@
 use super::context::{
     Context, change_entity, context, from_number, on_entity, real, to_number, wide,
 };
+use super::joints::{joint_of, keep as keep_joint};
 use crate::asking3::{Asked3, Hit3, Of3, Thrown3};
 use crate::body::HEAVIEST;
 use crate::body_calls3::Hits;
 use crate::in3d::{In3d, Place3, Turn3, V3};
+use crate::joints::{Is, Joint};
+use crate::joints3::About;
 use crate::solid3::Going3;
 use crate::world::{EntityId, World};
 use cas::mlua::{self, Lua};
@@ -56,6 +59,19 @@ const KEPT_OF_ENTITY: &[&str] = &[
     "Woke",
     "Bumped",
     "Crushed",
+    "JointBroke",
+    "jointOn",
+    "jointTo",
+    "motorSpeed",
+    "motorStrength",
+    "unjoin",
+    "jointAngle",
+    "jointLength",
+    "jointPull",
+    "jointAtLimit",
+    "setJointLimits",
+    "setJointSpring",
+    "setJointBreaks",
     "inside",
     "Landed",
     "HitWall",
@@ -148,6 +164,15 @@ const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes in
     method bool isCrouching() { return false; }
     -- How deep under water its place is, in metres: 0 out of it.
     method float depth() { return 0; }
+    -- Joins its body to another's as the two stand, or to the world where it is. At is where on it, and
+    -- about which of its own ways it turns, a wheel's axle, or the way it slides or leans.
+    method joinTo(Entity other: nothing, JointKind kind: JointKind.Pin, Vector3 at: [0, 0, 0], JointWay about: JointWay.Y) { }
+    -- How far its ball joint leans from how it was joined, in degrees.
+    method float jointLean() { return 0; }
+    -- How far a ball joint lets it lean, in degrees, or nothing for any way; and how hard it is to turn.
+    method setJointSwing(float lean: nothing, float stiff: 0) { }
+    -- Steers its wheel, in degrees to the right.
+    method steer(float degrees) { }
     -- What its Trace meets first now, or nothing.
     method Hit trace() { return nothing; }
     -- The first thing on the line between two places, itself left out, or nothing.
@@ -197,6 +222,12 @@ export single module Camera {
     -- How it's turned.
     method Rotation turn() { return [0, 0, 0]; }
 }
+
+-- What a joint is: what the two it joins can still do.
+export state JointKind = [Pin, Ball, Rod, Rope, Elastic, Slider, Weld, Wheel, Pull];
+
+-- Which of an entity's own ways a joint goes by.
+export state JointWay = [X, Y, Z];
 
 -- How two things came together, as `Bumped` tells it.
 export module Bump {
@@ -574,6 +605,24 @@ return {
 		standsOn = function(e)
 			local id = engine.stands_on3(ids[e])
 			return if id == nil then nil else E.entity(id)
+		end,
+		joinTo = function(e, other, kind, at, about)
+			local x, y, z = 0, 0, 0
+			if at ~= nil then
+				x, y, z = needs(at, "entity.joinTo( … )", "a place on it, like `[0, 1, 0]`")
+			end
+			local name = if kind == nil then "Pin" else V.option_path(kind)
+			local way = if about == nil then "Y" else V.option_path(about)
+			check(engine.join_to3(ids[e], if other == nil then nil else ids[other], name, { x, y, z }, way))
+		end,
+		jointLean = function(e)
+			return engine.joint_leans3(ids[e])
+		end,
+		setJointSwing = function(e, lean, stiff)
+			check(engine.set_joint3(ids[e], "swings", lean, stiff or 0))
+		end,
+		steer = function(e, degrees)
+			check(engine.set_joint3(ids[e], "steers", degrees or 0, 0))
 		end,
 		trace = function(e)
 			check(select(2, engine.switch3(ids[e], "traceOn")))
@@ -990,6 +1039,63 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         context(lua, |ctx| {
             let named = Named::new(&ctx.world, &but);
             numbers_of(ctx.world.sweep3(&asked, [a, b, c], [d, e, f], named.of()))
+        })
+    });
+    call!(lua, engine, "join_to3", |lua,
+                                    (id, to, kind, at, about): (
+        f64,
+        Option<f64>,
+        String,
+        Vec<f64>,
+        String
+    )| {
+        let at = few("entity.joinTo", &at)?;
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            let to = to.and_then(|to| from_number(&c.world, to));
+            if to == Some(id) {
+                return Some("entity.joinTo( … ) joins it to another entity, not itself.".into());
+            }
+            let mut joint = Joint {
+                to,
+                ..Joint::new(Is::named(&kind).unwrap_or_default())
+            };
+            let solid = joint.solid.get_or_insert_default();
+            solid.at = at;
+            solid.about = match about.as_str() {
+                "X" => About::X,
+                "Z" => About::Z,
+                _ => About::Y,
+            };
+            keep_joint(c, id, joint)
+        })
+    });
+    call!(lua, engine, "set_joint3", |lua,
+                                      (id, name, one, two): (
+        f64,
+        String,
+        Option<f64>,
+        f64
+    )| {
+        context(lua, |c| {
+            let (id, mut joint) = match joint_of(c, id) {
+                Ok(found) => found,
+                Err(why) => return Some(why),
+            };
+            let solid = joint.solid.get_or_insert_default();
+            let one = one.map(|v| v as f32);
+            if name == "steers" {
+                solid.steers = one.unwrap_or(0.0);
+            } else {
+                (solid.swings, solid.stiff) = (one, two as f32);
+            }
+            keep_joint(c, id, joint)
+        })
+    });
+    call!(lua, engine, "joint_leans3", |lua, id: f64| {
+        context(lua, |c| {
+            let now = from_number(&c.world, id).and_then(|id| c.world.joint_now3(id));
+            now.map_or(0.0, |now| wide(now.leans.to_degrees()))
         })
     });
     call!(lua, engine, "pointed3", |lua, (): ()| {

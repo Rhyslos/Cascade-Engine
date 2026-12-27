@@ -1407,3 +1407,6 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **A Trace in 3D is the same part as in 2D,** half a metre up and three ahead as made. *Alternative:* only `entity.lineTrace` in code.
 - **A game that turns its camera with the mouse gives it back while a screen has something to click,** and takes it again once that's gone. *Alternative:* game code says when the mouse is free.
 - **A new 3D game's picture is 1280 by 720 and smooth,** which only decides how big its screens' parts are: the level is always drawn as finely as the window. *Alternative:* 320 by 180, as in 2D.
+- **A joint in 3D is the same Joint part as in 2D,** with three-number ends and which of its own ways it turns about (for a wheel its axle, for one that slides its way). Pin turns about one line, as a hinge; the new Ball turns any way, as a shoulder. *Alternative:* a part of its own with other names.
+- **A ball joint leans as a cone and twists on its own,** each with its own limit, and can be made stiff, as muscles are. *Alternative:* limits about three axes, harder to picture.
+- **A wheel in 3D gives 0.3 metres up and down as made,** and is steered by an angle on its card or `entity.steer( … )`. *Alternative:* it gives as far as its spring lets it.

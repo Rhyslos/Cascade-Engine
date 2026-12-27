@@ -977,6 +977,10 @@ impl Editor {
             let Some(is) = entity.in3d.as_deref().filter(|_| !self.world.hidden(id)) else {
                 continue;
             };
+            if entity.joint.is_some() {
+                let picked = self.selection.has(id);
+                super::joint_card::draw3(&painter, view, &self.world, id, picked);
+            }
             let marked = is.camera.is_some() || is.sun.is_some() || is.area.is_some();
             if !marked && is.character.is_none() {
                 continue;

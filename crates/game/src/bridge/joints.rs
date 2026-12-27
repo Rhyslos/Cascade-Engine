@@ -191,7 +191,7 @@ return {
 }
 "#;
 
-fn joint_of(c: &Context, id: f64) -> Result<(EntityId, Joint), String> {
+pub(super) fn joint_of(c: &Context, id: f64) -> Result<(EntityId, Joint), String> {
     let gone = || "That entity isn't there any more.".to_string();
     let id = from_number(&c.world, id).ok_or_else(gone)?;
     let entity = c.world.get(id).ok_or_else(gone)?;
@@ -204,7 +204,7 @@ fn joint_of(c: &Context, id: f64) -> Result<(EntityId, Joint), String> {
     }
 }
 
-fn keep(c: &mut Context, id: EntityId, joint: Joint) -> Option<String> {
+pub(super) fn keep(c: &mut Context, id: EntityId, joint: Joint) -> Option<String> {
     if let Some(why) = joint_problem(&joint) {
         return Some(format!("Its joint can't be so: {why}."));
     }
@@ -281,14 +281,14 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                     Err(why) => return Some(why),
                 };
                 let to = to.and_then(|to| from_number(&c.world, to));
-                let joint = Joint {
-                    to,
+                let is_other = joint.to != to;
+                let mut joint = Joint { to, ..joint };
+                joint.let_go();
+                if is_other {
                     // Where on the one before it was joined says nothing of
                     // this one.
-                    there: joint.there.filter(|_| joint.to == to),
-                    held: None,
-                    ..joint
-                };
+                    joint.forget_there();
+                }
                 keep(c, id, joint)
             })
         }

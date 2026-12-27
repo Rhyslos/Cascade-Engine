@@ -12,4 +12,5 @@ Small games made with Cascade's own tools, as anyone would make them: each is a 
 | `yard/` | A yard to play in, with everything the physics does: crates, a seesaw, a hanging bridge, water, wind, a cart, bombs, breaking bricks, an axe, and a hero who falls down limp. |
 | `pool/` | A 3D level: crates, planks, a log and a stone dropped into a pool, floating or sinking by how heavy they are. |
 | `course/` | A 3D level to walk: stairs of three heights, slopes, a beam, posts to jump between, things to push, ice, rough ground, and a pool to swim across. |
+| `workshop/` | A 3D level of joined things: a door that swings shut, a hanging bridge, a ball on a chain, a windmill, a lift, a cart on sprung wheels, and three limp people. |
 | `wall/` | A 3D level: a heavy ball flies into a wall of 84 bricks, a log rolls off a ramp, and barrels stand by. |
