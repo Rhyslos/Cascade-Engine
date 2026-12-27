@@ -437,7 +437,7 @@ impl Space {
         self.settings = settings;
     }
 
-    fn kept(&self, slot: u32) -> Option<&Kept> {
+    pub(crate) fn kept(&self, slot: u32) -> Option<&Kept> {
         self.slots.get(slot as usize)?.as_ref()
     }
 
@@ -445,7 +445,7 @@ impl Space {
         self.slots.get_mut(slot as usize)?.as_mut()
     }
 
-    fn slot(&self, key: Key) -> Option<u32> {
+    pub(crate) fn slot(&self, key: Key) -> Option<u32> {
         self.names.get(&key).copied()
     }
 

@@ -534,6 +534,20 @@ impl Ground {
         }
     }
 
+    /// The nearest place on it to `at` within `far`.
+    pub(crate) fn nearest(&self, at: V3, far: f32) -> Option<V3> {
+        let mut best: Option<(f32, V3)> = None;
+        self.near(&Bounds::new(at, at).grown(far), &mut |n| {
+            let three = &self.threes[n];
+            let on = three.middle + three.nearest(at - three.middle);
+            let long = (on - at).length();
+            if long <= far && best.is_none_or(|(b, _)| long < b) {
+                best = Some((long, on));
+            }
+        });
+        best.map(|(_, on)| on)
+    }
+
     /// The first triangle `other` meets from outside, going `by`: how much of
     /// its way there is to it, the way out of the ground there, and its
     /// surface. One it touches already is met at once if it goes into it.

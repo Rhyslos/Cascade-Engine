@@ -50,7 +50,7 @@ fn names() -> Names {
 /// Runs `code`, the inside of a module on `who`, for `ticks`: what it printed.
 fn run(world: &mut World, who: EntityId, code: &str, ticks: u64) -> String {
     let source = format!(
-        "import Entity, World, Camera, Tag, Input, Action from \"game\";\n\nmodule Own {{\n{code}\n}}\nend\n"
+        "import Entity, World, Camera, Colliders, Hit, Tag, Input, Action from \"game\";\n\nmodule Own {{\n{code}\n}}\nend\n"
     );
     let bridge = Bridge::cas_with_tables(
         &source,
@@ -101,7 +101,7 @@ fn a_3d_games_library_has_nothing_flat_and_keeps_what_isnt() {
     ] {
         assert!(made.contains(kept), "{kept} is missing:\n{made}");
     }
-    for gone in ["Tile", "Bone", "dropDown", "Colliders", "mirrored", "Joint"] {
+    for gone in ["Tile", "Bone", "dropDown", "OneWay", "mirrored", "Joint"] {
         assert!(!made.contains(gone), "{gone} is there:\n{made}");
     }
     assert_eq!(
@@ -281,4 +281,50 @@ fn a_lift_moved_by_code_takes_a_hero_along() {
         highest = highest.max(stands[1]);
     }
     assert!(highest > 3.1, "{highest}");
+}
+
+#[test]
+fn code_asks_whats_where_and_sets_off_a_blast() {
+    let (mut world, _) = yard([0.0, 0.0, 4.2]);
+    let marker = add(&mut world, "Marker", In3d::at([0.0, 0.5, 0.0]));
+    let said = run(
+        &mut world,
+        marker,
+        "    init {
+        Hit hit: Colliders.lineTrace([0, 0.5, 0], [0, 0.5, 9]);
+        print(hit.entity.hasTag(Tag.Crate), hit.point.z.round(), hit.normal.z.round(), hit.distance.round());
+        print(Colliders.lineTrace([0, 5, 0], [0, 5, 9]));
+        print(Colliders.lineTraceAll([0, 3, 4], [0, -3, 4]).count());
+        print(entity.lineTrace(entity.position, [0, 0.5, 9]).distance.round());
+        print(Colliders.sweepBall([0, 1, 0], [0, 1, 9], 0.5).distance.round());
+        print(Colliders.sweepBox([0, 1, 0], [0, 1, 9], [1, 1, 1], [0, 90, 0]).distance.round());
+        print(Colliders.inBall([0, 0.5, 4], 0.3).count(), Colliders.inBox([0, 0.5, 4], [1, 2, 1]).count());
+        print(Colliders.nearest([0, 0.6, 0], 1).point);
+        print(Colliders.freePlace([0, 0, 4], [1, 1, 1], 3) != nothing);
+        print(World.throwPath([0, 5, 0], [0, 0, 1], 0.1).count());
+        Array(Entity) thrown: World.blast([0, 0, 3], 5, 20);
+        print(thrown.count(), thrown[0].moving.z > 1);
+        print(thrown[0].distanceTo(entity).round());
+    }",
+        1,
+    );
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(
+        lines,
+        [
+            "false 4 -1 4",
+            "nothing",
+            "2",
+            "4",
+            "3",
+            "3",
+            "1 2",
+            "[0.0, 0.0, 0.0]",
+            "true",
+            "7",
+            "1 true",
+            "4"
+        ],
+        "{said}"
+    );
 }

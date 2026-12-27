@@ -8,7 +8,7 @@ The running game, apart from the editor and from drawing: everything a game need
 - **Entities with a kind of part, or a tag:** `World::having(Kind::…)` and `World::tagged`, never a walk of the whole level; whether there are any, `World::has_any`
 - **What's changed since last asked:** `World::take_changed`
 - **What blocks, or is near:** `World::blocks_in`, `World::ray`; the grid behind them is `grid.rs`
-- **What a line, a circle, a box or a whole entity meets, what's in a shape, the nearest place, room to stand:** `World::sweep_all`, `sweep_entity`, `within_shape`, `nearest_on`, `free_place` (`asking.rs`)
+- **What a line, a circle, a box or a whole entity meets, what's in a shape, the nearest place, room to stand:** `World::sweep_all`, `sweep_entity`, `within_shape`, `nearest_on`, `free_place` (`asking.rs`); in 3D `sweep3`, `line_all3`, `within_shape3`, `nearest3`, `free_place3`, `blast3` (`asking3.rs`)
 - **A body's speed, knocks and what it touches:** `World::set_speed`, `knock`, `touching`, `contacts` (`body_calls.rs`)
 - **Moving against what blocks:** `World::move_by`, by the project's movement (`mover.rs` or `moving.rs`)
 - **A way round what blocks:** `World::find_way`
@@ -74,6 +74,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `names.rs` | A name not taken yet: `Coin`, then `Coin2`. |
 | `body_calls.rs` | What game code does with bodies: speed, knocks, pushes, rest, what they touch, what never meets, and why two don't touch. |
 | `asking.rs` | Asking the world: everything along a line, a shape swept, what's in a shape, the nearest place, room to stand, a throw's way. |
+| `asking3.rs` | The same in a 3D level, and a blast, from which walls shelter. |
 | `recorder.rs` | The last seconds of play kept, and any tick of them made again to the last bit. |
 | `short.rs` | Numbers and layers in files, written as short as they read back. |
 | `drawn_tests.rs` | Drawn shapes with holes, and tiles solid in several places or only from above, met every way. |
