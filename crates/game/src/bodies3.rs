@@ -10,6 +10,7 @@
 use crate::areas3::Area3;
 use crate::bodies::Happened;
 use crate::body::Moves;
+use crate::broken3::Broken3;
 use crate::character3::{Came, Finds, Steps};
 use crate::hills::Ground3;
 use crate::in3d::{In3d, Is3, Place3, Shape3, Shell3, Turn3};
@@ -77,6 +78,8 @@ enum As3 {
     Model(Arc<Shell3>),
     /// Up to so many solids round a model.
     Cut(Arc<Shell3>, u8),
+    /// What's left of a broken one.
+    Bit(Arc<Broken3>),
     /// Ground of hills, and what each of its earths is like to touch.
     Hills(Box<Ground3>, Vec<Collider3>),
 }
@@ -88,6 +91,7 @@ impl PartialEq for As3 {
             (Self::Model(a), Self::Model(b)) => Arc::ptr_eq(a, b),
             (Self::Cut(a, into_a), Self::Cut(b, into_b)) => Arc::ptr_eq(a, b) && into_a == into_b,
             (Self::Hills(a, of_a), Self::Hills(b, of_b)) => a.is_same(b) && of_a == of_b,
+            (Self::Bit(a), Self::Bit(b)) => Arc::ptr_eq(a, b),
             _ => false,
         }
     }
@@ -96,8 +100,8 @@ impl PartialEq for As3 {
 /// What one part of a body is made from: whose shape, how big, and where it is
 /// from the body's place.
 #[derive(Debug, Clone, PartialEq)]
-struct From3 {
-    whose: EntityId,
+pub(crate) struct From3 {
+    pub(crate) whose: EntityId,
     is: As3,
     by: f32,
     at: [f32; 3],
@@ -113,6 +117,25 @@ fn is_from_alike(was: &[From3], now: &[From3]) -> bool {
             && a.is == b.is
     };
     was.len() == now.len() && was.iter().zip(now).all(is_same)
+}
+
+impl From3 {
+    /// The bits it's of, for one that's broken.
+    pub(crate) fn broken(&self) -> Option<&Broken3> {
+        match &self.is {
+            As3::Bit(bit) => Some(bit),
+            _ => None,
+        }
+    }
+
+    /// Where it stands from its body's place.
+    pub(crate) fn stands(&self) -> Place3 {
+        Place3 {
+            at: self.at,
+            turn: self.turn,
+            size: self.by,
+        }
+    }
 }
 
 /// An area as the physics was last told of it, where, and what it stands on.
@@ -352,6 +375,14 @@ fn surface_of(collider: &Collider3) -> Surface {
     }
 }
 
+/// `own`, `by` times its size.
+fn sized(own: &Arc<Sided>, by: f32) -> Option<Arc<Sided>> {
+    match by {
+        1.0 => Some(Arc::clone(own)),
+        by => own.sized(by).ok().map(Arc::new),
+    }
+}
+
 /// A piece of a drawn shape that's `size` big, as high as that says.
 fn raised(piece: &[[f32; 2]], [w, h, d]: [f32; 3]) -> Result<(Shape, V3), Unfit> {
     let count = piece.len() as u16;
@@ -511,7 +542,7 @@ impl Bodies3 {
     }
 
     /// `id` and all that's in it.
-    fn branch(world: &World, id: EntityId) -> Vec<EntityId> {
+    pub(crate) fn branch(world: &World, id: EntityId) -> Vec<EntityId> {
         let mut found = vec![id];
         let mut next = 0;
         while let Some(at) = found.get(next).copied() {
@@ -522,7 +553,7 @@ impl Bodies3 {
     }
 
     /// What `owner`'s body, standing at `place`, is made from.
-    fn made_from(world: &World, owner: EntityId, place: &Place3) -> Vec<From3> {
+    pub(crate) fn made_from(world: &World, owner: EntityId, place: &Place3) -> Vec<From3> {
         let body = world.in3d(owner).and_then(|is| is.body.as_ref());
         let has_body = body.is_some();
         let falls = body.is_some_and(|b| b.moves == Moves::Falls);
@@ -542,6 +573,7 @@ impl Bodies3 {
                 let collider = is.collider.as_ref().filter(|c| !c.off)?;
                 let own = straight.inside(&stands);
                 let is = match &is.shape {
+                    _ if is.broken.is_some() => As3::Bit(is.broken.clone()?),
                     Some(shape) => {
                         // Its colour makes no difference to how solid it is.
                         let bare = Shape3 {
@@ -610,6 +642,20 @@ impl Bodies3 {
             .collect()
     }
 
+    /// The same, to be broken: a model solid as it looks is up to `most` solids,
+    /// and ground none.
+    pub(crate) fn parts_to_break(from: &[From3], most: u8) -> (Vec<Part>, Vec<u32>) {
+        let mut from = from.to_vec();
+        for one in &mut from {
+            match &one.is {
+                As3::Model(model) => one.is = As3::Cut(Arc::clone(model), most),
+                As3::Hills(..) => return (Vec::new(), Vec::new()),
+                _ => {}
+            }
+        }
+        Self::parts_of(&from)
+    }
+
     /// The parts made of `from`, and which of them each is of: those that can't
     /// be are left out.
     fn parts_of(from: &[From3]) -> (Vec<Part>, Vec<u32>) {
@@ -622,13 +668,13 @@ impl Bodies3 {
                     .map(|n| (hills(ground, earths, n, from.by), V3::ZERO))
                     .collect(),
                 As3::Shape(own) => solids_of(own, from.by).unwrap_or_default(),
+                As3::Bit(bit) => {
+                    let sized = bit.wrapped().iter().filter_map(|own| sized(own, from.by));
+                    sized.map(|own| (Shape::Other(own), V3::ZERO)).collect()
+                }
                 As3::Cut(model, most) => {
-                    let sized = |own: &Arc<Sided>| match from.by {
-                        1.0 => Some(Arc::clone(own)),
-                        by => own.sized(by).ok().map(Arc::new),
-                    };
                     let cut = model.cut(*most);
-                    let cut = cut.0.iter().filter_map(sized);
+                    let cut = cut.0.iter().filter_map(|own| sized(own, from.by));
                     cut.map(|own| (Shape::Other(own), V3::ZERO)).collect()
                 }
                 As3::Model(model) => {
@@ -1480,6 +1526,11 @@ impl World {
         for hit in &report.hits {
             let sides = [(hit.a, hit.parts.0), (hit.b, hit.parts.1)];
             let at = hit.at.near().three();
+            for ((key, part), way) in sides.into_iter().zip([-hit.way, hit.way]) {
+                if let Some((whose, _)) = bodies.made_of(key, part) {
+                    self.note_break3(whose, [at, way.three()], hit.knock);
+                }
+            }
             for (whose, material) in sides
                 .iter()
                 .filter_map(|(k, part)| bodies.made_of(*k, *part))

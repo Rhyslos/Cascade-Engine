@@ -1047,9 +1047,12 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
 impl Context {
     /// Has `id`, broken into `made`, taken away once this tick's code is done:
     /// the bits' numbers.
-    fn broke(&mut self, id: EntityId, made: Vec<EntityId>) -> Vec<f64> {
+    pub(super) fn broke(&mut self, id: EntityId, made: Vec<EntityId>) -> Vec<f64> {
         if !made.is_empty() {
-            self.spent.push(id);
+            // Something of it may still stand.
+            if self.world.get(id).is_some_and(|e| e.hidden) {
+                self.spent.push(id);
+            }
             self.changed.insert(id);
             self.changed.extend(made.iter().copied());
         }

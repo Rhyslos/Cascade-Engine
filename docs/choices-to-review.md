@@ -1444,3 +1444,10 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Air always finds a way out,** so a hold fills through one hole. *Alternative:* air is caught in what's shut, as in a diving bell.
 - **How water that runs looks comes with water's look:** for now its level only goes up and down. *Alternative:* a plain blue stream until then.
 - **Code reads and sets `entity.howFull`,** and asks `entity.waterRuns()` of an opening, to play its rush. Doors and taps are `entity.areaOn`. *Alternative:* cubic metres in place of a share.
+- **What breaks in 3D is the same card as in 2D,** with two rows more: Only near, how far from the hit it comes off, and another colour inside. *Alternative:* a card of its own.
+- **With Only near, the rest stands while it touches something still.** What nothing holds comes down whole, and can break again. *Alternative:* walls that hold their own weight only so far, which takes far more working out.
+- **A wall or a pane breaks straight through,** so its bits come out of it, where thicker things break every way. *Alternative:* the same for both.
+- **A model's bits are solid,** coloured inside as its main material is, about. *Alternative:* hollow, as a vase is.
+- **Bits that go for good shrink to nothing** in the last 0.6 seconds, where they fade in 2D. *Alternative:* fading, which costs more to draw.
+- **In 3D something breaks at 4 as made,** tonnes times metres a second: a crate of half a tonne that falls three metres is 5. *Alternative:* by what it's made of, once materials say how strong they are.
+- **Code uses the same names as in 2D:** `entity.breakApart(bits, at)`, `entity.slice(at, facing)` and `Broken`. *Alternative:* none sensible.

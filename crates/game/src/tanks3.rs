@@ -82,7 +82,11 @@ impl World {
         let is_under = |high: f32| f64::from(high) >= place.y;
         match (self.sea_at3(at), under) {
             // Falling, it's in what stands over the sea first.
-            (Some((_, high)), Some(n)) if !is_under(high) => (Beyond::Air(under), Some(tanks[n].0)),
+            (Some((_, high)), Some(n))
+                if !is_under(high) && tanks[n].1.middle.y > f64::from(high) =>
+            {
+                (Beyond::Air(under), Some(tanks[n].0))
+            }
             (Some((id, high)), _) => (Beyond::Water(f64::from(high)), Some(id)),
             (None, _) => (Beyond::Air(under), under.map(|n| tanks[n].0)),
         }

@@ -21,11 +21,11 @@ pub const MOST_LYING: usize = 300;
 /// The longest bits lie about, in seconds.
 pub const LONGEST: f32 = 600.0;
 /// How long bits take to fade, in seconds.
-const FADES: f32 = 0.6;
+pub(crate) const FADES: f32 = 0.6;
 /// The most tiles that come down as one.
 const MOST_HANGING: usize = 200;
 /// The fastest bits fly apart, in units a second.
-const FLIES: f32 = 10.0;
+pub(crate) const FLIES: f32 = 10.0;
 
 /// How an entity breaks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -45,6 +45,13 @@ pub struct Breaks {
     /// Its bits break too, into fewer.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub again: bool,
+    /// In 3D, only what's no farther than so many metres from the hit comes off:
+    /// the rest stays while something holds it. At 0 all of it breaks up.
+    #[serde(with = "crate::short", skip_serializing_if = "is_all")]
+    pub near: f32,
+    /// In 3D, its colour inside: none for its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inside: Option<[f32; 3]>,
     /// The moment played as it breaks: empty for none.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub moment: String,
@@ -58,9 +65,15 @@ impl Default for Breaks {
             lasts: 5.0,
             flies: 1.0,
             again: false,
+            near: 0.0,
+            inside: None,
             moment: String::new(),
         }
     }
+}
+
+fn is_all(near: &f32) -> bool {
+    *near == 0.0
 }
 
 /// What's wrong with how something breaks, if anything.
@@ -72,6 +85,7 @@ pub fn breaks_problem(breaks: &Breaks) -> Option<String> {
     if !within(breaks.hard, HEAVIEST)
         || !within(breaks.lasts, LONGEST)
         || !within(breaks.flies, 100.0)
+        || !within(breaks.near, 1_000.0)
     {
         return Some(format!("its bits lie about for up to {LONGEST} seconds"));
     }
@@ -217,6 +231,7 @@ impl World {
         done.maps.extend(std::mem::take(&mut self.broken_maps));
         done.maps.sort_unstable();
         done.maps.dedup();
+        self.break_due3(&mut done);
         self.fade(seconds, &mut done);
         done
     }

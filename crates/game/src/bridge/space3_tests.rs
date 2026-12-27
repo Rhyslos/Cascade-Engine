@@ -789,3 +789,29 @@ fn code_fills_a_tank_and_hears_how_much_runs_through_a_hole() {
     assert!(said.starts_with("0.0\n0.5 2.0\n"), "{said}");
     assert!(said.contains("Opening"), "{said}");
 }
+
+#[test]
+fn code_breaks_and_slices_things_and_goes_on_with_their_bits() {
+    let (mut world, _) = yard([0.0, 0.0, 9.0]);
+    let of = |at| In3d {
+        shape: Some(Shape3::default()),
+        collider: Some(Collider3::default()),
+        body: Some(Body3::default()),
+        ..In3d::at(at)
+    };
+    let vase = add(&mut world, "Vase", of([0.0, 1.0, 0.0]));
+    let said = run(
+        &mut world,
+        vase,
+        "    init {
+        after 0.1 {
+            Array(Entity) halves: entity.slice([0, 1.5, 0], [0, 1, 0]);
+            print(halves.count());
+            Array(Entity) bits: halves[1].breakApart(5, [0, 1, 0]);
+            print(bits.count() >= 4);
+        }
+    }",
+        20,
+    );
+    assert!(said.starts_with("2\ntrue"), "{said}");
+}

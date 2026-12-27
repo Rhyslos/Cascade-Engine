@@ -22,11 +22,21 @@ pub(super) fn breaks_card(
 ) -> Option<String> {
     let entity = world.get(id)?;
     let name = entity.name.clone();
+    let in_3d = entity.in3d.is_some();
     if add {
-        world.get_mut(id)?.breaks = Some(Box::default());
+        // What hits in 3D weighs tonnes, a crate well under one.
+        let hard = if in_3d { 4.0 } else { Breaks::default().hard };
+        let breaks = Breaks {
+            hard,
+            ..Breaks::default()
+        };
+        world.get_mut(id)?.breaks = Some(Box::new(breaks));
         return Some(format!("Have {name} break"));
     }
-    let has_shape = entity.collider.is_some();
+    let has_shape = match &entity.in3d {
+        Some(is) => is.collider.is_some() || !entity.children().is_empty(),
+        None => entity.collider.is_some(),
+    };
     let before = entity.breaks.as_deref().cloned()?;
     let mut shown = before.clone();
     let mut holding = false;
@@ -57,6 +67,9 @@ pub(super) fn breaks_card(
                 ("Flies apart", &mut shown.flies, 100.0, ""),
                 ("Lies for", &mut shown.lasts, LONGEST, " s"),
             ];
+            if in_3d {
+                rows.insert(1, ("Only near", &mut shown.near, 1_000.0, " m"));
+            }
             if hit {
                 rows.insert(0, ("As hard as", &mut shown.hard, HEAVIEST, " strong"));
             }
@@ -74,6 +87,30 @@ pub(super) fn breaks_card(
             }
             let r = fields::checkbox_row(ui, "Its bits break too", &mut shown.again);
             pending.note(&r, whose);
+            if in_3d {
+                let mut own = shown.inside.is_some();
+                let r = fields::checkbox_row(ui, "Another colour inside", &mut own);
+                pending.note(&r, whose);
+                if own != shown.inside.is_some() {
+                    shown.inside = own.then_some([0.5; 3]);
+                }
+                if let Some(inside) = &mut shown.inside {
+                    fields::row(ui, "Inside", |ui| {
+                        let mut step = false;
+                        let changed = || step = true;
+                        holding |= super::cards3d::colour_field(
+                            ui,
+                            "Colour inside",
+                            inside,
+                            false,
+                            changed,
+                        );
+                        if step {
+                            pending.step = Some(whose());
+                        }
+                    });
+                }
+            }
             let was = shown.moment.clone();
             super::materials::file_row(ui, "Moment", &mut shown.moment, moments);
             if shown.moment != was {
@@ -81,7 +118,9 @@ pub(super) fn breaks_card(
             }
             widgets::sentence(
                 ui,
-                if has_shape {
+                if in_3d && has_shape {
+                    "How hard is its weight in tonnes times how fast it stops: a crate of half a tonne falling 3 m is 5. Only near leaves the rest standing while something holds it; at 0 m all of it breaks up."
+                } else if has_shape {
                     "How hard is its weight times how fast it stops: 1 falling 4 units is 20. Its bits lie for good at 0 seconds. Game code breaks it with entity.breakApart() and hears Broken."
                 } else {
                     "It needs a collider: that's the shape that breaks. Give it one with + Component › Collider."

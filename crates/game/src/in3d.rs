@@ -4,6 +4,7 @@
 //! then x, then y. Its 2D place isn't used.
 
 use crate::areas3::{Area3, area3_problem};
+use crate::broken3::{Broken3, bit_problem};
 use crate::character3::{Character3, Round3, character3_problem, round3_problem};
 use crate::copies::Part;
 use crate::hills::{Ground3, ground3_problem};
@@ -263,7 +264,7 @@ pub struct Triangles {
 
 impl Triangles {
     /// A flat side through `corners`, going round clockwise seen from outside.
-    fn side(&mut self, corners: &[V3]) {
+    pub(crate) fn side(&mut self, corners: &[V3]) {
         let [a, b, c] = [corners[0], corners[1], corners[2]];
         let out = cross(along(b, a, -1.0), along(c, a, -1.0));
         let out = out.map(|n| n / length(out).max(1.0e-12));
@@ -912,6 +913,12 @@ pub struct In3d {
     /// The model it shows, if it shows one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<Model3>,
+    /// It's only a bit of its shape or its model, broken off.
+    #[serde(
+        with = "crate::broken3::shared",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub broken: Option<Arc<Broken3>>,
     /// The ground of hills it is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ground: Option<Box<Ground3>>,
@@ -961,6 +968,7 @@ impl In3d {
             size: 1.0,
             shape: None,
             model: None,
+            broken: None,
             ground: None,
             area: None,
             trace: None,
@@ -1148,6 +1156,9 @@ pub fn problem(is: &In3d) -> Option<String> {
     if let Some(why) = is.trace.as_deref().and_then(trace3_problem) {
         return Some(why);
     }
+    if let Some(why) = is.broken.as_deref().and_then(bit_problem) {
+        return Some(why);
+    }
     if let Some(why) = is.area.as_deref().and_then(area3_problem) {
         return Some(why);
     }
@@ -1264,6 +1275,7 @@ impl World {
             }
             let Some((shape, place)) = self
                 .in3d(id)
+                .filter(|is| is.broken.is_none())
                 .and_then(|is| is.shape.as_ref())
                 .zip(self.place3(id))
             else {
@@ -1326,8 +1338,40 @@ impl World {
                 });
             }
         }
-        for id in self.having(crate::kinds::Kind::Model3) {
+        let bits = |id: &EntityId| self.in3d(*id).is_some_and(|is| is.broken.is_some());
+        let shapes = self.having(crate::kinds::Kind::Shape3).into_iter();
+        let bits = shapes
+            .chain(self.having(crate::kinds::Kind::Model3))
+            .filter(bits);
+        for id in bits {
             if but.is_some_and(|top| self.is_of(id, top)) || self.hidden(id) {
+                continue;
+            }
+            let bit = self.in3d(id).and_then(|is| is.broken.as_deref());
+            let Some((bit, place)) = bit.zip(self.place3(id)) else {
+                continue;
+            };
+            let size = place.size.max(f32::EPSILON);
+            let own_way = place.turn.back(way).map(|n| n / size);
+            let own_from = place.into_own(from);
+            let known = bit.triangles();
+            for each in &known.each {
+                let three = each.map(|n| known.corners[n as usize].0);
+                let far = meets(own_from, own_way, three);
+                let Some(far) = far.filter(|far| first.is_none_or(|f| *far < f.far)) else {
+                    continue;
+                };
+                first = Some(Met3 {
+                    id,
+                    far,
+                    at: along(from, way, far),
+                    out: place.turn.turn(known.corners[each[0] as usize].1),
+                });
+            }
+        }
+        for id in self.having(crate::kinds::Kind::Model3) {
+            let is_bit = self.in3d(id).is_some_and(|is| is.broken.is_some());
+            if is_bit || but.is_some_and(|top| self.is_of(id, top)) || self.hidden(id) {
                 continue;
             }
             let Some((shell, place)) = self.shell(id).zip(self.place3(id)) else {
@@ -1379,6 +1423,9 @@ impl World {
     /// area's, its model's, or both's.
     pub fn own_box3(&self, id: EntityId) -> Option<[V3; 2]> {
         let is = self.in3d(id)?;
+        if let Some(bit) = &is.broken {
+            return bit.bounds();
+        }
         if let (Some(ground), None) = (is.ground.as_deref(), &is.shape) {
             let ([w, d], [low, high]) = (ground.wide(), ground.heights());
             return Some([[-w / 2.0, low, -d / 2.0], [w / 2.0, high, d / 2.0]]);

@@ -15,6 +15,7 @@ pub mod areas;
 pub mod asking;
 pub mod body;
 mod boxes;
+pub mod breaking;
 pub mod carving;
 mod flow;
 pub mod forces;

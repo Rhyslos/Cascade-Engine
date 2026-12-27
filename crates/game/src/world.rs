@@ -426,6 +426,7 @@ pub struct World {
     pub(crate) runs3: std::collections::BTreeMap<EntityId, f32>,
     /// Hits that break something, and tiles, since they were last seen to.
     pub(crate) breaking: Vec<crate::breaking::Hit>,
+    pub(crate) breaking3: Vec<crate::breaking3::Hit3>,
     pub(crate) tile_hits: Vec<((i32, i32), crate::breaking::Hit)>,
     pub(crate) broken_maps: Vec<EntityId>,
     /// The bits of what broke that go by themselves, and how long each has

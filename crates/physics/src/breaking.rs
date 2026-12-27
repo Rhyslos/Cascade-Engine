@@ -166,7 +166,8 @@ fn joined(pieces: &[Vec<V2>]) -> Vec<Broken> {
     made
 }
 
-fn plain_pieces(points: &[V2], holes: &[Vec<V2>]) -> Result<Vec<Vec<V2>>, Unfit> {
+/// `points` less its `holes`, in pieces that don't bend inwards.
+pub fn plain_pieces(points: &[V2], holes: &[Vec<V2>]) -> Result<Vec<Vec<V2>>, Unfit> {
     let bits = cut(points, holes)?;
     Ok(bits.iter().map(|b| b.corners().to_vec()).collect())
 }

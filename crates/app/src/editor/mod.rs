@@ -45,6 +45,7 @@ pub(crate) use conversation_page::{
     graph_nodes as conversation_page_nodes, problems as conversation_page_problems,
 };
 mod area_card3d;
+mod bits3d;
 mod body_card;
 mod breaks_card;
 mod camera_card;
