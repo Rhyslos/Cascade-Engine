@@ -8,6 +8,7 @@ use crate::broken3::{Broken3, bit_problem};
 use crate::character3::{Character3, Round3, character3_problem, round3_problem};
 use crate::copies::Part;
 use crate::hills::{Ground3, ground3_problem};
+use crate::model_is::ModelIs;
 use crate::pointing3::{Trace3, trace3_problem};
 use crate::solid3::{Body3, Collider3, body_problem, collider_problem};
 use crate::world::{EntityId, World};
@@ -690,9 +691,23 @@ impl Shape3 {
 pub struct Model3 {
     /// The model file, by its ID.
     pub file: String,
+    /// The material files this one wears, by their keys, each in place of what
+    /// others wear for the file's own material of that name.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub materials: BTreeMap<String, String>,
     /// It throws no shadow.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_shadow: bool,
+}
+
+impl Model3 {
+    /// The key of the material file worn in place of the file's own `material`,
+    /// if one is: this one's, or what every one of it does as it `is`.
+    pub fn wears<'a>(&'a self, is: &'a ModelIs, material: &str) -> Option<&'a str> {
+        let worn = self.materials.get(material);
+        let worn = worn.or_else(|| is.materials.get(material));
+        worn.map(String::as_str).filter(|key| !key.is_empty())
+    }
 }
 
 /// What the world knows of a model: its triangles, and as ground to stand on,
@@ -700,6 +715,8 @@ pub struct Model3 {
 #[derive(Debug, Clone)]
 pub struct Shell3 {
     shell: models::Shell,
+    /// The name of the material that most of it has.
+    mostly: String,
     ground: OnceLock<Option<Arc<Ground>>>,
     wrapped: Option<Arc<Sided>>,
     /// Cut into solids, by how many there may be.
@@ -751,6 +768,7 @@ impl Shell3 {
         });
         let made = Self {
             shell,
+            mostly: String::new(),
             ground: OnceLock::new(),
             wrapped: wrapped.ok().map(Arc::new),
             cut: Arc::default(),
@@ -759,6 +777,17 @@ impl Shell3 {
             made.ground();
         }
         made
+    }
+
+    /// The same, most of it having its file's own `material`.
+    pub fn made_of(mut self, material: &str) -> Self {
+        self.mostly = material.to_string();
+        self
+    }
+
+    /// The name of the material that most of it has.
+    pub fn mostly(&self) -> &str {
+        &self.mostly
     }
 
     /// Its triangles.
@@ -821,7 +850,16 @@ impl Shell3 {
 }
 
 /// The project's models, by their files' IDs, as the world knows them.
-pub type Shells = BTreeMap<String, Arc<Shell3>>;
+pub type Shells = BTreeMap<String, Known3>;
+
+/// One of them.
+#[derive(Debug, Clone)]
+pub struct Known3 {
+    /// Its triangles, as big as it is.
+    pub shell: Arc<Shell3>,
+    /// How every one of it is.
+    pub is: Arc<ModelIs>,
+}
 
 /// The sun and the sky: its light goes the way its entity's turned.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1430,6 +1468,11 @@ impl World {
 
     /// The triangles of the model `id` shows, if it's known.
     pub fn shell(&self, id: EntityId) -> Option<&Arc<Shell3>> {
+        self.known3(id).map(|known| &known.shell)
+    }
+
+    /// What's known of the model `id` shows.
+    pub fn known3(&self, id: EntityId) -> Option<&Known3> {
         self.shells.get(&self.in3d(id)?.model.as_ref()?.file)
     }
 

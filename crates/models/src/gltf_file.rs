@@ -483,6 +483,7 @@ pub(crate) fn read(bytes: &[u8], files: &dyn Files, limits: &Limits) -> Result<M
                 .and_then(|skin| hung_on(&skin, &shape, &buffers, &stands));
             let left_out = &mut model.left_out;
             let part = &mut model.parts[material];
+            let first = part.triangles.len();
             read_shape(
                 &shape,
                 &buffers,
@@ -492,6 +493,8 @@ pub(crate) fn read(bytes: &[u8], files: &dyn Files, limits: &Limits) -> Result<M
                 part,
                 left_out,
             )?;
+            let name = piece.node.name().or(mesh.name()).unwrap_or_default();
+            model.piece(name, material, first);
         }
     }
     if file.animations().len() > 0 {

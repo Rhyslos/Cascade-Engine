@@ -83,6 +83,10 @@ pub(super) struct Set {
     /// The middle of them all, and how far from it the farthest is.
     pub(super) middle: V3,
     pub(super) reach: f32,
+    /// How high its floor is.
+    pub(super) floor: f32,
+    /// Seen as plain clay, whatever it wears.
+    pub(super) clay: bool,
 }
 
 /// The stage as it's looked at.
@@ -127,7 +131,7 @@ impl Stage {
         gpu: &egui_wgpu::RenderState,
         drawn: &mut Drawn3,
         set: &Set,
-    ) {
+    ) -> egui::Response {
         let response = ui.interact(area, ui.id().with("stage"), Sense::click_and_drag());
         if response.dragged() {
             let by = response.drag_delta();
@@ -160,7 +164,7 @@ impl Stage {
                 wears: None,
                 stands: Stands {
                     ways: [[wide, 0.0, 0.0], [0.0, thin, 0.0], [0.0, 0.0, wide]],
-                    at: [set.middle[0], -thin, set.middle[2]],
+                    at: [set.middle[0], set.floor - thin, set.middle[2]],
                 },
                 tint: [0.3, 0.31, 0.33],
                 shades: false,
@@ -179,11 +183,11 @@ impl Stage {
             }),
             grid: None,
             outline: (shares(colour::ACCENT), 1.5 * per_point),
-            plain: false,
+            plain: set.clay,
             dry: [None; render::solid::MOST_DRY],
         };
         let Some(shown) = &self.shown else {
-            return;
+            return response;
         };
         let now = (scene, things);
         if made || drawn.changed || self.last.as_ref() != Some(&now) {
@@ -197,6 +201,16 @@ impl Stage {
             Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)),
             Color32::WHITE,
         );
+        response
+    }
+
+    /// How `set` is seen in `area` now, to draw over it and to ask what's under
+    /// the mouse.
+    pub(super) fn sight(&self, set: &Set, area: Rect) -> Sight {
+        Sight {
+            eye: self.eye(set),
+            area,
+        }
     }
 
     /// Has a picture `size` pixels to draw into: whether it's a new one.
@@ -235,6 +249,37 @@ impl Stage {
                 .layout(egui::Layout::right_to_left(egui::Align::Center)),
         );
         widgets::segmented(&mut at, "Light", &mut self.light, &Light::ALL);
+    }
+}
+
+/// How what's on the stage is seen.
+pub(super) struct Sight {
+    eye: Eye,
+    area: Rect,
+}
+
+impl Sight {
+    fn size(&self) -> [u32; 2] {
+        [self.area.width(), self.area.height()].map(|v| (v.round() as u32).max(1))
+    }
+
+    /// Where `point` is in the window: none for one behind.
+    pub(super) fn spot(&self, point: V3) -> Option<Pos2> {
+        let ([x, y], _) = self.eye.to_pixel(point, self.size())?;
+        Some(self.area.min + egui::vec2(x, y))
+    }
+
+    /// The line going in under `at`: where it starts, and its way.
+    pub(super) fn line(&self, at: Pos2) -> (V3, V3) {
+        let by = at - self.area.min;
+        self.eye.line([by.x, by.y], self.size())
+    }
+
+    /// Whether the side of `three` that's outside faces the eye.
+    pub(super) fn faces(&self, [a, b, c]: [V3; 3]) -> bool {
+        let less = |a: V3, b: V3| [0, 1, 2].map(|n| a[n] - b[n]);
+        let out = render::eye::cross(less(b, a), less(c, a));
+        render::eye::dot(out, less(self.eye.at, a)) > 0.0
     }
 }
 

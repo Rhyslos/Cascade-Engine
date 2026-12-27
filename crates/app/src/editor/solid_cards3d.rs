@@ -18,9 +18,9 @@ const LIGHTEST: f32 = 0.0001;
 /// How hard what can be held up pushes as made, in tonnes held up.
 const STRONG: f32 = 2.0;
 /// How many pieces a model's first cut into, at most.
-const FEW: u8 = 16;
+pub(super) const FEW: u8 = 16;
 /// How long until the card looks again whether a model's cut.
-const STILL_CUTTING: std::time::Duration = std::time::Duration::from_millis(100);
+pub(super) const STILL_CUTTING: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// What each way of moving means, under the switch.
 fn about(moves: Moves) -> &'static str {
@@ -187,9 +187,11 @@ impl Editor {
         // Of what it's solid as: its shape, or its model's pieces.
         let falls = (picked.ids.first()).is_some_and(|id| world.collider_falls3(*id));
         let cut = now.collider.as_ref().zip(now.model.as_ref());
-        let cut = cut.and_then(|(collider, model)| {
-            let most = collider.pieces.max(1);
-            Some(world.shells().get(&model.file)?.cut_soon(most))
+        let known = now.model.as_ref().and_then(|m| world.shells().get(&m.file));
+        let on_page = known.and_then(|known| known.is.pieces);
+        let cut = cut.and_then(|(collider, _)| {
+            let most = collider.pieces.or(on_page).unwrap_or(0).max(1);
+            Some(known?.shell.cut_soon(most))
         });
         if cut.as_ref().is_some_and(Option::is_none) {
             ui.ctx().request_repaint_after(STILL_CUTTING);
@@ -206,11 +208,19 @@ impl Editor {
             (Some(_), _) => SolidAs::Shape,
             (None, Some(_)) => SolidAs::Model {
                 falls,
+                on_page,
                 cut: cut.as_ref().map(game::in3d::Pieces::count),
             },
             (None, None) => SolidAs::Nothing,
         };
-        let worn = now.shape.as_ref().map_or("", |s| s.material.as_str());
+        let worn = match (&now.shape, &now.model) {
+            (Some(shape), _) => Some(shape.material.as_str()),
+            (None, Some(model)) => {
+                known.and_then(|known| model.wears(&known.is, known.shell.mostly()))
+            }
+            (None, None) => None,
+        };
+        let worn = worn.unwrap_or_default();
         let made_of = (materials.as_slice(), worn);
         let names = (layers.as_slice(), tags.as_slice(), made_of);
         collider_card3(ui, world, &mut rows, &mut now.collider, is, names);
@@ -228,60 +238,67 @@ impl Editor {
 enum SolidAs {
     Nothing,
     Shape,
-    /// Whether it falls, and how many solids it's cut into once that's known.
+    /// Whether it falls, what the model's page says, and how many solids it's
+    /// cut into once that's known.
     Model {
         falls: bool,
+        on_page: Option<u8>,
         cut: Option<usize>,
     },
 }
 
-/// The row that says what a model's solid as, and how many pieces it's cut
-/// into.
-fn model_rows(
+/// The rows that say what a model's solid as, and into how many pieces it's cut
+/// at most: `cut` so many, once that's known. For one of it in the level, what
+/// its page says is `on_page`; on the page itself none. Whether that changed.
+pub(super) fn solid_rows(
     ui: &mut egui::Ui,
-    rows: &mut Rows<'_>,
-    shown: &mut Collider3,
+    pieces: &mut Option<u8>,
+    on_page: Option<Option<u8>>,
     falls: bool,
     cut: Option<usize>,
-) {
-    let mut into = match shown.pieces {
-        0 if falls => 1,
-        0 | 1 => shown.pieces,
-        _ => FEW,
+) -> bool {
+    let was = *pieces;
+    let mut choices = match on_page {
+        Some(_) => vec![(None, "As its page says"), (Some(0), "As it looks")],
+        None => vec![(None, "As it looks")],
     };
-    let choices = [(0, "As it looks"), (1, "Wrapped"), (FEW, "Pieces")];
-    // What falls can't be as it looks.
-    let choices = &choices[usize::from(falls)..];
-    fields::row(ui, "Solid", |ui| {
-        if widgets::segmented(ui, "Solid", &mut into, choices) {
-            shown.pieces = into;
-            rows.step("collider");
-        }
-    });
-    if shown.pieces <= 1 {
-        let words = match (into, falls) {
-            (0, _) => "Every triangle counts. What falls can't be solid so.",
-            (_, true) => "As if wrapped tightly round, with nothing in its hollows.",
-            _ => "As if wrapped tightly round: things stand on it, not in it.",
-        };
-        widgets::sentence(ui, words);
-        return;
+    if falls {
+        // What falls can't be as it looks.
+        choices.retain(|(into, _)| *into != Some(0));
     }
-    let choices = [8, 16, 32, 64].map(|n: u8| (n, n.to_string()));
-    let choices = choices.each_ref().map(|(n, words)| (*n, words.as_str()));
-    fields::row(ui, "At most", |ui| {
-        if widgets::segmented(ui, "Pieces at most", &mut shown.pieces, &choices) {
-            rows.step("collider");
+    choices.extend([(Some(1), "Wrapped"), (Some(FEW), "Cut into pieces")]);
+    let kind = pieces.map(|n| if n > 1 { FEW } else { n });
+    let mut at = choices.iter().position(|(into, _)| *into == kind);
+    let names: Vec<&str> = choices.iter().map(|(_, name)| *name).collect();
+    let chosen = at.get_or_insert(usize::from(on_page.is_some()));
+    fields::row(ui, "Solid", |ui| {
+        if fields::dropdown(ui, "Solid", chosen, &names, f32::INFINITY) {
+            *pieces = choices[*chosen].0;
         }
     });
-    let words = match cut {
-        None => "Being cut…".to_string(),
-        Some(1) => "It's one piece: nothing in it bends inwards.".to_string(),
-        Some(count) => {
+    if let Some(most) = pieces.as_mut().filter(|n| **n > 1) {
+        let choices = [8, 16, 32, 64].map(|n: u8| (n, n.to_string()));
+        let choices = choices.each_ref().map(|(n, words)| (*n, words.as_str()));
+        fields::row(ui, "At most", |ui| {
+            widgets::segmented(ui, "Pieces at most", most, &choices);
+        });
+    }
+    let into = pieces.or(on_page.flatten()).unwrap_or(0);
+    let words = match (into, falls, cut) {
+        (0, false, _) if on_page.is_none() => {
+            "Every triangle counts. One that falls is solid as if wrapped.".to_string()
+        }
+        (0, false, _) => "Every triangle counts. What falls can't be solid so.".to_string(),
+        (0 | 1, true, _) => "As if wrapped tightly round, with nothing in its hollows.".to_string(),
+        (1, false, _) => "As if wrapped tightly round: things stand on it, not in it.".to_string(),
+        (.., None) => "Being cut…".to_string(),
+        (.., Some(1)) => "It's one piece: nothing in it bends inwards.".to_string(),
+        (.., Some(count)) => {
             format!("Cut into {count}, so holes and hollows are kept. More follow it closer.")
         }
     };
     widgets::sentence(ui, &words);
+    *pieces != was
 }
 
 /// What something can be made of, each what's kept and its name, and the
@@ -315,15 +332,21 @@ fn collider_card3(
                 widgets::sentence(ui, "It's solid once it has a shape: + Component adds one.");
                 return;
             }
-            if let SolidAs::Model { falls, cut } = is {
-                model_rows(ui, rows, shown, falls, cut);
+            if let SolidAs::Model {
+                falls,
+                on_page,
+                cut,
+            } = is
+                && solid_rows(ui, &mut shown.pieces, Some(on_page), falls, cut)
+            {
+                rows.step("collider");
             }
             let mixed = |of: fn(&Collider3) -> f32| {
                 differs(world, picked, |is| is.collider.as_ref().map(of))
             };
             let worn = materials.iter().find(|(kept, _)| kept == worn);
             let own = match worn {
-                Some((_, name)) => format!("Its shape's ({name})"),
+                Some((_, name)) => format!("What it wears ({name})"),
                 None => super::materials::NO_MATERIAL.to_string(),
             };
             if super::materials::made_of_row(ui, &mut shown.material, materials, &own) {

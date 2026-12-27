@@ -941,7 +941,8 @@ impl Editor {
         self.sound_page.moved(from, to);
         self.sounds.moved(from, to);
         self.moment_page.moved(from, to);
-        self.material_page.moved(from, to);
+        self.material_page.files.moved(from, to);
+        self.model_page.files.moved(from, to);
         if let Some(page) = &mut self.conversation_page
             && follow_path(&mut page.path, from, to)
         {

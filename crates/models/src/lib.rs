@@ -18,7 +18,7 @@ mod portrait;
 mod shell;
 
 pub use beside::{Files, Folder, NoFiles};
-pub use model::{Corner, Limits, Material, Model, Part, Picture, Trouble};
+pub use model::{Corner, Limits, Material, Model, Part, Picture, Piece, Trouble};
 pub use portrait::portrait;
 pub use shell::{Met, Shell};
 

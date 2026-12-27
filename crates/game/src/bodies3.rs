@@ -16,6 +16,7 @@ use crate::hills::Ground3;
 use crate::in3d::{In3d, Is3, Place3, Shape3, Shell3, Turn3};
 use crate::joints3::KnownJoint3;
 use crate::kinds::Kind;
+use crate::model_is::ModelIs;
 use crate::solid3::{Body3, Collider3, Going3};
 use crate::world::{EntityId, World};
 use physics3d::asking::Among;
@@ -468,11 +469,11 @@ fn is_near((a, turn_a): ([f32; 3], &Turn3), (b, turn_b): ([f32; 3], &Turn3)) -> 
     near(a, b) && turn_a.0.iter().zip(turn_b.0).all(|(a, b)| near(*a, b))
 }
 
-/// How many solids the model of `collider` is cut into at most, by whether it
-/// falls: none for one that's solid as it looks, which only what stands still
+/// How many solids the model of `collider`, that `is` so, is cut into at most,
+/// by whether it falls: none for one that's solid as it looks, which only what stands still
 /// or is moved by code can be.
-fn cut_into(collider: &Collider3, falls: bool) -> Option<u8> {
-    match collider.pieces {
+fn cut_into(collider: &Collider3, is: &ModelIs, falls: bool) -> Option<u8> {
+    match collider.pieces.or(is.pieces).unwrap_or(0) {
         0 => falls.then_some(1),
         most => Some(most),
     }
@@ -494,7 +495,10 @@ impl World {
         let (None, Some(_), Some(collider)) = (&is.shape, &is.model, &is.collider) else {
             return None;
         };
-        cut_into(collider, self.collider_falls3(id))
+        let known = self.shells.get(&is.model.as_ref()?.file);
+        let nothing = ModelIs::default();
+        let own = known.map_or(&nothing, |k| &k.is);
+        cut_into(collider, own, self.collider_falls3(id))
     }
 }
 
@@ -597,15 +601,15 @@ impl Bodies3 {
                         As3::Hills(Box::new(ground.clone()), earths.collect())
                     }
                     None => {
-                        let shell = world.shell(id)?.clone();
-                        match cut_into(collider, falls) {
+                        let known = world.known3(id)?;
+                        let shell = known.shell.clone();
+                        match cut_into(collider, &known.is, falls) {
                             Some(most) => As3::Cut(shell, most),
                             None => As3::Model(shell),
                         }
                     }
                 };
-                let worn = world.in3d(id)?.shape.as_ref();
-                let worn = worn.map_or("", |s| s.material.as_str());
+                let worn = world.worn3(id).unwrap_or_default();
                 Some(From3 {
                     whose: id,
                     is,

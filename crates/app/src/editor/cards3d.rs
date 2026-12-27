@@ -19,7 +19,7 @@ use game::world::{EntityId, Transform, World};
 const AXES: [(Axis, &str); 3] = [(Axis::X, "across"), (Axis::Y, "up"), (Axis::Z, "forward")];
 
 /// `number` without what isn't needed after the point: 1.5, 2.
-fn short(number: f32) -> String {
+pub(super) fn short(number: f32) -> String {
     let rounded = (number * 100.0).round() / 100.0;
     format!("{}", if rounded == 0.0 { 0.0 } else { rounded })
 }
@@ -109,6 +109,9 @@ pub(super) fn carried3(own: &In3d, before: &In3d, after: &In3d, dragged: bool) -
         (Some(own), Some(before), Some(after)) => {
             if after.file != before.file {
                 own.file.clone_from(&after.file);
+            }
+            if after.materials != before.materials {
+                own.materials.clone_from(&after.materials);
             }
             if after.no_shadow != before.no_shadow {
                 own.no_shadow = after.no_shadow;
@@ -511,6 +514,8 @@ impl Editor {
             return;
         }
         let choices = self.model_choices();
+        let worn = self.material_file_choices();
+        let mut opens = false;
         let mixed = {
             let mut all = picked.ids.iter().map(|id| self.world.in3d(*id));
             !all.all(|is| is.map(|is| &is.model) == Some(&now.model))
@@ -548,6 +553,7 @@ impl Editor {
                     for line in about_model(models, &model.file) {
                         widgets::sentence(ui, &line);
                     }
+                    opens = widgets::plain(ui, "Open its page").clicked();
                 }
                 fields::row(ui, "Shadow", |ui| {
                     let mut throws = !model.no_shadow;
@@ -556,11 +562,33 @@ impl Editor {
                     model.no_shadow = !throws;
                     pending.note(&r, || picked.change("shadow"));
                 });
+                if let Some(about) = models.about(&model.file).filter(|_| !mixed) {
+                    fields::group_heading(ui, "This one wears");
+                    for own in &about.materials {
+                        let mut key = model.materials.get(&own.name).cloned().unwrap_or_default();
+                        let was = key.clone();
+                        let none = "As its page says";
+                        super::materials::file_row_or(ui, &own.name, &mut key, &worn, none);
+                        if key != was {
+                            model.materials.insert(own.name.clone(), key);
+                            model.materials.retain(|_, key| !key.is_empty());
+                            pending.step = Some(picked.change("material"));
+                        }
+                    }
+                }
             },
         );
         if remove.get() {
             now.model = None;
             pending.step = Some(format!("Take {}'s model", picked.name));
+        }
+        let file = now.model.as_ref().filter(|_| opens).map(|m| m.file.clone());
+        let path = file.and_then(|file| {
+            let id = crate::library::AssetId::parse(&file)?;
+            Some(self.library.as_ref()?.get(&id)?.path.clone())
+        });
+        if let Some(path) = path {
+            self.open_model(&path);
         }
     }
 
@@ -904,18 +932,20 @@ fn about_model(models: &super::model_files::ModelFiles, file: &str) -> Vec<Strin
     if let Some(why) = models.wrong(file) {
         return vec![format!("It can't be read. {why}")];
     }
-    let Some(about) = models.about(file) else {
-        return Vec::new();
-    };
+    models.about(file).map(about_lines).unwrap_or_default()
+}
+
+/// What's said of a model that was read.
+pub(super) fn about_lines(about: &super::model_files::About) -> Vec<String> {
     let [w, h, d] = about.measures.map(short);
     let count = |n: usize, one: &str| match n {
         1 => format!("1 {one}"),
         n => format!("{} {one}s", thousands(n)),
     };
     let mut said = vec![format!(
-        "{w} × {h} × {d} m in its file. {}, {}.",
+        "{w} × {h} × {d} m. {}, {}.",
         count(about.triangles, "triangle"),
-        count(about.materials, "material"),
+        count(about.materials.len(), "material"),
     )];
     if !about.missing.is_empty() {
         said.push(format!("Missing: {}", about.missing.join(" ")));

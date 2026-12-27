@@ -87,12 +87,24 @@ impl World {
         Some(self.heard_at3(near.unwrap_or(place.at)))
     }
 
+    /// The material file the shape of `id` wears, or most of its model does: by
+    /// its key.
+    pub fn worn3(&self, id: EntityId) -> Option<&str> {
+        let is = self.in3d(id)?;
+        if let Some(shape) = &is.shape {
+            return Some(&shape.material)
+                .filter(|m| !m.is_empty())
+                .map(String::as_str);
+        }
+        let known = self.known3(id)?;
+        is.model.as_ref()?.wears(&known.is, known.shell.mostly())
+    }
+
     /// The material `id` is made of in a 3D level.
     pub fn material3(&self, id: EntityId) -> Option<&str> {
-        let is = self.in3d(id)?;
-        let own = is.collider.as_ref().map(|c| c.material.as_str());
-        let worn = || is.shape.as_ref().map(|s| s.material.as_str());
-        let material = own.filter(|m| !m.is_empty()).or_else(worn)?;
+        let own = self.in3d(id)?.collider.as_ref();
+        let own = own.map(|c| c.material.as_str());
+        let material = own.filter(|m| !m.is_empty()).or_else(|| self.worn3(id))?;
         Some(self.materials.called(material)).filter(|m| !m.is_empty())
     }
 

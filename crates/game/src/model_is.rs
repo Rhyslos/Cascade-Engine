@@ -1,0 +1,191 @@
+//! How a model from a file is in a project, for every one of it: its size, the
+//! way it faces, what it stands on, the materials it wears in place of the
+//! file's, and how it's solid. Kept beside its file.
+
+use models::Model;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// How small and big a model may be made.
+pub const MODEL_SIZES: [f32; 2] = [0.001, 1_000.0];
+
+/// Which of its sides is its front, as its file has it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Faces {
+    /// Forward, as most are.
+    #[default]
+    Forward,
+    /// The way that's right.
+    Right,
+    /// Backward.
+    Back,
+    /// The way that's left.
+    Left,
+}
+
+/// What of it is at its entity's place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum StandsOn {
+    /// What its file has there.
+    #[default]
+    AsMade,
+    /// The middle of its foot.
+    Feet,
+    /// Its middle.
+    Middle,
+}
+
+/// How a model is, for every one of it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ModelIs {
+    /// How big, times what its file says.
+    #[serde(with = "crate::short")]
+    pub size: f32,
+    /// Which way its front is in its file: turned forward from there.
+    pub faces: Faces,
+    /// What of it is at its place.
+    pub stands: StandsOn,
+    /// Into how many solids it's cut, 0 for as it looks and 1 for wrapped: none
+    /// for as it looks, or wrapped where it falls.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pieces: Option<u8>,
+    /// The material files it wears, by their keys, each in place of the file's
+    /// own material of that name.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub materials: BTreeMap<String, String>,
+}
+
+impl Default for ModelIs {
+    fn default() -> Self {
+        Self {
+            size: 1.0,
+            faces: Faces::Forward,
+            stands: StandsOn::AsMade,
+            pieces: None,
+            materials: BTreeMap::new(),
+        }
+    }
+}
+
+impl ModelIs {
+    /// Every number brought to one it can have, and what's worn that's nothing
+    /// left out.
+    pub fn tidy(&mut self) {
+        self.size = if self.size.is_finite() {
+            self.size.clamp(MODEL_SIZES[0], MODEL_SIZES[1])
+        } else {
+            1.0
+        };
+        self.pieces = self.pieces.map(|n| n.min(crate::solid3::MOST_PIECES));
+        self.materials.retain(|_, key| !key.is_empty());
+    }
+
+    /// Whether `other`'s triangles stand where its own do.
+    pub fn stands_as(&self, other: &Self) -> bool {
+        (self.size, self.faces, self.stands) == (other.size, other.faces, other.stands)
+    }
+
+    /// Puts `model`'s triangles where they are in the project.
+    pub fn put(&self, model: &mut Model) {
+        if self.stands_as(&Self::default()) {
+            return;
+        }
+        let turn = |[x, y, z]: [f32; 3]| match self.faces {
+            Faces::Forward => [x, y, z],
+            Faces::Right => [-z, y, x],
+            Faces::Back => [-x, y, -z],
+            Faces::Left => [z, y, -x],
+        };
+        let ends = model.bounds.map(|end| turn(end).map(|v| v * self.size));
+        let low = [0, 1, 2].map(|n| ends[0][n].min(ends[1][n]));
+        let high = [0, 1, 2].map(|n| ends[0][n].max(ends[1][n]));
+        let middle = [0, 1, 2].map(|n| 0.5 * (low[n] + high[n]));
+        let by = match self.stands {
+            StandsOn::AsMade => [0.0; 3],
+            StandsOn::Feet => [middle[0], low[1], middle[2]],
+            StandsOn::Middle => middle,
+        };
+        let less = |v: [f32; 3]| [0, 1, 2].map(|n| v[n] - by[n]);
+        for corner in model.parts.iter_mut().flat_map(|p| &mut p.corners) {
+            corner.at = less(turn(corner.at).map(|v| v * self.size));
+            corner.out = turn(corner.out);
+        }
+        model.bounds = [less(low), less(high)];
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use models::{Corner, Part};
+
+    /// A model of one triangle, a unit in front of its place and up to 2 high.
+    fn one() -> Model {
+        let corner = |at: [f32; 3]| Corner {
+            at,
+            out: [0.0, 0.0, 1.0],
+            on: [0.0; 2],
+            colour: [255; 4],
+        };
+        Model {
+            parts: vec![Part {
+                corners: vec![
+                    corner([0.0, 1.0, 1.0]),
+                    corner([1.0, 3.0, 1.0]),
+                    corner([2.0, 1.0, 1.0]),
+                ],
+                triangles: vec![[0, 1, 2]],
+                ..Part::default()
+            }],
+            bounds: [[0.0, 1.0, 1.0], [2.0, 3.0, 1.0]],
+            ..Model::default()
+        }
+    }
+
+    #[test]
+    fn its_size_its_front_and_what_it_stands_on_put_it_where_it_is() {
+        let put = |is: ModelIs| {
+            let mut model = one();
+            is.put(&mut model);
+            (model.parts[0].corners[1], model.bounds)
+        };
+        let is = |faces, stands| ModelIs {
+            size: 2.0,
+            faces,
+            stands,
+            ..ModelIs::default()
+        };
+        assert_eq!(put(ModelIs::default()).0.at, [1.0, 3.0, 1.0]);
+        let (corner, _) = put(is(Faces::Forward, StandsOn::Feet));
+        assert_eq!((corner.at, corner.out), ([0.0, 4.0, 0.0], [0.0, 0.0, 1.0]));
+        assert_eq!(
+            put(is(Faces::Back, StandsOn::AsMade)).0.at,
+            [-2.0, 6.0, -2.0]
+        );
+        // What its file has to the right comes to the front.
+        let (corner, [low, high]) = put(is(Faces::Right, StandsOn::Middle));
+        assert_eq!(corner.out, [-1.0, 0.0, 0.0]);
+        assert_eq!((low, high), ([0.0, -2.0, -2.0], [0.0, 2.0, 2.0]));
+    }
+
+    #[test]
+    fn what_it_cant_be_is_brought_back() {
+        let mut is = ModelIs {
+            size: f32::NAN,
+            pieces: Some(255),
+            materials: [("Skin".to_string(), String::new())].into(),
+            ..ModelIs::default()
+        };
+        is.tidy();
+        assert_eq!(
+            (is.size, is.pieces),
+            (1.0, Some(crate::solid3::MOST_PIECES))
+        );
+        assert!(is.materials.is_empty());
+        let text = toml::to_string(&is).unwrap();
+        assert_eq!(toml::from_str::<ModelIs>(&text), Ok(is));
+    }
+}

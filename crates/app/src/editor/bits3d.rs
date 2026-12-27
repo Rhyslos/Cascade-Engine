@@ -24,8 +24,7 @@ struct Kept {
     of: Arc<Broken3>,
     /// How its shape looks, or which of its model's parts were cut.
     from: Whose,
-    /// None for one with no sides.
-    parts: Vec<Option<MeshId>>,
+    parts: Vec<(MeshId, Of)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -33,7 +32,20 @@ enum Whose {
     /// Its colour, and whether it wears a material, with the colour inside
     /// that, if it has one.
     Shape(V3, Option<Option<V3>>),
-    Model(u64),
+    /// Which reading of its file, and the colour inside the material most of it
+    /// wears, if it has one.
+    Model(u64, Option<V3>),
+}
+
+/// What some of a bit's triangles are of.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Of {
+    /// The outside of a shape: it wears what that does.
+    Shape,
+    /// The outside of a model, where its file has the material of that name.
+    Own(String),
+    /// Where it broke, in its colours.
+    Inside,
 }
 
 /// A colour as the card has it.
@@ -43,9 +55,9 @@ fn dots([r, g, b]: V3) -> [u8; 4] {
 }
 
 /// The triangles of `bit`, broken off a shape of this `colour`. If that `wears`
-/// a material, what wears it's the first, and the sides where it broke, in a
-/// colour of their own, the second.
-fn of_shape(bit: &Broken3, colour: V3, wears: Option<Option<V3>>) -> Vec<Mesh> {
+/// a material, the sides where it broke are apart if they've a colour of their
+/// own.
+fn of_shape(bit: &Broken3, colour: V3, wears: Option<Option<V3>>) -> Vec<(Mesh, Of)> {
     let known = bit.triangles();
     let own = bit.inside.or(wears.flatten());
     let (outside, inside) = (dots(colour), dots(own.unwrap_or(colour)));
@@ -64,11 +76,11 @@ fn of_shape(bit: &Broken3, colour: V3, wears: Option<Option<V3>>) -> Vec<Mesh> {
         skin: None,
     };
     if wears.is_none() || own.is_none() {
-        return vec![mesh(known.each.clone())];
+        return vec![(mesh(known.each.clone()), Of::Shape)];
     }
     let broke = |each: &&[u32; 3]| bit.is_inside().get(each[0] as usize) == Some(&true);
     let (within, without) = known.each.iter().partition(|each| broke(each));
-    vec![mesh(without), mesh(within)]
+    vec![(mesh(without), Of::Shape), (mesh(within), Of::Inside)]
 }
 
 /// A bit to be put on the card: its entity, what it is, what it's of, and its
@@ -77,10 +89,14 @@ type New<'a> = (EntityId, Arc<Broken3>, Whose, Option<&'a str>);
 
 /// The triangles of each of `new`, worked out on every core: a big model
 /// breaking would hold the game up.
-fn meshes_of(new: &[New<'_>], models: &OnCard) -> Vec<Vec<Mesh>> {
+fn meshes_of(new: &[New<'_>], models: &OnCard) -> Vec<Vec<(Mesh, Of)>> {
     let one = |(_, bit, from, file): &New<'_>| match (from, file) {
         (Whose::Shape(colour, wears), _) => of_shape(bit, *colour, *wears),
-        (Whose::Model(_), Some(file)) => models.cut_down(file, bit),
+        (Whose::Model(_, inside), Some(file)) => {
+            let parts = models.cut_down(file, bit, *inside).into_iter();
+            let of = |own: Option<String>| own.map_or(Of::Inside, Of::Own);
+            parts.map(|(mesh, own)| (mesh, of(own))).collect()
+        }
         _ => Vec::new(),
     };
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
@@ -102,9 +118,8 @@ fn meshes_of(new: &[New<'_>], models: &OnCard) -> Vec<Vec<Mesh>> {
 }
 
 impl BitsOnCard {
-    /// The triangles of the bit `id`, coloured already. Of a shape's, only the
-    /// first are what wears its material.
-    pub(super) fn parts(&self, id: EntityId) -> &[Option<MeshId>] {
+    /// The triangles of the bit `id`, coloured already, and what they're of.
+    pub(super) fn parts(&self, id: EntityId) -> &[(MeshId, Of)] {
         self.kept.get(&id).map_or(&[], |kept| &kept.parts)
     }
 
@@ -126,7 +141,10 @@ impl BitsOnCard {
                 continue;
             };
             let from = match (&is.model, &is.shape) {
-                (Some(model), _) => models.serial(&model.file).map(Whose::Model),
+                (Some(model), _) => models.serial(&model.file).map(|serial| {
+                    let inside = world.worn3(id).and_then(|key| looks.inside(key));
+                    Whose::Model(serial, inside)
+                }),
                 (None, shape) => shape.as_ref().map(|shape| {
                     let wears = !shape.material.is_empty();
                     Whose::Shape(shape.colour, wears.then(|| looks.inside(&shape.material)))
@@ -140,19 +158,16 @@ impl BitsOnCard {
                     self.kept.insert(id, kept);
                     continue;
                 }
-                kept.parts
-                    .into_iter()
-                    .flatten()
-                    .for_each(|m| solids.forget(m));
+                kept.parts.into_iter().for_each(|(m, _)| solids.forget(m));
             }
             any = true;
             let file = is.model.as_ref().map(|model| model.file.as_str());
             new.push((id, bit, from, file));
         }
         for ((id, of, from, _), meshes) in new.iter().zip(meshes_of(&new, models)) {
-            let parts = meshes
-                .iter()
-                .map(|mesh| solids.add_mesh(&gpu.device, &gpu.queue, mesh));
+            let parts = meshes.into_iter().filter_map(|(mesh, of)| {
+                Some((solids.add_mesh(&gpu.device, &gpu.queue, &mesh)?, of))
+            });
             let kept = Kept {
                 parts: parts.collect(),
                 of: of.clone(),
@@ -162,10 +177,7 @@ impl BitsOnCard {
         }
         for kept in had.into_values() {
             any = true;
-            kept.parts
-                .into_iter()
-                .flatten()
-                .for_each(|m| solids.forget(m));
+            kept.parts.into_iter().for_each(|(m, _)| solids.forget(m));
         }
         any
     }
@@ -185,7 +197,10 @@ mod tests {
         let sides = |inside: Option<V3>, wears| {
             let bit = Broken3::new(vec![cell.clone()], inside);
             let meshes = of_shape(&bit, [1.0; 3], wears);
-            meshes.iter().map(|m| m.triangles.len()).collect::<Vec<_>>()
+            meshes
+                .iter()
+                .map(|(m, _)| m.triangles.len())
+                .collect::<Vec<_>>()
         };
         let red = Some([1.0, 0.0, 0.0]);
         assert_eq!(sides(red, None), [12], "all in its colours");

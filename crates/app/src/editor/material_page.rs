@@ -6,9 +6,8 @@
 use super::Editor;
 use super::doc_tabs::Front;
 use super::materials::file_row;
+use super::open_files::OpenFiles;
 use super::stage3d::{Set, Stage};
-use super::steps::Steps;
-use super::used_by::UsedBy;
 use crate::library::AssetId;
 use crate::ui::fields::{self, Number};
 use crate::ui::theme::{colour, size};
@@ -24,23 +23,10 @@ use render::solid::{Solid, Stands};
 /// The brightest the slider has it glow.
 const GLOWS: f64 = 5.0;
 
-/// A material open on its page.
-struct OpenMaterial {
-    unsaved: bool,
-    /// Its place in the project.
-    path: String,
-    name: String,
-    id: Option<AssetId>,
-    file: MaterialFile,
-    steps: Steps<MaterialFile>,
-    used: UsedBy,
-}
-
 /// The materials open, and the one in front.
 #[derive(Default)]
 pub(super) struct MaterialPage {
-    open: Vec<OpenMaterial>,
-    front: Option<usize>,
+    pub(super) files: OpenFiles<MaterialFile>,
     pub(super) stage: Stage,
     shape: Shown,
 }
@@ -71,37 +57,16 @@ impl Shown {
 }
 
 impl MaterialPage {
-    /// Follows a file's move from `from` to `to` (or its folder's).
-    pub(super) fn moved(&mut self, from: &str, to: &str) {
-        for open in &mut self.open {
-            if super::table_page::follow_path(&mut open.path, from, to) {
-                let file = open.path.rsplit('/').next().unwrap_or(&open.path);
-                open.name = file.split('.').next().unwrap_or(file).to_string();
-            }
-        }
-    }
-
-    fn front_mut(&mut self) -> Option<&mut OpenMaterial> {
-        self.open.get_mut(self.front?)
-    }
-
     /// The material in front, to be seen as it is now.
     pub(super) fn seen(&self) -> Option<AssetId> {
-        self.open.get(self.front?)?.id
-    }
-
-    /// Whether the material in front has a change to undo (`back`) or redo.
-    pub(super) fn can_step(&self, back: bool) -> bool {
-        self.front
-            .and_then(|at| self.open.get(at))
-            .is_some_and(|open| open.steps.can(back))
+        self.files.front()?.id
     }
 }
 
 impl Editor {
     /// Opens the material at `path` in the project on its tab, in front.
     pub(super) fn open_material_file(&mut self, path: &str) {
-        if let Some(at) = self.material_page.open.iter().position(|o| o.path == path) {
+        if let Some(at) = self.material_page.files.find(path) {
             self.bring_material_forward(at);
             return;
         }
@@ -115,16 +80,9 @@ impl Editor {
             .and_then(|text| material_files::read(&text));
         match read {
             Ok(file) => {
-                self.material_page.open.push(OpenMaterial {
-                    unsaved: false,
-                    path: path.to_string(),
-                    name: entry.stem().to_string(),
-                    id: entry.id,
-                    file,
-                    steps: Steps::default(),
-                    used: UsedBy::default(),
-                });
-                self.bring_material_forward(self.material_page.open.len() - 1);
+                let named = (path, entry.stem());
+                let at = self.material_page.files.add(named, entry.id, file);
+                self.bring_material_forward(at);
             }
             Err(why) => self.message = Some(format!("Couldn't open {}: {why}", entry.name())),
         }
@@ -163,14 +121,9 @@ impl Editor {
     /// Undoes (`back`) or redoes a change to the material in front; what the
     /// status bar says.
     pub(super) fn step_material(&mut self, back: bool) -> String {
-        let Some(open) = self.material_page.front_mut() else {
-            return String::new();
-        };
-        let done = open.steps.step(back, &mut open.file);
-        open.unsaved |= done;
-        let name = open.name.clone();
+        let said = self.material_page.files.step(back);
         self.see_material();
-        super::steps::said(done, back, &name)
+        said
     }
 
     /// Saves the material in front; whether it's saved.
@@ -178,7 +131,7 @@ impl Editor {
         let Some(library) = &mut self.library else {
             return false;
         };
-        let Some(open) = self.material_page.front_mut() else {
+        let Some(open) = self.material_page.files.front_mut() else {
             return false;
         };
         let full = library.root().join(&open.path);
@@ -201,7 +154,7 @@ impl Editor {
 
     /// Has the material in front seen everywhere as it is now.
     fn see_material(&mut self) {
-        if let Some(open) = self.material_page.front_mut()
+        if let Some(open) = self.material_page.files.front_mut()
             && let Some(id) = open.id
         {
             self.material_looks
@@ -209,62 +162,19 @@ impl Editor {
         }
     }
 
-    /// Notes a change to the material in front as a step once it settles.
-    fn keep_material(&mut self, ui: &Ui, before: MaterialFile) {
-        let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
-        let Some(open) = self.material_page.front_mut() else {
-            return;
-        };
-        let changed = open.file != before;
-        open.unsaved |= changed;
-        open.steps.watch(before, &open.file, settled);
-        if changed {
-            self.see_material();
-        }
-    }
-
-    /// How many materials are open, each on its tab.
-    pub(super) fn materials_open(&self) -> usize {
-        self.material_page.open.len()
-    }
-
-    /// The material open at `at`: its place, its name and whether it has
-    /// changes not saved.
-    pub(super) fn material_open(&self, at: usize) -> Option<(&str, &str, bool)> {
-        self.material_page
-            .open
-            .get(at)
-            .map(|o| (o.path.as_str(), o.name.as_str(), o.unsaved))
-    }
-
-    /// Which open material is the one in front, when its tab is.
-    pub(super) fn material_front(&self) -> Option<usize> {
-        self.material_page
-            .front
-            .filter(|at| *at < self.material_page.open.len())
-    }
-
     /// Brings the open material `at` to the front, on its tab.
     pub(super) fn bring_material_forward(&mut self, at: usize) {
-        self.material_page.front = Some(at);
+        self.material_page.files.bring(at);
         self.in_front = Front::Material;
     }
 
     /// Closes the material open on `path`, if it is: it's seen as its file has
     /// it again.
     pub(super) fn close_material_at(&mut self, path: &str) {
-        let page = &mut self.material_page;
-        let Some(at) = page.open.iter().position(|o| o.path == path) else {
+        let Some(closed) = self.material_page.files.close(path) else {
             return;
         };
-        let closed = page.open.remove(at);
-        page.front = match page.front {
-            _ if page.open.is_empty() => None,
-            Some(front) if front > at => Some(front - 1),
-            Some(front) => Some(front.min(page.open.len() - 1)),
-            None => None,
-        };
-        if page.front.is_none() {
+        if self.material_page.files.front().is_none() {
             self.put_behind(Front::Material);
         }
         if let Some(id) = closed.id {
@@ -325,16 +235,22 @@ impl Editor {
     /// The right column on a material's page.
     pub(super) fn material_properties(&mut self, ui: &mut Ui, area: Rect) {
         ui.painter().rect_filled(area, 0.0, colour::PANEL);
-        let Some(at) = self.material_front() else {
+        let Some(name) = self
+            .material_page
+            .files
+            .front()
+            .map(|open| open.name.clone())
+        else {
             return;
         };
-        let name = self.material_page.open[at].name.clone();
         let head = frame::column_head(ui, area, "Properties", &name, "");
         let (moments, sounds) = (self.moment_choices(), self.sound_choices());
         let mut pictures = self.picture_choices();
         // The first's none, which a row has of its own.
         pictures.remove(0);
-        let open = &mut self.material_page.open[at];
+        let Some(open) = self.material_page.files.front_mut() else {
+            return;
+        };
         if let Some(library) = &self.library {
             open.used.look(library, &open.path, &open.name, "Material");
         }
@@ -358,7 +274,9 @@ impl Editor {
                 ui.add_space(size::CARD_GAP);
                 opened = open.used.card(ui);
             });
-        self.keep_material(ui, before);
+        if self.material_page.files.watch(ui, before) {
+            self.see_material();
+        }
         if let Some(path) = opened {
             let entry = self.library.as_ref().and_then(|l| l.at(&path)).cloned();
             if let Some(entry) = entry {

@@ -222,6 +222,7 @@ impl Editor {
         self.sounds.leave_project();
         self.moment_page = super::moment_page::MomentPage::default();
         self.material_page = super::material_page::MaterialPage::default();
+        self.model_page = super::model_page::ModelPage::default();
         self.in_front = Front::Level;
         self.tables.clear();
         self.flows.clear();
@@ -686,12 +687,8 @@ impl Editor {
             Kind::MadeSound => self.open_sound(&entry.path),
             Kind::Moment => self.open_moment(&entry.path),
             Kind::Material => self.open_material_file(&entry.path),
-            Kind::Model
-            | Kind::ModelPart
-            | Kind::Project
-            | Kind::Font
-            | Kind::Lines
-            | Kind::Other => {
+            Kind::Model => self.open_model(&entry.path),
+            Kind::ModelPart | Kind::Project | Kind::Font | Kind::Lines | Kind::Other => {
                 // Shown in the Library, picked.
                 self.library_panel.folder = entry
                     .path
@@ -761,11 +758,6 @@ impl Editor {
         let renaming =
             matches!(&self.library_panel.renaming, Some((path, ..)) if *path == entry.path);
         let mut outcome = TileOutcome::Nothing;
-        // A model has no page: it goes in the level.
-        let opens = || match is_model {
-            true => TileOutcome::Place,
-            false => TileOutcome::Open,
-        };
         if renaming {
             if let Some((_, typed, first)) = &mut self.library_panel.renaming {
                 let field = name_row.expand2(vec2(2.0, 2.0));
@@ -809,7 +801,7 @@ impl Editor {
         );
         ui.painter().rect_filled(dot, 2.0, kind_colour(entry.kind));
         let kind_words = Rect::from_min_max(pos2(dot.right() + 4.0, kind_row.top()), kind_row.max);
-        widgets::words(
+        widgets::words_cut(
             ui,
             kind_words,
             Align2::LEFT_CENTER,
@@ -827,7 +819,7 @@ impl Editor {
             }
         }
         if response.double_clicked() {
-            outcome = opens();
+            outcome = TileOutcome::Open;
         }
         if response.drag_started_by(egui::PointerButton::Primary) {
             egui::DragAndDrop::set_payload(ui.ctx(), Dragged::of(entry));
@@ -871,14 +863,18 @@ impl Editor {
                 Kind::MadeSound => Some("Open the sound"),
                 Kind::Moment => Some("Open the moment"),
                 Kind::Material => Some("Open the material"),
-                Kind::Model => Some("Place it in the level"),
+                Kind::Model => Some("Open the model"),
                 Kind::ModelPart | Kind::Project | Kind::Font | Kind::Lines | Kind::Other => None,
                 Kind::Conversation => Some("Open the conversation"),
             };
             if let Some(open) = open
                 && widgets::menu_row(ui, open, "").clicked()
             {
-                outcome = opens();
+                outcome = TileOutcome::Open;
+                ui.close();
+            }
+            if is_model && widgets::menu_row(ui, "Place it in the level", "").clicked() {
+                outcome = TileOutcome::Place;
                 ui.close();
             }
             if entry.kind == Kind::Sound
