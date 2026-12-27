@@ -1,0 +1,121 @@
+//! What pushes things without touching them. Each is a part of its own that
+//! answers [`Force`]: asked once a tick what it does to a body, whatever that
+//! is. A new one needs nothing else changed.
+
+use crate::body::{Key, Part};
+use crate::maths::{Bounds, M3, Place, S3, V3};
+
+/// A body as something that pushes it sees it.
+#[derive(Debug, Clone, Copy)]
+pub struct Who<'a> {
+    /// What it's called.
+    pub key: Key,
+    /// Its weight.
+    pub weight: f32,
+    /// Where its middle is.
+    pub at: Place,
+    /// How fast that goes.
+    pub moving: V3,
+    /// How fast it spins.
+    pub spinning: V3,
+    /// How far its farthest point is from its middle.
+    pub reach: f32,
+    /// What pulls it down as things are, its own share counted: a speed gained
+    /// a second.
+    pub pull: V3,
+    pub(crate) parts: &'a [crate::body::KeptPart],
+}
+
+impl Who<'_> {
+    /// Each part of it, where its middle is from the body's as the world's ways
+    /// lie, and how it's turned.
+    pub fn parts(&self) -> impl Iterator<Item = (&Part, V3, &M3)> {
+        self.parts.iter().map(|p| (&p.made, p.from, &p.table))
+    }
+
+    /// How fast the place `from` its middle goes.
+    pub fn speed_at(&self, from: V3) -> V3 {
+        self.moving + self.spinning.cross(from)
+    }
+
+    /// The box round it.
+    pub fn bounds(&self) -> Bounds {
+        self.parts
+            .iter()
+            .fold(Bounds::NONE, |all, p| all.with(&p.bounds))
+    }
+}
+
+/// What a force does to a body for a tick.
+///
+/// A push that changes as the body moves tells how, or what bobs would bob
+/// higher each time: `slows` and `spin_slows` are how much less it pushes for
+/// each unit a second faster, `firm` and `firm_turns` for each unit farther.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Felt {
+    /// The push, as it goes and stands now.
+    pub push: V3,
+    /// The twist about its middle.
+    pub twist: V3,
+    /// How much less push for each unit a second faster along each axis.
+    pub slows: S3,
+    /// How much less twist for each radian a second faster.
+    pub spin_slows: S3,
+    /// How much less push for each unit farther from where it is.
+    pub firm: S3,
+    /// How much less twist for each radian turned on.
+    pub firm_turns: S3,
+    /// How much heavier it makes it to move, and harder to turn by the same
+    /// share: water has to be moved too.
+    pub heavier: f32,
+    /// The world's own gravity doesn't pull it.
+    pub no_gravity: bool,
+}
+
+impl Felt {
+    /// Only pushed.
+    pub fn pushed(push: V3, twist: V3) -> Self {
+        Self {
+            push,
+            twist,
+            ..Self::default()
+        }
+    }
+
+    /// Both at once.
+    pub fn with(&self, other: &Self) -> Self {
+        Self {
+            push: self.push + other.push,
+            twist: self.twist + other.twist,
+            slows: self.slows.with(&other.slows),
+            spin_slows: self.spin_slows.with(&other.spin_slows),
+            firm: self.firm.with(&other.firm),
+            firm_turns: self.firm_turns.with(&other.firm_turns),
+            heavier: self.heavier + other.heavier,
+            no_gravity: self.no_gravity || other.no_gravity,
+        }
+    }
+
+    /// Whether it does nothing at all.
+    pub fn is_nothing(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// Something that pushes things.
+pub trait Force: std::fmt::Debug + Send + Sync {
+    /// The box it's felt in, or everywhere.
+    fn reaches(&self) -> Option<Bounds>;
+
+    /// What it does to a body now.
+    fn felt(&self, who: &Who<'_>) -> Felt;
+
+    /// One the same.
+    fn copy(&self) -> Box<dyn Force>;
+}
+
+impl Clone for Box<dyn Force> {
+    fn clone(&self) -> Self {
+        self.copy()
+    }
+}

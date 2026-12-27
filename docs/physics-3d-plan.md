@@ -2,7 +2,7 @@
 
 Bodies that fall, stack, roll, swing, float and break in three dimensions, worked out by Cascade's own engine, as its [2D physics](physics-plan.md) is. The project lead asked for the research and this plan (2026-12-27). It's made from five studies: how such engines are built and go wrong, what game makers suffer from in them, what makes physics feel good and repeat exactly, the sums with a working lab, and an engineer's design with trials of his own. A sixth then went over it looking for holes and found 19; two trials answered the worst of them, and the plan was changed for the rest.
 
-**Nothing here is started.** What the project lead has chosen, and what's left to choose, is at the end.
+What the project lead has chosen, and what's left to choose, is at the end.
 
 ## What it must be
 
@@ -11,6 +11,33 @@ Bodies that fall, stack, roll, swing, float and break in three dimensions, worke
 3. **The same everywhere.** One start gives the same end on every computer.
 4. **The same names.** What was learned in 2D holds in 3D: falls, moved by code, still; grip, bounce; push, knock; hinge, rope, weld. Of the 96 things game code can ask or do, 83 keep their name and meaning.
 5. **2D isn't touched by it.** Its tests, its noted numbers and its speed hold after every step.
+6. **Easy to add to.** The project lead has ideas for later that aren't settled yet, and being under water is part of them. So what's likely to grow (what pushes things, shapes, joints, the hero's ways of moving) is made of parts with one way in, and a new one needs no change to the rest.
+
+## Built to grow
+
+| What may grow | How it's made | Adding one |
+| --- | --- | --- |
+| **What pushes things:** gravity, wind, water, a pull, something not thought of yet | Each is a part of its own, asked once a tick what it does to a body: a push, a twist, how it slows it, how firmly it holds it to a height, and how much heavier it makes it to move | A file with the sums, and nothing else |
+| **Shapes** | Each answers the same few questions: its farthest point some way, its side facing some way, how much room it takes, its skin. One general way finds where any two of them touch; quick ways for common pairs are an extra | A file that answers them: it lands on everything at once |
+| **What holds things together** | Each joint readies itself, pushes and lets go, asked in turn by the solver | A file |
+| **What things are made of** | One record of grip, bounce, rolling, weight and what's not known yet, with a rule for how two meet | A line, with what it is when it isn't told |
+| **How the hero moves:** walking, swimming, flying, climbing | Ways of moving that share one body and one set of questions to the space | A file |
+| **The steps of a tick** | Written out one after another in one place, each handing plain lists to the next | Between two of them |
+
+- **Saved games say which make they are,** and an older one is read with what's new left as made.
+- **It has a crate of its own.** Sharing 2D's book-keeping was planned; it's copied and simplified instead, as 2D would otherwise have to follow every idea 3D has. The plain sums (sines, angles, square roots) are shared.
+- **Nothing in it knows about the game,** so it can be tried, timed and tested alone.
+
+### Under water
+
+Water comes near the start, not near the end, so that nothing is built that it doesn't fit:
+
+- **Floating** by how much of the shape is under the surface, cut exactly where the surface goes through it, pushed up at the middle of that part: so a crate rights itself, a plank lies flat and a boat heels.
+- **Drag** by the side the shape shows the water, each piece of skin for itself: a flat board sinks slowly and slides off sideways, a post dives.
+- **Being heavier to move,** as the water has to move too: without it, light things jump about.
+- **Currents,** and how deep something is, asked by game code: for pressure, breath, light and sound.
+- **The surface** is a question asked of the water ("how high here, now?"), flat as made, so waves can come later without changing the rest.
+- **The hero swims** with the same body he walks with, and climbs out where he can stand.
 
 ## What the studies found
 
@@ -45,32 +72,28 @@ Bodies that fall, stack, roll, swing, float and break in three dimensions, worke
 - 21 numbers of feel are held by tests at the end: how a post topples, a coin rings down, a wall stands, a door shuts, a crate is carried through a doorway.
 
 **Where it lives**
-- In the physics crate, beside 2D. The two share the book-keeping (what's there, near, awake, asleep, and told), as long as it stays simple: if 3D needs a branch in a shared file, that part is copied instead. Shapes and stepping are each their own.
-- A change that touches a shared file runs all of 2D's tests, fingerprints and timed cases, by turns with the version before.
+- In a crate of its own, `crates/physics3d`, sharing only plain sums with 2D's.
 - The hero's mover is in the crate, asking only it, so he can be tested without a game.
 
 ## The steps
 
 One pull request each. The hours are by the clock, worked out from how 2D went (17 in all), and are the hopeful end.
 
-### Milestone 1: something to look at (3 to 5 h)
+### Milestone 1: it stands, and it floats
 
-1. **The split.** Shared files apart from 2D's, with the ways 3D needs them to bend already in: several touches a pair, grip kept as an arrow, which triangle was touched. *Ends when:* all of 2D's tests and fingerprints hold, and its times within a twentieth.
-2. **Numbers and weight.** Places, turns, how hard things are to turn, spin. The checks run by hand on three kinds of computer from here on. *Ends when:* a flying plank, pole and coin keep their spin for a minute, and all three computers agree.
-3. **The bench.** Scenes that print their speed, depth, energy and time, and pictures of them without a 3D view: a sheet of twelve moments, and live on a page of its own with a camera, pause, one tick and slow. The library's numbers on the same scenes are known already. *Ends when:* the project lead watches a plank tumble.
+1. ✅ **Numbers, shapes and weight.** Places, turns, how hard things are to turn, spin; ball, pill and box. *Ends when:* a flying plank, pole and coin keep their spin for a minute.
+2. ✅ **Where they touch.** *Ends when:* it agrees with a slow, sure way on 100,000 pairs.
+3. ✅ **Falling and stacking,** with grip, rolling, bounce, locks and sleep. *Ends when:* a column of 20 stands; a brick wall of 40 by 15 stays within a centimetre; a hundred times the weight on one box sinks it under a centimetre; a log rolls downhill at its true pace; things of 10 cm stack ten high; something tilted and locked stays so.
+4. ⬜ **In the game, the least of it.** Things in a 3D level fall, moved by code or still, with a card each, and Play shows it. This is the bench: scenes are levels. **The project lead throws a ball at the wall.**
+5. ⬜ **What pushes things:** gravity of a place, wind, thick air, a pull, a blast, and water. *Ends when:* a thing half as heavy as water floats half under within 3%, and rests; a plank turned on edge lies down; a flat board sinks slower than one on edge; a new kind of push is added in a test without touching the crate.
 
-### Milestone 2: it stands (3 to 5 h)
+### Milestone 2: the riskiest things (9 to 14 h)
 
-4. **Where boxes, balls and pills touch.** *Ends when:* it agrees with a slow, sure way on 100,000 pairs.
-5. **Falling and stacking,** with grip, rolling, bounce, locks and sleep. *Ends when:* a column of 20 stands; a brick wall of 40 by 15 stays within a centimetre; a hundred times the weight on one box sinks it under a centimetre; a log rolls downhill at its true pace; things of 10 cm stack ten high; something tilted and locked stays so. **The project lead throws a ball at the wall.**
-
-### Milestone 3: the riskiest things (9 to 14 h)
-
-6. **Ground of triangles,** and joins between separate still things. *Ends when:* on level ground nothing hops over a millimetre at 2, 10 and 25 units a second, for four shapes; on valleys, creases and hills it goes as it does over the same ground cut finer; 100 floors of random boxes don't trip a box, a long box or a ball, and steps up to a centimetre pass smoothly; a crate across ice and grass.
-7. **Solids round points.** *Ends when:* 100,000 clouds of points each give a sound solid or a reason in words, and never hang; edges that pass 2 mm apart don't touch; 200 rocks come to rest in 6 seconds, timed while they fall too (the library's take 0.65 ms falling and 0.4 lying: a hard mark).
-8. **Fast and spinning things,** and the questions the hero needs: what's in the way, how deep, how near. *Ends when:* a thin wall and a single triangle each stop 50 of 50 balls and 50 of 50 spinning poles; 1,000 things dropped on rough ground, none lost.
-9. **The hero's feet:** slopes, stairs up and down, corners, edges, walls, pushing. *Ends when:* he stands an hour of ticks on every slope, on a crest and between two steep things, and climbs stairs at any angle at a steady pace. **The project lead walks a course.**
-10. **Speed.** *Ends when:* the numbers below.
+6. ⬜ **Ground of triangles,** and joins between separate still things. *Ends when:* on level ground nothing hops over a millimetre at 2, 10 and 25 units a second, for four shapes; on valleys, creases and hills it goes as it does over the same ground cut finer; 100 floors of random boxes don't trip a box, a long box or a ball, and steps up to a centimetre pass smoothly; a crate across ice and grass.
+7. ⬜ **Solids round points.** *Ends when:* 100,000 clouds of points each give a sound solid or a reason in words, and never hang; edges that pass 2 mm apart don't touch; 200 rocks come to rest in 6 seconds, timed while they fall too (the library's take 0.65 ms falling and 0.4 lying: a hard mark).
+8. ⬜ **Fast and spinning things,** and the questions the hero needs: what's in the way, how deep, how near. *Ends when:* a thin wall and a single triangle each stop 50 of 50 balls and 50 of 50 spinning poles; 1,000 things dropped on rough ground, none lost.
+9. ⬜ **The hero's feet:** slopes, stairs up and down, corners, edges, walls, pushing; and swimming, in and out of the water. *Ends when:* he stands an hour of ticks on every slope, on a crest and between two steep things, and climbs stairs at any angle at a steady pace. **The project lead walks a course.**
+10. ⬜ **Speed.** *Ends when:* the numbers below.
 
 ### The gate: ours, or the library
 
@@ -86,17 +109,13 @@ One pull request each. The hours are by the clock, worked out from how 2D went (
 | The hero | every scene, and the project lead's yes or nearly | |
 | Three kinds of computer | the same | |
 
-What fails gets one more try, four hours at most. After that it's a yes, or the library behind the same names. **25 hours without reaching the gate is an answer too.** With the library, 2D and 3D would feel different from each other, and 3D like other engines' games; the bench, the hero's rules, the names and everything after the gate would be kept.
-
-### 3D itself
-
-Levels, a view and models in 3D, picking and moving things in them. It's **a plan of its own** and isn't in the hours here: 10 to 20 more, at a guess. The physics is no use in a game before it. It can be built before, after or between milestones 1 to 3, by one builder at a time.
+What fails gets one more try, four hours at most. The project lead chose our own (2026-12-27), so the gate says what must be mended before going on, and asks him again only if something can't be.
 
 ### Milestone 4: in the game (9 to 14 h)
 
 11. **Asking the world:** lines, sweeps, what's in a shape, the nearest, room for something, a throw's path.
-12. **The hero whole:** carried and turned by what he stands on, shoved, crushed, crouching, swimming, flying, any way up.
-13. **Bodies in the game:** cards, files, undo, copies, children, visits to other levels.
+12. **The hero whole:** carried and turned by what he stands on, shoved, crushed, crouching, flying, any way up.
+13. **Bodies in the game, whole:** copies, children, visits to other levels, saved games, and everything on their cards.
 14. **Events, calls and nodes; zones, the mouse, the Trace part.**
 15. **The hero and his camera;** carrying and throwing.
 16. **Materials** seen and heard.
@@ -115,9 +134,9 @@ Levels, a view and models in 3D, picking and moving things in them. It's **a pla
 21. **Limbs and machines:** shoulders that lean and twist only so far, wheels that steer, and a strength for what code moves.
 22. **Made by hand:** limits dragged as arcs and cones; ready-made door, bridge, chain, cart, lift and crane.
 
-### Milestone 7: places that push, and things that break (2 to 4 h)
+### Milestone 7: more water, and things that break (3 to 5 h)
 
-23. **Areas:** gravity, pull, wind, thick air, still water, blasts with shelter.
+23. **More water:** waves, wakes and splashes, water that flows from place to place, holds that flood.
 24. **Breaking.**
 
 ### Milestone 8: bones (4 to 5 h)
@@ -131,11 +150,11 @@ Levels, a view and models in 3D, picking and moving things in them. It's **a pla
 28. **More than one core,** if a game needs over 1,000 awake: tried for two hours before it's promised.
 29. **Feel, a yard to play in, the words.** Then two rounds of reviews, for speed and for mistakes.
 
-**In all: 50 to 80 hours, and 3D itself besides.** 15 to 24 to the gate, 24 to 38 to the first game.
+**In all: 50 to 80 hours, and 3D itself besides.**
 
 ## Left out
 
-Driven vehicles with sprung wheels made for racing, sheets of cloth, waves, walking about inside a moving ship (nothing is built that stops it later), soft bodies, liquids. Solving a whole chain at once is the first thing to add if ropes stretch.
+Driven vehicles with sprung wheels made for racing, sheets of cloth, walking about inside a moving ship (nothing is built that stops it later), soft bodies, liquids. Solving a whole chain at once is the first thing to add if ropes stretch.
 
 ## How it most likely goes wrong, and what shows it early
 
@@ -145,13 +164,14 @@ Driven vehicles with sprung wheels made for racing, sheets of cloth, waves, walk
 | The hero right on the course and wrong in the hand | Rules in his mover that are there for one scene each |
 | Solids cost ten times what boxes do | More than one resting pair in twenty needing the slow search |
 | The time eaten a tenth at a time | The gate's timed scenes printed in every pull request |
-| Much breadth and no game | Two milestones without the project lead opening the bench |
-| 2D harmed on the way | Its fingerprints, in every pull request that touches a shared file |
+| Much breadth and no game | Two milestones without the project lead playing a level with it |
+| The parts that may grow cost speed for nothing | A new push, shape or joint that needs a change outside its own file: then the way in is wrong |
 
 ## Chosen by the project lead (2026-12-27)
 
 - **Cascade builds its own,** not the library, for ideas further on. The gate stays as the test that it's good enough.
 - **3D itself comes first,** starting with its view, which is mocked up before it's built.
+- **Easily added to later,** with being under water part of it: so it comes early.
 - **A project is 2D or 3D,** chosen as it's made in the launcher. Nothing holds both.
 
 ## Still to choose

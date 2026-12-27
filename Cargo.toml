@@ -17,6 +17,7 @@ render = { path = "crates/render" }
 game = { path = "crates/game" }
 sound = { path = "crates/sound" }
 physics = { path = "crates/physics" }
+physics3d = { path = "crates/physics3d" }
 
 # The window and frame loop, drawing with wgpu.
 eframe = { version = "0.36", features = ["persistence", "wgpu"] }

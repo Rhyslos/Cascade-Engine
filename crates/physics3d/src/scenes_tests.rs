@@ -1,0 +1,674 @@
+use super::*;
+use crate::body::Surface;
+use crate::shapes::Shape;
+use crate::touching::tests::Thrown;
+
+const TICK: f32 = 1.0 / 60.0;
+
+/// A space that pulls down so hard, where nothing sleeps.
+fn awake(gravity: f32) -> Space {
+    Space::new(Settings {
+        gravity: v3(0.0, -gravity, 0.0),
+        sleep_after: 1.0e9,
+        ..Settings::default()
+    })
+}
+
+fn still(shape: Shape, at: V3, turn: Turn) -> (Body, Vec<Part>) {
+    let body = Body {
+        kind: Kind::Still,
+        place: Place::at(at),
+        turn,
+        ..Body::default()
+    };
+    (body, vec![Part::new(shape)])
+}
+
+/// A floor with its top at 0, called 1.
+fn floor(space: &mut Space) {
+    let (body, parts) = still(
+        Shape::a_box(400.0, 2.0, 400.0),
+        v3(0.0, -1.0, 0.0),
+        Turn::NONE,
+    );
+    space.put(1, body, parts).unwrap();
+}
+
+fn body(at: V3) -> Body {
+    Body {
+        place: Place::at(at),
+        ..Body::default()
+    }
+}
+
+fn put(space: &mut Space, key: Key, at: V3, shape: Shape) {
+    space.put(key, body(at), vec![Part::new(shape)]).unwrap();
+}
+
+fn steps(space: &mut Space, seconds: f32) {
+    for _ in 0..(seconds * 60.0).round() as u32 {
+        space.step(TICK);
+    }
+}
+
+fn at(space: &Space, key: Key) -> V3 {
+    space.state(key).unwrap().place.near()
+}
+
+/// The fastest anything goes, turning counted.
+fn fastest(space: &Space) -> f32 {
+    let speeds = space.keys().map(|k| {
+        let s = space.state(k).unwrap();
+        s.moving.length().max(0.5 * s.spinning.length())
+    });
+    speeds.fold(0.0, f32::max)
+}
+
+#[test]
+fn a_crate_falls_as_fast_as_it_should_and_lands_flat() {
+    let mut space = awake(20.0);
+    floor(&mut space);
+    put(
+        &mut space,
+        2,
+        v3(0.0, 10.5, 0.0),
+        Shape::a_box(1.0, 1.0, 1.0),
+    );
+    steps(&mut space, 0.5);
+    let fallen = 10.5 - at(&space, 2).y;
+    assert!((fallen - 2.5).abs() < 0.02, "{fallen}");
+    steps(&mut space, 2.0);
+    let end = at(&space, 2);
+    assert!((end.y - 0.5).abs() < 0.002, "{end:?}");
+    assert!(end.x.abs() < 1.0e-3 && end.z.abs() < 1.0e-3, "{end:?}");
+    assert!(fastest(&space) < 0.001, "{}", fastest(&space));
+    let turn = space.state(2).unwrap().turn;
+    assert!(turn.v.length() < 1.0e-3);
+}
+
+#[test]
+fn a_column_of_twenty_stands() {
+    for (gravity, high) in [(10.0, 20), (20.0, 20), (50.0, 12)] {
+        let mut space = awake(gravity);
+        floor(&mut space);
+        for n in 0..high {
+            let off = if n % 2 == 0 { 0.0 } else { 0.02 };
+            let place = v3(off, 0.5 + n as f32, 0.0);
+            put(&mut space, 10 + n, place, Shape::a_box(1.0, 1.0, 1.0));
+        }
+        steps(&mut space, 20.0);
+        let top = at(&space, 9 + high);
+        assert!(
+            (top.y - (high as f32 - 0.5)).abs() < 0.08 && top.x.abs() < 0.3,
+            "at {gravity}: {top:?}"
+        );
+        assert!(fastest(&space) < 0.05, "at {gravity}: {}", fastest(&space));
+    }
+}
+
+#[test]
+fn a_brick_wall_stays_in_line() {
+    let mut space = awake(20.0);
+    floor(&mut space);
+    let brick = Shape::a_box(1.0, 0.5, 0.5);
+    let (wide, high) = (40, 15);
+    for row in 0..high {
+        for n in 0..wide {
+            let x = n as f32 + if row % 2 == 0 { 0.0 } else { 0.5 };
+            let key = 100 + row * wide + n;
+            let y = 0.25 + 0.5 * row as f32;
+            put(&mut space, key, v3(x, y, 0.0), brick.clone());
+        }
+    }
+    steps(&mut space, 15.0);
+    let mut worst = 0.0f32;
+    for row in 0..high {
+        for n in 0..wide {
+            worst = worst.max(at(&space, 100 + row * wide + n).z.abs());
+        }
+    }
+    assert!(worst < 0.01, "{worst} out of line");
+    assert!(fastest(&space) < 0.005, "{}", fastest(&space));
+}
+
+#[test]
+fn a_heavy_thing_on_a_light_one_doesnt_crush_it() {
+    let mut space = awake(10.0);
+    floor(&mut space);
+    put(
+        &mut space,
+        2,
+        v3(0.0, 0.5, 0.0),
+        Shape::a_box(1.0, 1.0, 1.0),
+    );
+    let mut heavy = Part::new(Shape::a_box(1.0, 1.0, 1.0));
+    heavy.weight = 100.0;
+    space.put(3, body(v3(0.0, 1.5, 0.0)), vec![heavy]).unwrap();
+    steps(&mut space, 5.0);
+    let sunk = 1.5 - at(&space, 3).y;
+    assert!(sunk < 0.01, "{sunk}");
+}
+
+#[test]
+fn a_ball_rolls_down_at_its_true_pace_and_goes_on_level() {
+    let lean = 10.0f32.to_radians();
+    let mut space = awake(10.0);
+    let turn = Turn::about(v3(0.0, 0.0, 1.0), -lean);
+    let down = turn.turn(v3(1.0, 0.0, 0.0));
+    let out = turn.turn(V3::UP);
+    let (body_, mut parts) = still(Shape::a_box(400.0, 2.0, 20.0), out * -1.0, turn);
+    parts[0].surface.rolls = 0.0;
+    space.put(1, body_, parts).unwrap();
+    let mut ball = Part::new(Shape::ball(0.5));
+    ball.surface.rolls = 0.0;
+    space.put(2, body(out * 0.5), vec![ball]).unwrap();
+    steps(&mut space, 3.0);
+    let speed = space.state(2).unwrap().moving.dot(down);
+    let want = 10.0 * 3.0 * lean.sin() / 1.4;
+    assert!((speed / want - 1.0).abs() < 0.003, "{speed} {want}");
+}
+
+#[test]
+fn a_log_rolls_down_at_its_true_pace() {
+    let lean = 8.0f32.to_radians();
+    let mut space = awake(20.0);
+    let turn = Turn::about(v3(0.0, 0.0, 1.0), -lean);
+    let (down, out) = (turn.turn(v3(1.0, 0.0, 0.0)), turn.turn(V3::UP));
+    let (body_, mut parts) = still(Shape::a_box(400.0, 2.0, 40.0), out * -1.0, turn);
+    parts[0].surface.rolls = 0.0;
+    space.put(1, body_, parts).unwrap();
+    let mut log = Part::new(Shape::Pill {
+        half: 1.5,
+        round: 0.3,
+    });
+    log.surface.rolls = 0.0;
+    let bulk = log.shape.solid().bulk();
+    let across = Turn::about(v3(1.0, 0.0, 0.0), std::f32::consts::FRAC_PI_2);
+    let laid = Body {
+        turn: turn.then(across),
+        ..body(out * 0.3)
+    };
+    space.put(2, laid, vec![log]).unwrap();
+    steps(&mut space, 3.0);
+    let s = space.state(2).unwrap();
+    let speed = s.moving.dot(down);
+    let share = 1.0 + bulk.hard.0[1] / (bulk.size * 0.3 * 0.3);
+    let want = 20.0 * 3.0 * lean.sin() / share;
+    assert!((speed / want - 1.0).abs() < 0.01, "{speed} {want}");
+    assert!(s.moving.z.abs() < 0.02, "straight: {:?}", s.moving);
+}
+
+#[test]
+fn a_ball_sent_off_and_one_spun_on_the_spot_both_come_to_rest() {
+    let mut space = Space::new(Settings::default());
+    floor(&mut space);
+    put(&mut space, 2, v3(0.0, 0.5, 0.0), Shape::ball(0.5));
+    put(&mut space, 3, v3(0.0, 0.5, 9.0), Shape::ball(0.5));
+    space.set_moving(2, v3(3.0, 0.0, 0.0), V3::ZERO);
+    space.set_moving(3, V3::ZERO, v3(0.0, 10.0, 0.0));
+    steps(&mut space, 1.0);
+    assert!(at(&space, 2).x > 1.5);
+    steps(&mut space, 30.0);
+    assert!(!space.state(2).unwrap().awake, "{:?}", space.state(2));
+    assert!(!space.state(3).unwrap().awake, "{:?}", space.state(3));
+}
+
+#[test]
+fn a_plate_slid_and_spun_skates_as_far_as_a_real_one() {
+    let mut space = awake(10.0);
+    floor(&mut space);
+    let mut plate = Part::new(Shape::a_box(1.0, 0.1, 1.0));
+    plate.surface.grip = 0.6;
+    space.put(2, body(v3(0.0, 0.05, 0.0)), vec![plate]).unwrap();
+    space.set_moving(2, v3(5.0, 0.0, 0.0), v3(0.0, 10.0, 0.0));
+    steps(&mut space, 4.0);
+    // Worked out grain by grain, a real one goes 2.84.
+    let far = at(&space, 2).x;
+    assert!((far / 2.84 - 1.0).abs() < 0.03, "{far}");
+}
+
+#[test]
+fn a_crate_on_a_slope_stays_if_it_grips_and_slides_if_it_doesnt() {
+    let lean = 30.0f32.to_radians();
+    for (grip, stays) in [(0.7, true), (0.4, false)] {
+        let mut space = awake(20.0);
+        let turn = Turn::about(v3(0.0, 0.0, 1.0), -lean);
+        let (down, out) = (turn.turn(v3(1.0, 0.0, 0.0)), turn.turn(V3::UP));
+        let (body_, mut parts) = still(Shape::a_box(400.0, 2.0, 20.0), out * -1.0, turn);
+        parts[0].surface.grip = grip;
+        space.put(1, body_, parts).unwrap();
+        let mut one = Part::new(Shape::a_box(1.0, 1.0, 1.0));
+        one.surface.grip = grip;
+        let leans = Body {
+            turn,
+            ..body(out * 0.5)
+        };
+        space.put(2, leans, vec![one]).unwrap();
+        steps(&mut space, 0.5);
+        let from = at(&space, 2).dot(down);
+        steps(&mut space, 20.0 * if stays { 1.0 } else { 0.05 });
+        let far = at(&space, 2).dot(down) - from;
+        if stays {
+            assert!(far.abs() < 0.001, "crept {far}");
+        } else {
+            let faster = 20.0 * (lean.sin() - grip * lean.cos());
+            let want = faster * (0.5 * 1.0 + 0.5);
+            assert!((far / want - 1.0).abs() < 0.05, "{far} {want}");
+        }
+    }
+}
+
+#[test]
+fn a_ball_bounces_back_as_high_as_it_should() {
+    for (bounce, high) in [(1.0, 4.0), (0.5, 1.0), (0.0, 0.0)] {
+        let mut space = awake(20.0);
+        floor(&mut space);
+        let mut ball = Part::new(Shape::ball(0.5));
+        ball.surface.bounce = bounce;
+        space.put(2, body(v3(0.0, 4.5, 0.0)), vec![ball]).unwrap();
+        let mut best = 0.0f32;
+        let mut turned = false;
+        for _ in 0..180 {
+            space.step(TICK);
+            turned |= space.state(2).unwrap().moving.y > 0.1;
+            if turned {
+                best = best.max(at(&space, 2).y - 0.5);
+            }
+        }
+        assert!((best - high).abs() < 0.15, "{bounce}: {best}");
+    }
+}
+
+#[test]
+fn a_bouncy_crate_landing_flat_comes_up_flat() {
+    let mut space = awake(20.0);
+    floor(&mut space);
+    let mut one = Part::new(Shape::a_box(1.0, 1.0, 1.0));
+    one.surface.bounce = 0.5;
+    space.put(2, body(v3(0.0, 4.5, 0.0)), vec![one]).unwrap();
+    steps(&mut space, 0.9);
+    let s = space.state(2).unwrap();
+    let want = 0.5 * (2.0f32 * 20.0 * 4.0).sqrt() - 20.0 * (0.9 - 0.4f32.sqrt());
+    assert!((s.moving.y - want).abs() < 0.2, "{want} {s:?}");
+    assert!(s.spinning.length() < 0.05, "{s:?}");
+}
+
+#[test]
+fn small_things_stack_ten_high() {
+    let mut space = awake(20.0);
+    floor(&mut space);
+    for n in 0..10 {
+        let place = v3(0.0, 0.05 + 0.1 * n as f32, 0.0);
+        put(&mut space, 10 + n, place, Shape::a_box(0.1, 0.1, 0.1));
+    }
+    steps(&mut space, 5.0);
+    let top = at(&space, 19);
+    assert!((top.y - 0.95).abs() < 0.02 && top.x.abs() < 0.02, "{top:?}");
+}
+
+#[test]
+fn something_tilted_and_locked_stays_so() {
+    let mut space = awake(20.0);
+    floor(&mut space);
+    let turn = Turn::about(v3(0.3, 0.2, 1.0), 0.5);
+    let one = Body {
+        turn,
+        turn_locks: [true; 3],
+        ..body(v3(0.0, 1.5, 0.0))
+    };
+    space
+        .put(2, one, vec![Part::new(Shape::a_box(1.0, 1.0, 1.0))])
+        .unwrap();
+    // One that turns about up alone, knocked off its middle.
+    let one = Body {
+        turn_locks: [true, false, true],
+        ..body(v3(5.0, 0.5, 0.0))
+    };
+    space
+        .put(3, one, vec![Part::new(Shape::a_box(1.0, 1.0, 1.0))])
+        .unwrap();
+    space.knock(3, v3(2.0, 0.0, 0.0), Some(Place::new(4.5, 0.9, 0.4)));
+    steps(&mut space, 4.0);
+    let s = space.state(2).unwrap();
+    assert!((s.turn.v - turn.v).length() < 1.0e-6, "{s:?}");
+    assert!(s.moving.length() < 0.001, "{s:?}");
+    let up = space.state(3).unwrap().turn.turn(V3::UP);
+    assert!((up - V3::UP).length() < 1.0e-5, "{up:?}");
+    assert!(space.state(3).unwrap().turn.v.y.abs() > 0.01, "it turned");
+}
+
+#[test]
+fn what_lies_still_sleeps_and_wakes_when_its_struck() {
+    let mut space = Space::new(Settings::default());
+    floor(&mut space);
+    for n in 0..3 {
+        let place = v3(0.0, 0.5 + n as f32, 0.0);
+        put(&mut space, 10 + n, place, Shape::a_box(1.0, 1.0, 1.0));
+    }
+    steps(&mut space, 2.0);
+    assert_eq!(space.awake().count(), 0);
+    assert_eq!(space.touching(11), [10, 12]);
+    let print = space.fingerprint();
+    steps(&mut space, 2.0);
+    assert_eq!(print, space.fingerprint());
+    put(&mut space, 20, v3(-4.0, 0.5, 0.0), Shape::ball(0.5));
+    space.set_moving(20, v3(10.0, 0.0, 0.0), V3::ZERO);
+    let mut woke = Vec::new();
+    let mut hits = 0;
+    for _ in 0..60 {
+        let report = space.step(TICK);
+        woke.extend(report.woke.iter().copied());
+        hits += report
+            .hits
+            .iter()
+            .filter(|h| (h.a, h.b) == (10, 20))
+            .count();
+    }
+    assert!(woke.contains(&10) && woke.contains(&12), "{woke:?}");
+    assert!(hits > 0);
+}
+
+#[test]
+fn taking_away_what_holds_things_up_lets_them_fall() {
+    let mut space = Space::new(Settings::default());
+    floor(&mut space);
+    put(
+        &mut space,
+        2,
+        v3(0.0, 0.5, 0.0),
+        Shape::a_box(1.0, 1.0, 1.0),
+    );
+    put(
+        &mut space,
+        3,
+        v3(0.0, 1.5, 0.0),
+        Shape::a_box(1.0, 1.0, 1.0),
+    );
+    steps(&mut space, 2.0);
+    assert!(!space.state(3).unwrap().awake);
+    space.remove(2);
+    let ended = space.step(TICK).ended.clone();
+    assert_eq!(ended, [(1, 2), (2, 3)]);
+    steps(&mut space, 2.0);
+    assert!((at(&space, 3).y - 0.5).abs() < 0.01);
+}
+
+#[test]
+fn a_lift_carries_and_a_door_shoves() {
+    let mut space = awake(20.0);
+    floor(&mut space);
+    let moved = |at: V3| Body {
+        kind: Kind::Moved,
+        ..body(at)
+    };
+    let lift = Part::new(Shape::a_box(3.0, 0.2, 3.0));
+    space.put(5, moved(v3(0.0, 0.1, 0.0)), vec![lift]).unwrap();
+    put(
+        &mut space,
+        6,
+        v3(0.5, 0.7, 0.0),
+        Shape::a_box(1.0, 1.0, 1.0),
+    );
+    let door = Part::new(Shape::a_box(0.2, 2.0, 2.0));
+    space.put(7, moved(v3(10.0, 1.0, 0.0)), vec![door]).unwrap();
+    put(
+        &mut space,
+        8,
+        v3(11.0, 0.5, 0.0),
+        Shape::a_box(1.0, 1.0, 1.0),
+    );
+    for n in 1..=120 {
+        let t = n as f32 / 60.0;
+        space.glide(5, Place::at(v3(t, 0.1 + t, 0.0)), Turn::NONE);
+        space.glide(7, Place::at(v3(10.0 + t, 1.0, 0.0)), Turn::NONE);
+        space.step(TICK);
+    }
+    let on = at(&space, 6);
+    assert!(
+        (on.y - 2.7).abs() < 0.02 && (on.x - 2.5).abs() < 0.05,
+        "{on:?}"
+    );
+    let shoved = at(&space, 8);
+    assert!(shoved.x > 12.55, "{shoved:?}");
+}
+
+#[test]
+fn what_turns_by_hand_carries_round() {
+    let mut space = awake(20.0);
+    let table = Body {
+        kind: Kind::Moved,
+        ..body(V3::ZERO)
+    };
+    let part = Part::new(Shape::a_box(10.0, 0.2, 10.0));
+    space.put(5, table, vec![part]).unwrap();
+    put(
+        &mut space,
+        6,
+        v3(2.0, 0.6, 0.0),
+        Shape::a_box(1.0, 1.0, 1.0),
+    );
+    steps(&mut space, 0.5);
+    for n in 1..=120 {
+        let turn = Turn::about(V3::UP, n as f32 / 120.0);
+        space.glide(5, Place::default(), turn);
+        space.step(TICK);
+    }
+    let end = at(&space, 6);
+    let want = Turn::about(V3::UP, 1.0).turn(v3(2.0, 0.6, 0.0));
+    assert!((end - want).length() < 0.05, "{end:?} {want:?}");
+}
+
+#[test]
+fn fast_things_never_skip_past_a_thin_wall() {
+    let mut thrown = Thrown(31);
+    for n in 0..50 {
+        let mut space = awake(20.0);
+        let (wall, parts) = still(Shape::a_box(0.05, 20.0, 20.0), V3::ZERO, Turn::NONE);
+        space.put(1, wall, parts).unwrap();
+        let from = v3(-8.0, thrown.from(-2.0, 2.0), thrown.from(-2.0, 2.0));
+        put(&mut space, 2, from, Shape::ball(0.1));
+        let fast = v3(
+            thrown.from(50.0, 390.0),
+            thrown.from(-20.0, 20.0),
+            thrown.from(-20.0, 20.0),
+        );
+        space.set_moving(2, fast, V3::ZERO);
+        steps(&mut space, 0.5);
+        assert!(
+            at(&space, 2).x < 0.0,
+            "{n}: {:?} at {fast:?}",
+            at(&space, 2)
+        );
+    }
+}
+
+/// Things of every kind thrown in a heap.
+fn heap(space: &mut Space, many: u64, thrown: &mut Thrown) {
+    floor(space);
+    for n in 0..many {
+        let place = v3(
+            thrown.from(-3.0, 3.0),
+            1.0 + 0.25 * n as f32,
+            thrown.from(-3.0, 3.0),
+        );
+        let shape = match n % 4 {
+            0 => Shape::ball(thrown.from(0.2, 0.5)),
+            1 => Shape::Pill {
+                half: 0.4,
+                round: thrown.from(0.15, 0.3),
+            },
+            _ => Shape::a_box(
+                thrown.from(0.3, 1.2),
+                thrown.from(0.3, 1.0),
+                thrown.from(0.3, 1.0),
+            ),
+        };
+        let mut part = Part::new(shape);
+        part.surface = Surface {
+            bounce: if n % 7 == 0 { 0.4 } else { 0.0 },
+            ..Surface::default()
+        };
+        let one = Body {
+            turn: thrown.turn(),
+            ..body(place)
+        };
+        space.put(100 + n, one, vec![part]).unwrap();
+    }
+}
+
+#[test]
+fn a_heap_comes_to_rest_and_sleeps_and_nothing_is_lost() {
+    let mut space = Space::new(Settings::default());
+    heap(&mut space, 150, &mut Thrown(8));
+    for _ in 0..60 * 60 {
+        assert!(space.step(TICK).lost.is_empty());
+    }
+    let low = space
+        .keys()
+        .filter(|k| *k > 1)
+        .map(|k| space.state(k).unwrap().middle.y)
+        .fold(f64::INFINITY, f64::min);
+    assert!(low > 0.1, "nothing's in the floor: {low}");
+    let up: Vec<_> = space
+        .awake()
+        .map(|k| (k, space.state(k).unwrap()))
+        .collect();
+    assert!(up.is_empty(), "{up:#?}");
+}
+
+#[test]
+fn four_at_a_time_and_one_by_one_go_the_same_way() {
+    let run = |one_by_one: bool| {
+        let mut space = Space::new(Settings {
+            one_by_one,
+            ..Settings::default()
+        });
+        heap(&mut space, 80, &mut Thrown(3));
+        steps(&mut space, 5.0);
+        space.fingerprint()
+    };
+    assert_eq!(run(false), run(true));
+}
+
+#[test]
+fn put_back_as_it_was_it_goes_the_same_way_again() {
+    let mut space = Space::new(Settings::default());
+    heap(&mut space, 60, &mut Thrown(4));
+    steps(&mut space, 1.5);
+    let mut other = space.clone();
+    steps(&mut space, 3.0);
+    steps(&mut other, 3.0);
+    assert_eq!(space.fingerprint(), other.fingerprint());
+}
+
+/// The same number on every computer this is tested on. It changes when how
+/// things move is changed on purpose, and never otherwise.
+#[test]
+fn it_goes_the_same_way_on_every_computer() {
+    let mut space = Space::new(Settings::default());
+    heap(&mut space, 80, &mut Thrown(5));
+    steps(&mut space, 6.0);
+    assert_eq!(space.fingerprint(), 5_084_392_266_368_654_469);
+}
+
+#[test]
+fn every_tick_rate_ends_much_the_same() {
+    for ticks in [10.0, 30.0, 60.0, 144.0, 240.0f32] {
+        let mut space = awake(20.0);
+        floor(&mut space);
+        for n in 0..8 {
+            let place = v3(0.0, 0.6 + 1.1 * n as f32, 0.0);
+            put(&mut space, 10 + n, place, Shape::a_box(1.0, 1.0, 1.0));
+        }
+        for _ in 0..(ticks * 5.0) as u32 {
+            space.step(1.0 / ticks);
+        }
+        let top = at(&space, 17);
+        assert!((top.y - 7.5).abs() < 0.02, "at {ticks}: {top:?}");
+    }
+}
+
+/// Air blown sideways, slowing what goes as fast as it: a force the crate
+/// knows nothing of.
+#[derive(Debug, Clone)]
+struct Fan {
+    room: Bounds,
+    blows: V3,
+    thick: f32,
+}
+
+impl Force for Fan {
+    fn reaches(&self) -> Option<Bounds> {
+        Some(self.room)
+    }
+
+    fn felt(&self, who: &Who<'_>) -> Felt {
+        Felt {
+            push: (self.blows - who.moving) * self.thick,
+            slows: S3([self.thick, self.thick, self.thick, 0.0, 0.0, 0.0]),
+            no_gravity: true,
+            ..Felt::default()
+        }
+    }
+
+    fn copy(&self) -> Box<dyn Force> {
+        Box::new(self.clone())
+    }
+}
+
+#[test]
+fn something_new_that_pushes_things_needs_nothing_else_changed() {
+    let mut space = Space::new(Settings::default());
+    put(&mut space, 2, V3::ZERO, Shape::ball(0.5));
+    put(&mut space, 3, v3(50.0, 0.0, 0.0), Shape::ball(0.5));
+    let fan = Fan {
+        room: Bounds::new(v3(-20.0, -20.0, -20.0), v3(20.0, 20.0, 20.0)),
+        blows: v3(2.0, 0.0, 0.0),
+        // Far stiffer than a small step could take done simply.
+        thick: 5_000.0,
+    };
+    space.put_force(1, Box::new(fan));
+    steps(&mut space, 1.0);
+    let (inside, outside) = (space.state(2).unwrap(), space.state(3).unwrap());
+    assert!(
+        (inside.moving - v3(2.0, 0.0, 0.0)).length() < 0.01,
+        "{inside:?}"
+    );
+    assert!((outside.moving.y + 20.0).abs() < 0.1, "{outside:?}");
+    assert!(space.take_force(1));
+    steps(&mut space, 0.5);
+    assert!(space.state(2).unwrap().moving.y < -9.0, "falls again");
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_crates_in_a_heap() {
+    for (many, most_ms) in [(300u64, 1.5), (1_000, 4.0)] {
+        let mut space = awake(20.0);
+        floor(&mut space);
+        let mut thrown = Thrown(1);
+        let side = (many as f32 / 10.0).sqrt().ceil() as u64;
+        for n in 0..many {
+            let (x, y, z) = (n % side, n / (side * side), n / side % side);
+            let place = v3(
+                x as f32 * 1.05 + thrown.from(-0.02, 0.02),
+                0.6 + 1.1 * y as f32,
+                z as f32 * 1.05 + thrown.from(-0.02, 0.02),
+            );
+            put(&mut space, 10 + n, place, Shape::a_box(1.0, 1.0, 1.0));
+        }
+        let mut took: Vec<f64> = (0..300)
+            .map(|_| {
+                let start = std::time::Instant::now();
+                space.step(TICK);
+                start.elapsed().as_secs_f64() * 1.0e3
+            })
+            .collect();
+        took.sort_by(f64::total_cmp);
+        let counts = space.counts();
+        println!(
+            "scale | {many} crates awake in 3D, {} points | {:.2} ms a tick, {:.2} the slowest (budget {most_ms} ms)",
+            counts.points, took[150], took[299]
+        );
+    }
+}

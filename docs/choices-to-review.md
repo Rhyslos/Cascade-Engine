@@ -1349,3 +1349,7 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Dragging the thing itself slides it over the level at its height,** once it's picked; otherwise a drag draws a box, so the floor never moves by mistake. *Alternative:* whatever's under the mouse moves.
 - **Size has a dot on each side of a shape,** which makes it measure more that way, both sides alike and up from its foot; the middle dot is its whole size. *Alternative:* only the whole size.
 - **End stands what's picked on what's under it.**
+- **3D's gravity is 20 as made,** where 2D has 50: at 50 everything looks a fifth of its size. *Alternative:* 50 in both.
+- **Nothing goes faster than 400 metres a second or spins more than 200 radians a second** (32 turns). *Alternative:* no limit, at the risk of something stuck in a wall flying off.
+- **Balls and logs slow down by themselves** a little, as on short grass, so they come to rest. *Alternative:* rolling for ever unless told.
+- **3D's physics has a crate of its own,** and shares only plain sums with 2D's, so that new ideas in one never touch the other. *Alternative:* one shared book-keeping, less code.

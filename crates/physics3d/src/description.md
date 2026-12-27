@@ -1,0 +1,30 @@
+# physics3d/src
+
+## Already here, use it
+
+- **Places, ways, turns, tables and boxes in 3D:** `maths.rs`; its plain sums (sines, angles, square roots) are `physics::maths`'s
+- **A new shape:** answer `Convex` (`shapes.rs`), and it lands on everything else at once
+- **Something new that pushes things:** answer `Force` (`forces.rs`), and give it to `Space::put_force`
+- **How far apart two shapes are, and what one meets as it moves:** `far_apart` and `cast` (`general.rs`)
+- **Finding what's near a place among many boxes:** `Tree` (`tree.rs`)
+- **Putting bodies in, stepping them and hearing what happened:** `Space` (`space.rs`)
+
+## The files
+
+| File | What it's for |
+| --- | --- |
+| `lib.rs` | What the crate offers. |
+| `maths.rs` | Places kept finely, ways, turns, tables, and boxes. |
+| `shapes.rs` | Balls, pills, boxes, and any other solid that answers `Convex`: how big and heavy each is, where its middle is and how hard it is to turn. |
+| `spinning.rs` | Carrying a spin on, so long things tumble as real ones do. |
+| `touching.rs` | Where two shapes touch: which way, and at up to four named points. The quick ways for balls and pills. |
+| `boxes.rs` | Where two boxes touch. |
+| `general.rs` | Where any two solids touch, how far apart they are, and what one meets as it moves. |
+| `body.rs` | What a body and its parts are told to be, and what's kept of them. |
+| `forces.rs` | What pushes things without touching them, asked once a tick what it does to each. |
+| `space.rs` | The space bodies are in: putting them in, changing them, one step from start to end, sleep, and what's told after. Start here. |
+| `solver.rs` | One tick's pushes worked out in small steps: contacts, one or four at a time to the last bit the same, bounces, and the order they go in. |
+| `lanes.rs` | One number, or four worked on together, so the solver is written once. |
+| `tree.rs` | A tree of boxes, for finding what's near. |
+| `scenes_tests.rs` | Whole scenes with known answers: stacks, slopes, rolling, skating, bounces, lifts, fast things, one noted fingerprint for every computer, and the scale check. |
+| `soak_tests.rs` | Random things done to random bodies for a long while. |

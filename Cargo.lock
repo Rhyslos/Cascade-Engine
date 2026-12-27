@@ -3141,6 +3141,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "physics3d"
+version = "0.0.1"
+dependencies = [
+ "physics",
+ "proptest",
+ "wide",
+]
+
+[[package]]
 name = "pin-project"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
