@@ -192,6 +192,9 @@ struct File {
     /// The same in a 3D game.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pull: Option<crate::in3d::V3>,
+    /// How long wind and waves have gone on, in seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    blown: Option<f64>,
     #[serde(default, rename = "entity")]
     entities: Vec<Saved>,
 }
@@ -1637,6 +1640,7 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
         },
         gravity: played.and(world.gravity_by_code()),
         pull: played.and(world.pull3),
+        blown: played.map(|_| world.area_time),
         entities,
     };
     (file, order)
@@ -2693,6 +2697,9 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
     }
     if let Some(pull) = file.pull {
         world.set_gravity3(pull);
+    }
+    if let Some(blown) = file.blown.filter(|t| (0.0..1.0e9).contains(t)) {
+        world.area_time = blown;
     }
     Ok((world, ids))
 }

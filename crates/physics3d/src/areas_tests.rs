@@ -269,7 +269,7 @@ fn deep_is_told_only_in_the_water() {
 struct Slope(f32);
 
 impl Surface for Slope {
-    fn high(&self, at: Place, _: f64) -> (f64, V3) {
+    fn high(&self, at: Place, _: f64, _: f32) -> (f64, V3) {
         let up = v3(-self.0, 1.0, 0.0).unit_or(V3::UP);
         (at.x * f64::from(self.0), up)
     }

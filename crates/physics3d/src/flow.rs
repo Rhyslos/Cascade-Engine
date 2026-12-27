@@ -18,7 +18,7 @@ const CLINGS: f32 = 0.04;
 /// down that hardly move.
 const SWIRLS: f32 = 0.8;
 /// How fast waves carry off what bobs in a surface, in units a second.
-const WAVES: f32 = 1.0;
+const WAVES: f32 = 2.0;
 /// How much of the water in its way goes along with something.
 const GOES_ALONG: f32 = 0.5;
 
@@ -233,8 +233,15 @@ impl Under {
 
     /// What holds it up in something weighing `heavy` a cubic unit, where
     /// `pull` is how things fall: how firmly, too, as it goes up and down and
-    /// heels.
-    pub(crate) fn held_up(&self, level: &Level, heavy: f32, pull: V3) -> Felt {
+    /// heels; `goes` and `spins` are how fast it does past the water, which
+    /// carries some of that off in waves.
+    pub(crate) fn held_up(
+        &self,
+        level: &Level,
+        heavy: f32,
+        pull: V3,
+        [goes, spins]: [V3; 2],
+    ) -> Felt {
         let up = pull * -heavy;
         let middle = self.middle();
         let push = up * self.room;
@@ -253,10 +260,16 @@ impl Under {
             heavier: heavy * GOES_ALONG * self.room,
             ..Felt::default()
         }
-        .with(&Felt {
-            slows: S3::squared(level.up, bobs * self.flat),
-            spin_slows: S3(self.spread.0.map(|v| v * bobs)),
-            ..Felt::default()
+        .with(&{
+            let slows = S3::squared(level.up, bobs * self.flat);
+            let spin_slows = S3(self.spread.0.map(|v| v * bobs));
+            Felt {
+                push: -slows.of(goes),
+                twist: -spin_slows.of(spins),
+                slows,
+                spin_slows,
+                ..Felt::default()
+            }
         })
     }
 }

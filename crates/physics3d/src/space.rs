@@ -384,6 +384,8 @@ struct Work {
     hefts: Vec<Heft>,
     driven: Vec<Driven>,
     strong: Vec<Strong>,
+    /// The slots of what isn't to fall asleep.
+    restless: Vec<u32>,
     contacts: Vec<Contact>,
     joints: Vec<ReadyJoint>,
     knocks: Vec<f32>,
@@ -1030,6 +1032,16 @@ impl Space {
             weight: kept.weight,
             awake: kept.awake,
         })
+    }
+
+    /// How long it's gone on, in seconds: what waves go by.
+    pub fn now(&self) -> f64 {
+        self.now
+    }
+
+    /// Has it have gone on so long.
+    pub fn set_now(&mut self, now: f64) {
+        self.now = now;
     }
 
     /// Whether a moved body with a strength is held up by what's in its way.
@@ -2222,6 +2234,7 @@ impl Space {
         work.hefts.push(Heft::default());
         work.driven.clear();
         work.strong.clear();
+        work.restless.clear();
         let gravity = self.settings.gravity;
         for slot in &work.active {
             let Some(kept) = self.kept(*slot).filter(|k| k.is_active()) else {
@@ -2243,6 +2256,9 @@ impl Space {
             }
             if kept.made.kind == Kind::Falls {
                 let felt = self.felt(kept);
+                if felt.restless {
+                    work.restless.push(*slot);
+                }
                 let driven = driven(kept, index, gravity, &felt, &mut heft, small);
                 work.driven.push(driven);
             } else if let Some(strength) = kept.strength() {
@@ -2691,7 +2707,8 @@ impl Space {
             };
             place[*slot as usize] = n as u32;
             let rest = rested(kept, &settings, seconds);
-            work.rest.push(if kept.made.sleeps { rest } else { NEVER });
+            let sleeps = kept.made.sleeps && !work.restless.contains(slot);
+            work.rest.push(if sleeps { rest } else { NEVER });
         }
         let is_rested = |r: &f32| *r >= settings.sleep_after && r.is_finite();
         if !work.rest.iter().any(is_rested) {

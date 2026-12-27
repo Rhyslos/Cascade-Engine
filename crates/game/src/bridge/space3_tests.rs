@@ -541,6 +541,31 @@ fn code_moves_a_lift_that_can_be_held_up() {
 }
 
 #[test]
+fn code_asks_how_high_the_water_is_and_brings_up_a_storm() {
+    let (mut world, _) = yard([0.0, 0.0, 9.0]);
+    let sea = In3d {
+        area: Some(Box::new(Area3 {
+            size: [20.0, 2.0, 20.0],
+            ..Area3::default()
+        })),
+        ..In3d::at([0.0, 0.0, 0.0])
+    };
+    let sea = add(&mut world, "Sea", sea);
+    let said = run(
+        &mut world,
+        sea,
+        "    init {
+        print(World.waterAt([1, 0, 1]), World.waterAt([30, 0, 0]), entity.waves);
+        entity.waves: 0.4;
+        after 1 { print(World.waterAt([1, 0, 1]) == 2, World.waterAt([1, 0, 1]) < 2.41); }
+    }",
+        80,
+    );
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(lines, ["2.0 nothing 0.0", "false true"], "{said}");
+}
+
+#[test]
 fn the_sample_workshops_code_turns_a_motor_round() {
     let (mut world, id) = yard([0.0, 0.02, 0.0]);
     let slides = Joint {

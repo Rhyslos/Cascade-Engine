@@ -156,6 +156,7 @@ mod unsaved;
 mod used_by;
 mod view3d;
 mod view_pills;
+mod water3d;
 
 pub(crate) use alone::Going;
 pub(crate) use code_cards::{SAVES, game_name};

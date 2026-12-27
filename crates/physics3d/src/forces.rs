@@ -86,6 +86,8 @@ pub struct Felt {
     pub heavier: f32,
     /// The world's own gravity doesn't pull it.
     pub no_gravity: bool,
+    /// It isn't to fall asleep in it.
+    pub restless: bool,
 }
 
 impl Felt {
@@ -109,6 +111,7 @@ impl Felt {
             firm_turns: self.firm_turns.with(&other.firm_turns),
             heavier: self.heavier + other.heavier,
             no_gravity: self.no_gravity || other.no_gravity,
+            restless: self.restless || other.restless,
         }
     }
 

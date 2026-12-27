@@ -32,4 +32,5 @@ pub mod spinning;
 pub mod touching;
 mod tree;
 pub mod walker;
+pub mod waves;
 pub mod wrapping;

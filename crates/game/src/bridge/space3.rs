@@ -169,6 +169,8 @@ const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes in
     float bounce: 0;
     -- Whether its area does what it does: water, wind, a pull.
     bool areaOn: true;
+    -- How high the waves of its water get, in metres: a storm coming up.
+    float waves: 0;
     -- Knocks it once, as a hit does: the strength over its weight is how much faster it goes.
     -- Landing at a place in the world, it spins it too.
     method knock(Vector3 strength, Vector3 at: nothing) { }
@@ -243,6 +245,8 @@ const OF_WORLD: &str =
     method Entity nearest(Vector3 at, Tag tag) { return nothing; }
     -- How gravity pulls bodies, in metres a second faster each second.
     method Vector3 gravity() { return [0, -20, 0]; }
+    -- How high the water is over or under a place, waves and all, or nothing where there's none.
+    method float waterAt(Vector3 at) { return nothing; }
     -- Sets how gravity pulls bodies.
     method setGravity(Vector3 pull) { }
     -- Pushes everything out from a place at once, hardest at its middle; walls shelter what's behind them. What it pushed.
@@ -542,7 +546,7 @@ local MOMENTS = "moments, like `Moment.SwordHit`"
 local STRENGTH = "how hard, across, up and forward, like `[0, 5, 0]`"
 
 local get, set = {}, {}
-for _, name in { "weight", "gravity", "grip", "bounce", "cameraAngle", "cameraFar" } do
+for _, name in { "weight", "gravity", "grip", "bounce", "cameraAngle", "cameraFar", "waves" } do
 	get[name] = function(id)
 		local value, problem = engine.number3(id, name)
 		check(problem)
@@ -814,6 +818,9 @@ return {
 				end
 				return V.list(found, "Vector3")
 			end,
+			waterAt = function(_, at)
+				return engine.water3(needs(at, "World.waterAt( … )", PLACE))
+			end,
 			setGravity = function(_, pull)
 				engine.set_gravity3(needs(pull, "World.setGravity( … )", "a pull across, up and forward, like `[0, -20, 0]`"))
 			end,
@@ -976,6 +983,11 @@ fn read_number(c: &Context, id: f64, name: &str) -> Result<f64, String> {
             let camera = c.world.in3d(id).and_then(|is| is.camera.as_ref());
             camera.and_then(|c| Some(c.round.as_ref()?.far))
         }
+        "waves" => {
+            let id = with(c, id, (&tool, "Area"), |is| is.area.is_some())?;
+            let area = c.world.in3d(id).and_then(|is| is.area.as_ref());
+            area.map(|a| a.waves)
+        }
         "grip" | "bounce" => {
             let id = with(c, id, (&tool, "Collider"), |is| is.collider.is_some())?;
             let collider = c.world.in3d(id).and_then(|is| is.collider.as_ref());
@@ -1019,6 +1031,7 @@ fn set_number(c: &mut Context, id: f64, name: &str, value: Option<f64>) -> Resul
         "grip" | "bounce" => with(c, id, (&tool, "Collider"), |is| is.collider.is_some())?,
         "cameraAngle" => with(c, id, (&tool, "Camera"), |is| is.camera.is_some())?,
         "cameraFar" => goes_round(c, id)?,
+        "waves" => with(c, id, (&tool, "Area"), |is| is.area.is_some())?,
         _ => with(c, id, (&tool, "Body"), has_body)?,
     };
     let (low, high) = match name {
@@ -1027,6 +1040,7 @@ fn set_number(c: &mut Context, id: f64, name: &str, value: Option<f64>) -> Resul
         "grip" => (0.0, crate::solid3::MOST_GRIP),
         "cameraAngle" => (1.0, 170.0),
         "cameraFar" => (0.0, 1000.0),
+        "waves" => (0.0, crate::areas3::HIGHEST_WAVES),
         _ => (0.0, 1.0),
     };
     // None is a weight from its shapes, and a push as hard as it takes.
@@ -1056,6 +1070,9 @@ fn set_number(c: &mut Context, id: f64, name: &str, value: Option<f64>) -> Resul
             ("cameraFar", Some(round)) => round.far = value,
             _ => {}
         }
+    }
+    if let ("waves", Some(area), Some(value)) = (name, &mut is.area, value) {
+        area.waves = value;
     }
     match (name, &mut is.body, &mut is.character, &mut is.collider) {
         ("weight", Some(body), ..) => body.weight = value,
@@ -1924,6 +1941,10 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             let all = within(&c.world, at, distance as f32, &tag).into_iter();
             all.map(to_number).collect::<Vec<f64>>()
         })
+    });
+    call!(lua, engine, "water3", |lua, (x, y, z): (f64, f64, f64)| {
+        let at = kept("World.waterAt", x, y, z)?;
+        context(lua, |c| c.world.water3(at).map(wide))
     });
     call!(lua, engine, "gravity3", |lua, ()| {
         context(lua, |c| {

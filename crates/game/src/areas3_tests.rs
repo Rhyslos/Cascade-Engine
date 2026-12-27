@@ -204,3 +204,40 @@ fn an_area_is_felt_and_notices_only_on_its_layers_and_in_its_ball() {
     is.area.as_mut().unwrap().off = true;
     assert!(world.inside(16.0).is_empty());
 }
+
+#[test]
+fn a_crate_rides_waves_that_go_on_as_they_were_from_a_saved_game() {
+    let mut world = World::default();
+    let sea = Area3 {
+        size: [80.0, 6.0, 80.0],
+        waves: 0.5,
+        heading: 90.0,
+        ..Area3::default()
+    };
+    let sea = put(&mut world, "Sea", area([0.0, -6.0, 0.0], sea));
+    let boat = put(&mut world, "Boat", crate_of(0.5, [0.0, -0.2, 0.0]));
+    let (mut most, mut off) = (0.0_f32, 0.0_f32);
+    for tick in 0..900 {
+        steps(&mut world, 1.0 / 60.0);
+        let at = world.place3(boat).unwrap().at;
+        let water = world.water3(at).unwrap();
+        if tick > 200 {
+            most = most.max(water.abs());
+            off = off.max((at[1] + 0.25 - water).abs());
+        }
+    }
+    assert!(most > 0.2 && most <= 0.5, "{most}");
+    assert!(off < 0.35, "it stays by the surface: {off}");
+    assert_eq!(world.water3([50.0, 0.0, 0.0]), None, "past its side");
+    // They go to the right, as told: what's there now is there later on.
+    let (text, _) = crate::level::write_played(&world, 0.0).unwrap();
+    let mut again = crate::level::read(&text).unwrap();
+    let at = [3.0, 0.0, 4.0];
+    assert_eq!(again.water3(at), world.water3(at));
+    steps(&mut again, 0.5);
+    steps(&mut world, 0.5);
+    assert_eq!(again.water3(at), world.water3(at));
+    let calm = world.get_mut(sea).unwrap().in3d.as_mut().unwrap();
+    calm.area.as_mut().unwrap().waves = 0.0;
+    assert_eq!(world.water3(at), Some(0.0));
+}
