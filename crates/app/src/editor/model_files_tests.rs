@@ -244,3 +244,29 @@ f 1 4 6 5\nf 1 5 2\nf 4 3 6\nf 2 5 6 3\nf 1 2 3 4\n";
     assert!((lean - 0.894).abs() < 0.02, "{lean}");
     let _ = std::fs::remove_dir_all(root.parent().unwrap());
 }
+
+#[test]
+fn a_model_that_falls_does_so_as_whats_wrapped_round_it() {
+    let (mut editor, root, outside) = project("falls");
+    // A wedge standing on its broad side, its sharp edge up: as the box round it
+    // it would stand on its edge too.
+    let wedge = "v -1 0 -1\nv 1 0 -1\nv 1 0 1\nv -1 0 1\nv -1 1 0\nv 1 1 0
+f 1 2 3 4\nf 1 5 6 2\nf 4 3 6 5\nf 1 4 5\nf 2 6 3\n";
+    std::fs::write(outside.join("wedge.obj"), wedge).unwrap();
+    editor.import_files(&[outside.join("wedge.obj")], None);
+    let id = place(&mut editor, "wedge.obj", [0.0; 3]);
+    let is = editor.world.get_mut(id).unwrap().in3d.as_mut().unwrap();
+    is.collider = Some(Collider3::default());
+    is.body = Some(Body3::default());
+    // Upside down, and a hair off.
+    (is.position, is.turn, is.size) = ([0.0, 0.8, 0.0], [176.0, 0.0, 0.0], 0.5);
+    editor.play();
+    let room = editor.world.shell(id).unwrap().room();
+    assert!((room - 2.0).abs() < 0.01, "half the box round it: {room}");
+    for tick in 1..=300 {
+        assert!(editor.run_tick(tick));
+    }
+    let up = editor.world.place3(id).unwrap().turn.0[1][1];
+    assert!(up > -0.9, "it fell off its edge: {up}");
+    let _ = std::fs::remove_dir_all(root.parent().unwrap());
+}
