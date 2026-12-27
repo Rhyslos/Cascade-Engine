@@ -501,7 +501,8 @@ fn it_swims_along_walls_and_climbs_out_where_there_is_a_bank() {
         Turn::NONE,
     );
     let hero = hero();
-    // Under the bank it stops at it; with its waist at the edge, it's up on it.
+    // Under the bank it stops at it, and knows it's there; once its edge is a
+    // step up, it's on it.
     let mut feet = Place::new(0.0, 1.0, 0.0);
     for _ in 0..120 {
         feet = hero
@@ -509,8 +510,11 @@ fn it_swims_along_walls_and_climbs_out_where_there_is_a_bank() {
             .feet;
     }
     assert!((feet.x - 2.69).abs() < 0.02 && feet.z > 2.3, "{feet:?}");
+    let ahead = v3(0.05, 0.0, 0.0);
+    let bank = |reach: f32| hero.bank(&space, feet, ahead, reach, &Among::default());
+    assert!(bank(2.1) && !bank(1.9), "{feet:?}");
     let mut on = None;
-    for _ in 0..80 {
+    for _ in 0..120 {
         let went = hero.float(&space, feet, v3(0.05, 0.02, 0.0), &Among::default());
         (feet, on) = (went.feet, went.on);
         if on.is_some() {

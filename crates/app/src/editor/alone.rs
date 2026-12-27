@@ -38,6 +38,8 @@ pub(super) struct Alone {
     is_tried: bool,
     /// The picture the window points with, if one of the project's.
     pub(super) pointer: Option<PointerPicture>,
+    /// Whether it holds the mouse, its camera turned with it.
+    pub(super) holds_mouse: bool,
 }
 
 /// How a game played on its own is getting on.
@@ -335,6 +337,11 @@ impl Editor {
         } else {
             Window::default()
         })
+    }
+
+    /// Whether the game holds the mouse in place and out of sight.
+    pub(crate) fn holds_mouse(&self) -> bool {
+        self.alone.as_ref().is_some_and(|a| a.holds_mouse)
     }
 
     /// Whether there's no editor round the game.

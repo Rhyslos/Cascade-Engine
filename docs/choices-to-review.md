@@ -1377,3 +1377,11 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Water in 3D is one see-through colour for now.** Its own look, with waves and depth, comes later. *Alternative:* waiting with water until it's pretty.
 - **Ground made of triangles is solid from its front only,** as it's drawn, so a hill's inside is empty. *Alternative:* from both sides, where something fast could be caught inside a wall.
 - **Steps and gaps up to 1.2 cm between separate solid things count as level.** *Alternative:* 2 cm, kinder to sloppy levels but swallowing real lips.
+- **A hero in 3D is a pill that moves and a flat sole that stands,** so he never catches on a corner and never slides off an edge. *Alternative:* a box or a cylinder, which stands well and trips on every seam.
+- **Create › Character adds someone made of simple shapes,** and the level's camera goes into him and round him, so Play works at once. *Alternative:* an empty entity with a Character on it.
+- **He goes the way the camera looks,** and faces the way he goes. *Alternative:* turning him with left and right, as a car.
+- **His camera is one that's inside him in the Level panel,** with "Goes round what it's in" ticked; it can go round anything. *Alternative:* a field on the camera naming who it follows.
+- **The mouse turns the camera once the game's clicked,** and Esc gives the mouse back; a game on its own has it all the time. The right stick is Look. *Alternative:* holding the right button.
+- **As made he's 1.8 m high, runs 5 m/s, jumps 1.3 m, walks up 40 cm steps and 46 degree slopes, and pushes up to 1.5 tonnes,** which is far more than a person can, so crates as they're made give way. *Alternative:* 100 kg, and crates made lighter.
+- **He swims when the water's over his chest:** forwards goes along the top, looking down takes him under, Jump rises, and he climbs out onto a bank up to his own height over his feet. *Alternative:* a dive key, or no swimming until a game asks.
+- **Steps go up at once, and the camera smooths them out.** *Alternative:* the hero himself gliding up them, a little behind where he is.

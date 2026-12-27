@@ -916,6 +916,7 @@ impl Editor {
                 let [w, h] = self.pixels.resolution;
                 let view = [w as f32 / per_unit, h as f32 / per_unit];
                 changed.extend(self.world.follow_cameras(seconds, view, per_unit));
+                changed.extend(self.world.follow_round3(seconds));
                 self.note_second(tick);
                 // In another level, nothing is kept: there's no
                 // level of the editor's to keep it in.

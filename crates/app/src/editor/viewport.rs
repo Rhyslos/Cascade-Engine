@@ -615,8 +615,10 @@ impl Editor {
             || ui.ctx().text_edit_focused()
         {
             self.devices.release_all();
+            self.hold_mouse(ui, false);
             return;
         }
+        self.hold_mouse(ui, !pad_only);
         if pad_only {
             self.devices.release_keys();
         }
@@ -668,6 +670,12 @@ impl Editor {
                     let Some(name) = mouse_name(button) else {
                         continue;
                     };
+                    if self.in_3d() {
+                        if !pressed || self.held_mouse.hears(pos) {
+                            self.devices.set(name, pressed);
+                        }
+                        continue;
+                    }
                     match inside(pos) {
                         Some((_, view)) => {
                             self.devices.set_pointer(view.world_at(pos));

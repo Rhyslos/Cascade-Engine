@@ -4,20 +4,24 @@
 //!
 //! What has a Body falls, or is moved or still as it's set, made of its own
 //! shape and those of what's in it that have a Collider. Any other shape with
-//! a Collider stands still.
+//! a Collider stands still. A Character is moved by its own rules
+//! (`character3.rs`), and stands in among the rest as a pill.
 
 use crate::areas3::Area3;
 use crate::bodies::Happened;
 use crate::body::Moves;
+use crate::character3::{Came, Finds, Steps};
 use crate::in3d::{In3d, Is3, Place3, Shell3, Turn3};
 use crate::kinds::Kind;
 use crate::solid3::{Body3, Collider3, Going3};
 use crate::world::{EntityId, World};
+use physics3d::asking::Among;
 use physics3d::body::{Body, Key, Kind as Goes, Part};
 use physics3d::maths::{M3, Place, Turn, V3, v3};
 use physics3d::shapes::{Shape, Unfit};
 use physics3d::solids::{Barrel, Egg, Sided};
 use physics3d::space::{Settings, Space};
+use physics3d::walker::{Goes as Moves3, On, Stands, Walker};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -88,11 +92,24 @@ struct Known3 {
     from: Vec<From3>,
     /// Where it was as last told or written.
     placed: Place3,
+    /// It's moved by its own rules.
+    walks: Option<Walks3>,
+}
+
+/// A character as the physics knows it.
+#[derive(Debug, Clone)]
+struct Walks3 {
+    walker: Walker,
+    /// What the walker's made from: how high, wide, steep and high a step, and
+    /// its weight and how much it pushes.
+    from: [f32; 6],
+    /// What it stands on.
+    on: Option<On>,
 }
 
 /// The 3D physics of a level, and which entity is which body.
 #[derive(Debug, Clone)]
-struct Bodies3 {
+pub(crate) struct Bodies3 {
     space: Space,
     known: BTreeMap<EntityId, Known3>,
     names: BTreeMap<Key, EntityId>,
@@ -262,7 +279,8 @@ impl Bodies3 {
     fn owner(world: &World, id: EntityId) -> EntityId {
         let mut at = Some(id);
         while let Some(now) = at {
-            if world.in3d(now).is_some_and(|is| is.body.is_some()) {
+            let is_one = |is: &In3d| is.body.is_some() || is.character.is_some();
+            if world.in3d(now).is_some_and(is_one) {
                 return now;
             }
             at = world.get(now).and_then(|e| e.parent());
@@ -379,7 +397,7 @@ impl Bodies3 {
         let mut owners: BTreeSet<EntityId> = BTreeSet::new();
         let mut slots = std::mem::take(&mut self.changed);
         if std::mem::take(&mut self.fresh) {
-            for kind in [Kind::Collider3, Kind::Body3, Kind::Area3] {
+            for kind in [Kind::Collider3, Kind::Body3, Kind::Character3, Kind::Area3] {
                 let all = world.having(kind);
                 slots.extend(all.into_iter().map(|id| id.slot() as u32));
             }
@@ -431,6 +449,13 @@ impl Bodies3 {
             self.forget(owner);
             return;
         };
+        if is.character.is_some() {
+            self.tell_walker(is, owner, &place);
+            return;
+        }
+        if self.known.get(&owner).is_some_and(|k| k.walks.is_some()) {
+            self.forget(owner);
+        }
         let from = Self::made_from(world, owner, &place);
         let body = made_body(is.body.as_ref(), &place);
         if let Some(known) = self.known.get_mut(&owner) {
@@ -474,8 +499,176 @@ impl Bodies3 {
                 body,
                 from,
                 placed,
+                walks: None,
             },
         );
+    }
+
+    /// Tells the physics of the character of `owner`, standing at `place`.
+    fn tell_walker(&mut self, is: &In3d, owner: EntityId, place: &Place3) {
+        let Some(c) = is.character.as_deref() else {
+            return;
+        };
+        let size = place.size;
+        let from = [
+            c.high * size,
+            c.wide * size,
+            c.steepest,
+            c.climbs * size,
+            c.weight,
+            c.pushes,
+        ];
+        let feet = Place::at(v(place.at));
+        if let Some(known) = self.known.get_mut(&owner)
+            && let Some(walks) = known.walks.as_mut().filter(|w| w.from == from)
+        {
+            if known.placed != *place {
+                known.placed = *place;
+                walks.on = None;
+                let middle = walks.walker.middle(feet);
+                self.space.place(known.key, middle, Turn::NONE);
+            }
+            return;
+        }
+        self.forget(owner);
+        let Ok(walker) = c.walker(size) else {
+            return;
+        };
+        let (body, parts) = walker.body(feet, c.weight);
+        let key = self.next_loose;
+        if self.space.put(key, body.clone(), parts).is_err() {
+            return;
+        }
+        self.next_loose += 1;
+        self.names.insert(key, owner);
+        self.part_of.insert(owner.slot() as u32, owner);
+        self.known.insert(
+            owner,
+            Known3 {
+                key,
+                body,
+                from: Vec::new(),
+                placed: *place,
+                walks: Some(Walks3 {
+                    walker,
+                    from,
+                    on: None,
+                }),
+            },
+        );
+    }
+
+    /// Moves the character of `id` on by a tick `seconds` long, as `steps` says
+    /// of what it finds: where its feet are then, how far round what it's on
+    /// turned it in degrees, what it did, and what came of that.
+    pub(crate) fn walk(
+        &mut self,
+        id: EntityId,
+        steps: impl FnOnce(&Finds) -> Steps,
+        seconds: f32,
+    ) -> Option<([f32; 3], f32, Steps, Came)> {
+        let known = self.known.get_mut(&id)?;
+        let key = known.key;
+        let feet = Place::at(v(known.placed.at));
+        let walks = known.walks.as_mut()?;
+        let on = walks.on.and_then(|on| Some((on, on.key?)));
+        let by_hand = |key: Key| {
+            let made = self.space.made(key);
+            made.is_some_and(|b| b.kind == Goes::Moved)
+        };
+        let carries = on.and_then(|(on, key)| {
+            let speed = self.space.speed_at(key, on.at)?;
+            // What's loose is pressed down on, not ridden up and down.
+            let up = if by_hand(key) { speed.y } else { 0.0 };
+            Some(v3(speed.x, up, speed.z))
+        });
+        let carries = carries.unwrap_or(V3::ZERO);
+        let spins = on.filter(|(_, key)| by_hand(*key));
+        let spins = spins.and_then(|(_, key)| Some(self.space.state(key)?.spinning.y));
+        let steps = steps(&Finds {
+            on: walks.on,
+            carries,
+            deep: self.space.deep(feet).unwrap_or(0.0),
+        });
+        let but = [key];
+        let among = Among {
+            but: &but,
+            ..Among::default()
+        };
+        let by = steps.speed * seconds;
+        let walked = if steps.swims {
+            walks.walker.float(&self.space, feet, by, &among)
+        } else {
+            let goes = Moves3 {
+                by: v3(by.x, 0.0, by.z),
+                rises: by.y,
+                on: walks.on.filter(|_| !steps.jumped),
+                carried: if steps.jumped {
+                    V3::ZERO
+                } else {
+                    carries * seconds
+                },
+            };
+            walks.walker.go(&self.space, feet, &goes, &among)
+        };
+        let gives = |key: Key| {
+            let made = self.space.made(key);
+            made.is_some_and(|b| b.kind == Goes::Falls)
+        };
+        // Out of the water onto a bank as high as itself.
+        let climbs = steps.swims && walked.on.is_none() && {
+            let (ahead, far) = v3(steps.wants.x, 0.0, steps.wants.z).direction();
+            let (walker, high) = (&walks.walker, walks.from[0]);
+            far > 0.0 && walker.bank(&self.space, walked.feet, ahead * 0.1, high, &among)
+        };
+        let came = Came {
+            climbs,
+            ground: walked.on.is_some(),
+            head: walked.head,
+            wall: walked.met.iter().any(|(key, _)| !gives(*key)),
+            carries,
+        };
+        walks.on = walked.on;
+        let stands = Stands {
+            was: feet,
+            walked: &walked,
+            wants: v3(steps.wants.x, 0.0, steps.wants.z),
+            pushes: walks.from[5],
+            pull: self.space.settings().gravity.length(),
+        };
+        walks.walker.stand(&mut self.space, key, &stands, seconds);
+        let turned = spins.unwrap_or(0.0) * seconds * (180.0 / std::f32::consts::PI);
+        Some((walked.feet.near().three(), turned, steps, came))
+    }
+
+    /// Notes that the character of `id` is at `place` now, as the level has it.
+    pub(crate) fn walked(&mut self, id: EntityId, place: Place3) {
+        if let Some(known) = self.known.get_mut(&id) {
+            known.placed = place;
+        }
+    }
+
+    /// How far something `round` across from its middle goes from `from` along
+    /// `way`, `far` at most, before what doesn't give, but for `whose`.
+    pub(crate) fn room_to(
+        &self,
+        whose: EntityId,
+        from: [f32; 3],
+        way: [f32; 3],
+        far: f32,
+        round: f32,
+    ) -> f32 {
+        let but: Vec<Key> = self.known.get(&whose).map(|k| k.key).into_iter().collect();
+        let among = Among {
+            but: &but,
+            only_firm: true,
+            ..Among::default()
+        };
+        let ball = Shape::ball(round);
+        let met = self
+            .space
+            .sweep(&ball, &M3::NONE, Place::at(v(from)), v(way) * far, &among);
+        met.map_or(far, |met| met.share * far)
     }
 
     /// Writes where everything went back to the level: what moved.
@@ -506,7 +699,7 @@ impl Bodies3 {
             else {
                 continue;
             };
-            if known.body.kind != Goes::Falls {
+            if known.body.kind != Goes::Falls || known.walks.is_some() {
                 continue;
             }
             let place = Place3 {
@@ -542,20 +735,30 @@ impl World {
         GRAVITY3
     }
 
+    /// The 3D physics, told of all that's changed: to be given back with
+    /// [`World::take_bodies3`].
+    pub(crate) fn lend_bodies3(&mut self) -> Box<Bodies3> {
+        let gravity = v(self.gravity3());
+        let bodies = self.bodies3.0.take();
+        let mut bodies = bodies.unwrap_or_else(|| Box::new(Bodies3::new(gravity)));
+        bodies.follow(self);
+        bodies
+    }
+
+    /// Takes the 3D physics back.
+    pub(crate) fn take_bodies3(&mut self, bodies: Box<Bodies3>) {
+        self.bodies3 = Lent3(Some(bodies));
+    }
+
     /// Moves every body of a 3D level on by `seconds`: what moved, and what
     /// happened.
     pub(crate) fn step_bodies3(&mut self, seconds: f32) -> (Vec<EntityId>, Vec<Happened>) {
-        if !self.has_any(Kind::Body3) {
+        let needs = [Kind::Body3, Kind::Character3].map(|kind| self.has_any(kind));
+        if needs == [false; 2] && !self.camera_goes_round3() {
             self.bodies3 = Lent3(None);
             return (Vec::new(), Vec::new());
         }
-        let gravity = v(self.gravity3());
-        let mut bodies = self
-            .bodies3
-            .0
-            .take()
-            .unwrap_or_else(|| Box::new(Bodies3::new(gravity)));
-        bodies.follow(self);
+        let mut bodies = self.lend_bodies3();
         let report = bodies.space.step(seconds).clone();
         let moved = bodies.write(self, &report.slept);
         let name = |key: &Key| bodies.names.get(key).copied();
@@ -578,7 +781,7 @@ impl World {
         happened.extend(report.slept.iter().filter_map(name).map(Happened::Rested));
         happened.extend(report.woke.iter().filter_map(name).map(Happened::Woke));
         happened.extend(report.lost.iter().filter_map(name).map(Happened::Lost));
-        self.bodies3 = Lent3(Some(bodies));
+        self.take_bodies3(bodies);
         (moved, happened)
     }
 

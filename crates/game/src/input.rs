@@ -126,6 +126,20 @@ impl Default for Actions {
 }
 
 impl Actions {
+    /// The ready-made set for a game in 3D: Look too, on the right stick.
+    pub fn in_3d() -> Self {
+        let mut made = Self::default();
+        let look = Action::Axis {
+            left: Vec::new(),
+            right: Vec::new(),
+            down: Vec::new(),
+            up: Vec::new(),
+            sticks: vec!["Pad RightStick".to_string()],
+        };
+        made.0.insert("Look".to_string(), look);
+        made
+    }
+
     /// Inputs set off by two actions at once: each input with the two
     /// actions' names, in order.
     pub fn clashes(&self) -> Vec<(String, String, String)> {
@@ -220,6 +234,9 @@ pub struct Frame {
     pub lean: [f32; 2],
     /// Whether the last thing pressed was the gamepad's.
     pub by_pad: bool,
+    /// How far the mouse moved since the last tick, in points, right and down,
+    /// while the game holds it.
+    pub mouse: [f32; 2],
 }
 
 impl Frame {
@@ -300,6 +317,8 @@ pub struct Devices {
     typed: Vec<Typed>,
     /// Whether the last thing pressed was the gamepad's.
     by_pad: bool,
+    /// How far the mouse moved since the last tick, held by the game.
+    mouse: [f32; 2],
     /// How far a stick must lean before it counts, if not [`DEAD_ZONE`]:
     /// the game's own, from its settings.
     dead_zone: Option<f32>,
@@ -410,6 +429,13 @@ impl Devices {
         self.sticks = sticks;
     }
 
+    /// The mouse, held by the game, moved by `by` points, right and down.
+    pub fn move_mouse(&mut self, by: [f32; 2]) {
+        if by.iter().all(|n| n.is_finite()) {
+            self.mouse = [self.mouse[0] + by[0], self.mouse[1] + by[1]];
+        }
+    }
+
     /// The mouse points at `at` in the world.
     pub fn set_pointer(&mut self, at: [f32; 2]) {
         if at.iter().all(|n| n.is_finite()) {
@@ -426,6 +452,7 @@ impl Devices {
         }
         self.down.clear();
         self.sticks = Sticks::default();
+        self.mouse = [0.0; 2];
         self.pressing = None;
         self.clicks.clear();
         self.typed.clear();
@@ -501,6 +528,7 @@ impl Devices {
         frame.pointed_item = self.on_screen.as_ref().and_then(|o| o.item);
         frame.pressed = std::mem::take(&mut self.pressed);
         frame.typed = std::mem::take(&mut self.typed);
+        frame.mouse = std::mem::take(&mut self.mouse);
         frame
     }
 

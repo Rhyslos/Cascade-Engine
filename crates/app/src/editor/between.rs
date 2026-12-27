@@ -55,7 +55,7 @@ impl Between {
         }));
         self.camera = Some(camera);
         self.was3.clear();
-        for kind in [Kind::Shape3, Kind::Camera3] {
+        for kind in [Kind::Shape3, Kind::Model3, Kind::Camera3] {
             let all = world.having(kind).into_iter();
             self.was3
                 .extend(all.filter_map(|id| Some((id, world.place3(id)?))));
