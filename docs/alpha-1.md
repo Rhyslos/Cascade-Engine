@@ -344,7 +344,7 @@ Asked for by the project lead on 2026-12-26, built in full, by [its own plan](ph
 
 - **Networking,** and everything not purely 2D, built once for 2D and 3D.
 - **Big worlds** and **strategy games with 1,000 units**, as the plan's direction.
-- **3D.** Its physics is researched and planned ([physics-3d-plan.md](physics-3d-plan.md), 2026-12-27) and not started. Cascade builds its own, and a project is 2D or 3D, chosen in the launcher (the project lead, 2026-12-27). 3D's view comes first, then levels and models, by a plan of their own.
+- **3D.** Its physics is researched and planned ([physics-3d-plan.md](physics-3d-plan.md), 2026-12-27) and not started. Cascade builds its own, and a project is 2D or 3D, chosen in the launcher (the project lead, 2026-12-27). 3D's view comes first, then levels and models ([3d-plan.md](3d-plan.md)).
   - **3D physics, milestone 1, something to look at:** ⬜ 1 the split · ⬜ 2 numbers and weight · ⬜ 3 the bench.
   - **Milestone 2, it stands:** ⬜ 4 where boxes, balls and pills touch · ⬜ 5 falling and stacking.
   - **Milestone 3, the riskiest things:** ⬜ 6 ground of triangles · ⬜ 7 solids round points · ⬜ 8 fast and spinning things · ⬜ 9 the hero's feet · ⬜ 10 speed. **Then the gate:** ours, or the existing library.
