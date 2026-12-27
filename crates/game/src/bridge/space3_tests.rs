@@ -1,0 +1,284 @@
+use super::*;
+use crate::bridge::{Bridge, Names, library_tagged};
+use crate::in3d::{Is3, Shape3};
+use crate::input::{Actions, Devices};
+use crate::solid3::{Body3, Collider3};
+use crate::world::Transform;
+
+fn add(world: &mut World, name: &str, is: In3d) -> EntityId {
+    let id = world.spawn(name, Transform::at([0.0; 2]));
+    world.get_mut(id).unwrap().in3d = Some(Box::new(is));
+    id
+}
+
+fn a_box(size: V3, at: V3) -> In3d {
+    In3d {
+        shape: Some(Shape3 {
+            is: Is3::Box,
+            size,
+            ..Shape3::default()
+        }),
+        collider: Some(Collider3::default()),
+        ..In3d::at(at)
+    }
+}
+
+/// A floor with its top at 0 and a crate standing on it at `at`.
+fn yard(at: V3) -> (World, EntityId) {
+    let mut world = World::default();
+    add(
+        &mut world,
+        "Floor",
+        a_box([60.0, 1.0, 60.0], [0.0, -1.0, 0.0]),
+    );
+    let crated = In3d {
+        body: Some(Body3::default()),
+        ..a_box([1.0; 3], at)
+    };
+    let id = add(&mut world, "Crate", crated);
+    (world, id)
+}
+
+fn names() -> Names {
+    Names {
+        in_3d: true,
+        tags: vec!["Crate".into()],
+        ..Names::default()
+    }
+}
+
+/// Runs `code`, the inside of a module on `who`, for `ticks`: what it printed.
+fn run(world: &mut World, who: EntityId, code: &str, ticks: u64) -> String {
+    let source = format!(
+        "import Entity, World, Camera, Tag, Input, Action from \"game\";\n\nmodule Own {{\n{code}\n}}\nend\n"
+    );
+    let bridge = Bridge::cas_with_tables(
+        &source,
+        "own.cas",
+        1,
+        &["Move".into(), "Jump".into()],
+        Default::default(),
+        &[],
+        &names(),
+        &[],
+        &[],
+    );
+    let mut bridge = bridge.unwrap_or_else(|e| panic!("{e}"));
+    bridge.put_on(who, "Own");
+    let (mut keys, actions) = (Devices::default(), Actions::default());
+    let mut said = String::new();
+    for tick in 1..=ticks {
+        let frame = keys.sample(&actions);
+        let ran = bridge.tick(world, &frame, tick);
+        for line in bridge.take_printed() {
+            said.push_str(&line);
+            said.push('\n');
+        }
+        ran.unwrap_or_else(|e| panic!("{e}\n{said}"));
+    }
+    said
+}
+
+#[test]
+fn a_3d_games_library_has_nothing_flat_and_keeps_what_isnt() {
+    let actions = ["Move".to_string(), "Jump".to_string()];
+    let made = library_tagged(&actions, &Default::default(), &[], &names());
+    cas::translate(&made).unwrap_or_else(|e| panic!("{e:?}\n{made}"));
+    // Only a stick, the mouse and a part of a screen go two ways.
+    let flat: Vec<&str> = made.lines().filter(|l| l.contains("Vector2")).collect();
+    assert!(flat.len() <= 4, "{flat:#?}");
+    for kept in [
+        "Vector3 position",
+        "Rotation turn",
+        "event Touched(Entity other)",
+        "method Array(Entity) children()",
+        "method Entity make(EntityFile file, Vector3 at)",
+        "method saveGame",
+        "method K get(Blueprint K)",
+        "export single module Screens",
+        "export state Tag = [Crate]",
+        "method playMusic",
+    ] {
+        assert!(made.contains(kept), "{kept} is missing:\n{made}");
+    }
+    for gone in ["Tile", "Bone", "dropDown", "Colliders", "mirrored", "Joint"] {
+        assert!(!made.contains(gone), "{gone} is there:\n{made}");
+    }
+    assert_eq!(
+        declared("method Array(Entity) children() { return []; }"),
+        "children"
+    );
+    assert_eq!(declared("Array(int) layers: [1];"), "layers");
+    assert_eq!(declared("event Landed();"), "Landed");
+    assert_eq!(declared("export state Tag = [NoTagsYet];"), "Tag");
+}
+
+#[test]
+fn code_places_turns_and_colours_things() {
+    let (mut world, id) = yard([0.0, 0.0, 0.0]);
+    let is = world.get_mut(id).unwrap().in3d.as_deref_mut().unwrap();
+    is.body = None;
+    let head = add(&mut world, "Head", In3d::at([0.0, 0.0, 2.0]));
+    world.set_parent(head, Some(id)).unwrap();
+    let said = run(
+        &mut world,
+        id,
+        "    init {
+        entity.position +: [1, 0, 0.5];
+        entity.turn: [0, 90, 0];
+        entity.size: 2;
+        entity.colour: [1, 0.5, 0];
+        print(entity.position);
+        print(entity.turn);
+        print(entity.turn.forward());
+        print(entity.toWorld([0, 0, 1]));
+        print(entity.toOwn(entity.position));
+        print(entity.children()[0].position);
+    }",
+        1,
+    );
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(
+        lines,
+        [
+            "[1.0, 0.0, 0.5]",
+            "[0.0, 90.0, 0.0]",
+            "[1.0, 0.0, 0.0]",
+            "[3.0, 0.0, 0.5]",
+            "[0.0, 0.0, 0.0]",
+            "[0.0, 0.0, 2.0]"
+        ],
+        "{said}"
+    );
+    let is = world.in3d(id).unwrap();
+    assert_eq!(is.shape.as_ref().unwrap().colour, [1.0, 0.5, 0.0]);
+}
+
+#[test]
+fn code_knocks_a_crate_which_lands_rests_and_says_so() {
+    let (mut world, id) = yard([0.0, 0.0, 0.0]);
+    let said = run(
+        &mut world,
+        id,
+        "    init {
+        link entity.Touched: touched;
+        link entity.Parted: parted;
+        link entity.Rested: rested;
+        after 0.5 {
+            print(entity.weight);
+            entity.knock([0, 5, 3]);
+            print(entity.moving);
+        }
+        after 3.5 {
+            print(entity.isResting(), entity.touching().count(), entity.standsOn());
+            entity.moving: [0, 0, -4];
+            entity.spinning: [0, 90, 0];
+            print(entity.spinning);
+        }
+    }
+    method touched(Entity other) { print(\"touched\", other); }
+    method parted(Entity other) { print(\"parted\"); }
+    method rested() { print(\"rested\"); 
+    }",
+        260,
+    );
+    for wanted in [
+        "parted",
+        "rested",
+        "true",
+        "1.0",
+        "[0.0, 5.0, 3.0]",
+        "[0.0, 90.0, 0.0]",
+    ] {
+        assert!(said.contains(wanted), "{wanted} isn't said:\n{said}");
+    }
+}
+
+#[test]
+fn code_moves_by_hand_asks_who_is_near_and_turns_gravity_round() {
+    let (mut world, id) = yard([0.0, 0.0, 4.0]);
+    world.get_mut(id).unwrap().tags = vec!["Crate".into()];
+    let said = run(
+        &mut world,
+        id,
+        "    init {
+        print(World.nearest([0, 0, 0], Tag.Crate) == entity);
+        print(World.within([0, 0, 0], 3, Tag.Crate).count());
+        print(World.gravity());
+        World.setGravity([0, 5, 0]);
+        after 0.9 { print(entity.position.y > 1); }
+    }",
+        60,
+    );
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(lines, ["true", "0", "[0.0, -20.0, 0.0]", "true"], "{said}");
+}
+
+#[test]
+fn what_cant_be_says_how_to_put_it_right() {
+    let (mut world, _) = yard([0.0; 3]);
+    let bare = add(&mut world, "Marker", In3d::at([3.0, 0.0, 0.0]));
+    let said = run(
+        &mut world,
+        bare,
+        "    init { entity.moving: [1, 0, 0]; }",
+        1,
+    );
+    assert!(
+        said.contains("entity.moving is for an entity with a Body, and Marker has none"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_lift_moved_by_code_takes_a_hero_along() {
+    let mut world = World::default();
+    let lift = add(
+        &mut world,
+        "Lift",
+        In3d {
+            body: Some(Body3 {
+                moves: crate::body::Moves::ByHand,
+                ..Body3::default()
+            }),
+            ..a_box([3.0, 0.2, 3.0], [0.0; 3])
+        },
+    );
+    let hero = add(
+        &mut world,
+        "Hero",
+        In3d {
+            character: Some(Box::default()),
+            ..In3d::at([0.5, 0.2, 0.0])
+        },
+    );
+    let source = include_str!("../../../../samples/course/code/lift.cas");
+    let bridge = Bridge::cas_with_tables(
+        source,
+        "lift.cas",
+        1,
+        &[],
+        Default::default(),
+        &[],
+        &names(),
+        &[],
+        &[],
+    );
+    let mut bridge = bridge.unwrap_or_else(|e| panic!("{e}"));
+    bridge.put_on(lift, "Lift");
+    let frame = Devices::default().sample(&Actions::default());
+    let mut highest: f32 = 0.0;
+    for tick in 1..=480 {
+        bridge
+            .tick(&mut world, &frame, tick)
+            .unwrap_or_else(|e| panic!("{e}"));
+        let [on, stands] = [lift, hero].map(|id| world.place3(id).unwrap().at);
+        assert!(
+            (stands[1] - on[1] - 0.2).abs() < 0.06,
+            "{tick}: {stands:?} on {on:?}"
+        );
+        assert!((stands[0] - 0.5).abs() < 0.01, "{stands:?}");
+        highest = highest.max(stands[1]);
+    }
+    assert!(highest > 3.1, "{highest}");
+}

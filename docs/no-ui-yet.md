@@ -15,6 +15,7 @@ There's no button or field for these in the editor. That's often right (they hap
 | Tool | Game code | Where it lives | UI it could get |
 |---|---|---|---|
 | Moving against colliders, and what it touched | `entity.move`, `isOnGround`, `hitWall`, `hitCeiling` | `World::move_by` (`crates/game/src/moving.rs`) | Nothing needed: the Character card does this without code. |
+| A 3D game's own calls: places, turns, knocks and speeds of three numbers | `entity.position`, `turn`, `knock`, `World.make( … )` in a 3D game | `bridge/space3.rs` | Flow nodes with three-number places. A flow in a 3D game works with what isn't about a place only. |
 | Dropping through one-way platforms | `entity.dropDown()` | `World::drop_down` | Nothing needed: a ready-made character drops through with down and jump. |
 | Changing collider layers while playing | `entity.layers` | `bridge/colliders.rs` `layers`/`set_layers` | Layers are set in the Collider card already; while playing, only code changes them. Layer names are in Project settings › Layers; game code uses them as `Layer.Enemies` or the numbers. |
 | What blocks at a point | `Colliders.at(point)` | `World::blocks_in` | A debug readout under the mouse while playing. |

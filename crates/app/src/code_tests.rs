@@ -28,6 +28,7 @@ fn project(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, Input) {
         clips: game::bridge::ClipNames::default(),
         tiles: Vec::new(),
         names: game::bridge::Names {
+            in_3d: false,
             stops: false,
             features: Vec::new(),
             features_on: Vec::new(),

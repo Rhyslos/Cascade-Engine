@@ -121,6 +121,22 @@ for n in range(10):
     loose(f"Tin{n + 1}", [-9.0 + 0.55 * along, 0.5 * row, 1.5], [0.5, 0.5, 0.5], PALE, 0.15)
 
 group("Walls")
+# What moves by itself: a lift to the lookout, one that goes across, and a
+# turntable.
+def moved(name, at, size, colour, code, kind=None):
+    parts = shape(size, colour, kind) + '[entity.in3d.collider]\n[entity.in3d.body]\nmoves = "by hand"\n'
+    entity(name, at, parts + code)
+
+
+def module(name, values):
+    return f'[[entity.code]]\nmodule = "{name}"\nvalues = {{ {values} }}\n'
+
+
+group("Moving")
+moved("Lift", [-20.5, -0.02, 18.6], [2.6, 0.2, 2.6], RED, module("Lift", "up = 4.02, seconds = 5.0"))
+moved("Ferry", [-8.0, 0.05, -3.0], [2.4, 0.25, 2.4], RED, module("Lift", "up = 0.0, across = 10.0, seconds = 5.0"))
+moved("Turntable", [9.0, 0.05, -5.5], [3.6, 0.2, 3.6], BLUE, module("Turntable", "speed = 40.0"), "cylinder")
+
 # Ice, and a wall and an inner corner to slide along.
 block("Ice", [-14.0, 0.0, -4.0], [8.0, 0.04, 8.0], ICE, grip=0.03)
 block("WallA", [-4.0, 0.0, -7.0], [8.0, 2.5, 0.5], STONE)

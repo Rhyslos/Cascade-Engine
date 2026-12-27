@@ -8,7 +8,7 @@ use super::looks::ClipNames;
 use super::{
     areas, asking, bodies, bones, build, camera, character, colliders, dialogue, drawing, entity,
     flows, holding, input, joints, language, lights, looks, moments, particles, paths, projectiles,
-    routes, screens, settings, sounds, tags, texts, things, tiles, trails, zones,
+    routes, screens, settings, sounds, space3, tags, texts, things, tiles, trails, zones,
 };
 use crate::tables::{Cell, Kind, Things};
 use std::collections::{BTreeMap, BTreeSet};
@@ -70,6 +70,8 @@ pub fn library(actions: &[String], clips: &ClipNames, tiles: &[String]) -> Strin
 /// and tiles: its tags (`Tag`) and its saved entity files (`EntityFile`).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Names {
+    /// Whether it's a 3D game: its library is a 3D one's.
+    pub in_3d: bool,
     /// The project's tags.
     pub tags: Vec<String>,
     /// The project's draw layers, back to front.
@@ -197,7 +199,7 @@ pub fn library_tagged(
         character::ENTITY_METHODS,
     ]
     .concat();
-    format!(
+    let flat = format!(
         "-- Game code's library, made by the engine (docs/game-code.md).
 
 {}
@@ -246,7 +248,12 @@ export module Entity {{
         particles::library(&names.effects),
         moments::library(&names.moments),
         drawing::library(&names.draw_layers),
-    )
+    );
+    if names.in_3d {
+        space3::library(&flat)
+    } else {
+        flat
+    }
 }
 
 /// The names game code's library already has, which no table's rows may

@@ -602,8 +602,8 @@ impl Bodies3 {
             let goes = Moves3 {
                 by: v3(by.x, 0.0, by.z),
                 rises: by.y,
-                on: walks.on.filter(|_| !steps.jumped),
-                carried: if steps.jumped {
+                on: walks.on.filter(|_| !steps.leaves),
+                carried: if steps.leaves {
                     V3::ZERO
                 } else {
                     carries * seconds
@@ -639,6 +639,32 @@ impl Bodies3 {
         walks.walker.stand(&mut self.space, key, &stands, seconds);
         let turned = spins.unwrap_or(0.0) * seconds * (180.0 / std::f32::consts::PI);
         Some((walked.feet.near().three(), turned, steps, came))
+    }
+
+    /// The space they're in.
+    pub(crate) fn space(&self) -> &Space {
+        &self.space
+    }
+
+    /// The same, to change it.
+    pub(crate) fn space_mut(&mut self) -> &mut Space {
+        &mut self.space
+    }
+
+    /// What the body `id` is part of is called in the space.
+    pub(crate) fn key_of(&self, id: EntityId) -> Option<Key> {
+        let owner = self.part_of.get(&(id.slot() as u32))?;
+        self.known.get(owner).map(|known| known.key)
+    }
+
+    /// Whose body is called `key`.
+    pub(crate) fn name_of(&self, key: Key) -> Option<EntityId> {
+        self.names.get(&key).copied()
+    }
+
+    /// What the character of `id` stands on.
+    pub(crate) fn stood_on(&self, id: EntityId) -> Option<Key> {
+        self.known.get(&id)?.walks.as_ref()?.on?.key
     }
 
     /// Notes that the character of `id` is at `place` now, as the level has it.
@@ -732,7 +758,19 @@ impl World {
     /// How gravity pulls bodies in 3D: metres a second each second, across, up
     /// and forward.
     pub fn gravity3(&self) -> [f32; 3] {
-        GRAVITY3
+        self.pull3.unwrap_or(GRAVITY3)
+    }
+
+    /// Sets how gravity pulls bodies in 3D: what sleeps wakes.
+    pub fn set_gravity3(&mut self, pull: [f32; 3]) {
+        self.pull3 = Some(pull);
+    }
+
+    /// What the shapes of `id`'s body weigh, in tonnes.
+    pub fn weight3(&self, id: EntityId) -> Option<f32> {
+        let bodies = self.bodies3.0.as_deref()?;
+        let state = bodies.space.state(bodies.key_of(id)?)?;
+        Some(state.weight)
     }
 
     /// The 3D physics, told of all that's changed: to be given back with
@@ -741,6 +779,13 @@ impl World {
         let gravity = v(self.gravity3());
         let bodies = self.bodies3.0.take();
         let mut bodies = bodies.unwrap_or_else(|| Box::new(Bodies3::new(gravity)));
+        let settings = *bodies.space.settings();
+        if settings.gravity != gravity {
+            bodies.space.set_settings(Settings {
+                gravity,
+                ..settings
+            });
+        }
         bodies.follow(self);
         bodies
     }

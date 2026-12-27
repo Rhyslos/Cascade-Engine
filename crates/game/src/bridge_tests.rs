@@ -2258,6 +2258,7 @@ end
         BTreeMap::new(),
         &[],
         &Names {
+            in_3d: false,
             stops: false,
             features: Vec::new(),
             features_on: Vec::new(),
@@ -2320,6 +2321,7 @@ end
             BTreeMap::new(),
             &[],
             &Names {
+                in_3d: false,
                 stops: false,
                 features: Vec::new(),
                 features_on: Vec::new(),
@@ -2399,6 +2401,7 @@ fn the_tags_example_in_the_docs_is_cas_the_engine_reads() {
         BTreeMap::new(),
         &[],
         &Names {
+            in_3d: false,
             stops: false,
             features: Vec::new(),
             features_on: Vec::new(),
@@ -2505,6 +2508,7 @@ end
     let mut world = World::default();
     let gun = world.spawn("Gun", Transform::default());
     let names = Names {
+        in_3d: false,
         stops: false,
         features: Vec::new(),
         features_on: Vec::new(),
@@ -2589,6 +2593,7 @@ end
     let mut world = World::default();
     let gun = world.spawn("Gun", Transform::default());
     let names = Names {
+        in_3d: false,
         stops: false,
         features: Vec::new(),
         features_on: Vec::new(),
@@ -2717,6 +2722,7 @@ module Bat {
 end
 "#;
     let names = Names {
+        in_3d: false,
         stops: false,
         features: Vec::new(),
         features_on: Vec::new(),
@@ -2799,6 +2805,7 @@ single module Hud {
 end
 "#;
     let names = Names {
+        in_3d: false,
         screens: vec![
             ("Hud".into(), vec!["Health".into()]),
             (
@@ -2887,6 +2894,7 @@ end
     let folder = std::env::temp_dir().join(format!("cas-saves-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     let names = Names {
+        in_3d: false,
         saves: Some(folder.clone()),
         window: Default::default(),
         ..Names::default()
@@ -2965,6 +2973,7 @@ end
     std::fs::write(crate::saves::picture_file(&folder, "Slot 2"), "x").unwrap();
     std::fs::write(folder.join("Player.save"), "x").unwrap();
     let names = Names {
+        in_3d: false,
         saves: Some(folder.clone()),
         window: Default::default(),
         ..Names::default()
@@ -3039,6 +3048,7 @@ module Soldier {
 end
 "#;
     let names = Names {
+        in_3d: false,
         bones: vec![("Soldier".into(), vec!["Body".into(), "Arm".into()])],
         ..Names::default()
     };
@@ -3089,6 +3099,7 @@ module Soldier {
 end
 "#;
     let names = Names {
+        in_3d: false,
         bones: vec![
             ("Soldier".into(), vec!["Body".into(), "Arm".into()]),
             ("Guard".into(), vec!["Head".into()]),
@@ -3155,6 +3166,7 @@ module Soldier {
 end
 "#;
     let names = Names {
+        in_3d: false,
         bones: vec![("Soldier".into(), vec!["Arm".into()])],
         ..Names::default()
     };
@@ -3228,6 +3240,7 @@ end
     let (mut thing_world, top) = walking("Puff");
     thing_world.get_mut(top).unwrap().name = "Puff".into();
     let names = Names {
+        in_3d: false,
         things: vec!["Puff".into()],
         ..Names::default()
     };
@@ -3366,6 +3379,7 @@ end
         ..crate::world::Look::new("soldier")
     });
     let names = Names {
+        in_3d: false,
         pieces: vec!["Pistol".into(), "Rifle".into()],
         palettes: vec!["Frozen".into()],
         looks: Vec::new(),
@@ -3409,6 +3423,7 @@ fn the_looks_example_in_docs_game_code_md_runs() {
     let soldier = world.spawn("Soldier", Transform::default());
     world.get_mut(soldier).unwrap().look = Some(crate::world::Look::new("soldier"));
     let names = Names {
+        in_3d: false,
         pieces: vec!["Rifle".into()],
         ..Names::default()
     };
@@ -3455,6 +3470,7 @@ module Soldier {
 end
 "#;
     let names = Names {
+        in_3d: false,
         bones: vec![("Soldier".into(), vec!["Body".into(), "Arm".into()])],
         pieces: vec!["Pistol".into(), "Rifle".into(), "Torso".into()],
         ..Names::default()
@@ -3520,6 +3536,7 @@ end
     let medic = clips["walker"].clone();
     clips.insert("medic".to_string(), medic);
     let names = Names {
+        in_3d: false,
         clips_files: vec![
             ("Medic".to_string(), "medic".to_string()),
             ("Soldier".to_string(), "walker".to_string()),
@@ -3665,6 +3682,7 @@ fn the_text_in_the_world_example_in_docs_game_code_md_runs() {
     let number = world.spawn("DamageNumber", Transform::default());
     world.get_mut(number).unwrap().text = Some(Box::new(crate::texts::Text::default()));
     let names = Names {
+        in_3d: false,
         things: vec!["DamageNumber".into()],
         ..Names::default()
     };
@@ -3708,6 +3726,7 @@ module Gun {
 end
 "#;
     let names = Names {
+        in_3d: false,
         sounds: vec!["Shot".into(), "Theme".into()],
         ..Names::default()
     };
@@ -3772,6 +3791,7 @@ fn the_sound_example_in_docs_game_code_md_runs() {
     let code = crate::manual_tests::docs_example("Sound", "cas");
     let source = format!("{code}\nend\n");
     let names = Names {
+        in_3d: false,
         sounds: vec!["Battle".into(), "Shot".into()],
         ..Names::default()
     };
@@ -3815,6 +3835,7 @@ module Radio {
 end
 "#;
     let names = Names {
+        in_3d: false,
         sounds: vec!["Battle".into(), "Theme".into()],
         ..Names::default()
     };
@@ -3959,6 +3980,7 @@ module Mover {
 end
 "#;
     let names = Names {
+        in_3d: false,
         layers: vec![
             "Ground".into(),
             String::new(),
@@ -4072,6 +4094,7 @@ module Soldier {
 end
 "#;
     let names = Names {
+        in_3d: false,
         bones: vec![("Soldier".into(), vec!["Body".into(), "Arm".into()])],
         bone_clips: vec![
             ("Soldier".into(), vec!["Wave".into()]),
@@ -4146,6 +4169,7 @@ module Gun {
 end
 "#;
     let names = Names {
+        in_3d: false,
         effects: vec!["Sparks".into()],
         moments: Vec::new(),
         ..Names::default()
@@ -4668,6 +4692,7 @@ module Shop {
 end
 "#;
     let names = Names {
+        in_3d: false,
         screens: vec![("Shop".into(), vec!["Buy".into()])],
         screen_events: vec!["BuyPressed".into(), "BuyPressed".into()],
         ..Names::default()
@@ -4811,6 +4836,7 @@ single module Shop {
 end
 "#;
     let names = Names {
+        in_3d: false,
         screens: vec![("Shop".into(), vec!["Box".into()])],
         ..Names::default()
     };
@@ -4860,6 +4886,7 @@ export single module Messages {
         "{example}\nsingle module Start {{\n    int ticks: 0;\n    update {{\n        ticks +: 1;\n        is ticks == 1? then {{ Messages.open(); }}\n    }}\n}}\nend\n"
     );
     let names = Names {
+        in_3d: false,
         screens: vec![("Talk".into(), vec!["Box".into()])],
         ..Names::default()
     };
@@ -5026,6 +5053,7 @@ end
         elements: vec![line],
     };
     let names = Names {
+        in_3d: false,
         screens: vec![("Talk".into(), vec!["Line".into()])],
         ..Names::default()
     };
@@ -5140,6 +5168,7 @@ end
         ],
     };
     let names = Names {
+        in_3d: false,
         text_keys: vec!["Shop.Welcome".into(), "Shop.Bye".into()],
         languages: vec!["en".into(), "nb".into()],
         ..Names::default()
@@ -5186,6 +5215,7 @@ single module Shop {
 end
 "#;
     let names = Names {
+        in_3d: false,
         text_keys: vec!["Shop.Welcome".into()],
         languages: vec!["en".into()],
         ..Names::default()
@@ -5247,6 +5277,7 @@ fn a_sound_added_while_playing_is_known_to_new_code() {
         Reloaded::Mistakes { .. }
     ));
     let names = Names {
+        in_3d: false,
         sounds: vec!["Shot".into()],
         ..Names::default()
     };
@@ -5289,6 +5320,7 @@ module Mover {
 end
 "#;
     let names = Names {
+        in_3d: false,
         draw_layers: vec!["Background".into(), "Default".into(), "Foreground".into()],
         ..Names::default()
     };
@@ -5548,6 +5580,7 @@ fn game_code_asks_a_cell_s_tile_about_its_tag() {
     }]);
     map.set((0, 0), Some("Soil"));
     let names = Names {
+        in_3d: false,
         tags: vec!["Farmable".into()],
         ..Names::default()
     };
@@ -5580,6 +5613,7 @@ fn game_code_reads_and_sets_a_cell_s_values() {
     use crate::tiles::{CellValue, ValueKind};
     let (mut world, ground) = garden();
     let names = Names {
+        in_3d: false,
         cell_values: vec![
             ("Tilled".into(), ValueKind::YesNo),
             ("Days".into(), ValueKind::Number),
@@ -5677,6 +5711,7 @@ fn gun_game(source: &str, bullet: crate::bridge::Thing) -> (Bridge, World) {
     let mut world = World::default();
     let gun = world.spawn("Gun", Transform::default());
     let names = Names {
+        in_3d: false,
         things: vec!["Bullet".into()],
         ..Names::default()
     };
@@ -5873,6 +5908,7 @@ end
         ..Screen::default()
     };
     let names = Names {
+        in_3d: false,
         screens: vec![("Talk".into(), vec!["Pop".into(), "Line".into()])],
         ..Names::default()
     };
@@ -6103,6 +6139,7 @@ single module Seasons {
 end
 "#;
     let names = Names {
+        in_3d: false,
         looks: vec!["Winter".to_string()],
         ..Names::default()
     };
@@ -6264,6 +6301,7 @@ fn hit_by(moment: crate::moments::Moment, call: &str) -> (Bridge, World, crate::
     let cam = world.spawn("Camera", Transform::default());
     world.get_mut(cam).unwrap().camera = Some(Box::new(crate::cameras::Camera::default()));
     let names = Names {
+        in_3d: false,
         moments: vec!["Hit".into()],
         ..Names::default()
     };

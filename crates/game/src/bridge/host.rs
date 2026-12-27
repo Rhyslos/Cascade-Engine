@@ -8,7 +8,8 @@
 use super::{
     areas, asking, bodies, bones, build, camera, character, clock, colliders, dialogue, drawing,
     entity, flows, holding, input, joints, language, lights, looks, moments, particles, paths,
-    projectiles, routes, screens, settings, sounds, tags, texts, things, tiles, trails, zones,
+    projectiles, routes, screens, settings, sounds, space3, tags, texts, things, tiles, trails,
+    zones,
 };
 use cas::mlua::{self, Function, Lua};
 
@@ -77,6 +78,7 @@ pub(super) fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
     camera::calls(lua, &engine)?;
     input::calls(lua, &engine)?;
     clock::calls(lua, &engine)?;
+    space3::calls(lua, &engine)?;
     holding::calls(lua, &engine)?;
     drawing::calls(lua, &engine)?;
     language::calls(lua, &engine)?;
@@ -113,11 +115,34 @@ pub(super) struct Calls {
 /// `exit` doesn't run), `forget(id)`, which lets go of one that's gone, `take_away(id)`,
 /// which does both round taking it out of the world with its children, and `owned(id)`, the modules on an
 /// entity, in order.
-pub(super) fn load(lua: &Lua, helpers: mlua::Table) -> mlua::Result<Calls> {
+/// In a 3D game what's 3D's is put over what's flat, and nothing's given that
+/// its library hasn't.
+pub(super) fn load(lua: &Lua, helpers: mlua::Table, in_3d: bool) -> mlua::Result<Calls> {
     let parts = lua.create_table()?;
-    for part in PARTS {
+    let own = in_3d.then_some(&space3::LUAU);
+    // The same whatever a game's names are.
+    let library = in_3d.then(|| {
+        let names = super::Names {
+            in_3d: true,
+            ..super::Names::default()
+        };
+        super::library_tagged(&[], &super::ClipNames::default(), &[], &names)
+    });
+    for part in PARTS.iter().chain(own) {
         parts.push(lua.load(*part).set_name("=engine").into_function()?)?;
     }
+    let kept = library.as_deref().map(|text| -> mlua::Result<_> {
+        let kept = lua.create_table()?;
+        for (module, names) in space3::members(text) {
+            let has = lua.create_table()?;
+            for name in names {
+                has.set(name, true)?;
+            }
+            kept.set(module, has)?;
+        }
+        Ok(kept)
+    });
+    let kept = kept.transpose()?;
     lua.load(HOST)
         .set_name("=engine")
         .call::<(
@@ -131,7 +156,7 @@ pub(super) fn load(lua: &Lua, helpers: mlua::Table) -> mlua::Result<Calls> {
             Function,
             Function,
             Function,
-        )>((helpers, parts))
+        )>((helpers, parts, kept))
         .map(
             |(
                 entity,
@@ -171,7 +196,8 @@ pub(super) fn load(lua: &Lua, helpers: mlua::Table) -> mlua::Result<Calls> {
 /// `V.option`, an option given is read with `V.option_path`, and events
 /// are sent with `V.send_from`.
 const HOST: &str = r#"
-local V, parts = ...
+-- `kept` is what a 3D game's library has, by its modules' names: none for a flat one.
+local V, parts, kept = ...
 
 -- Cas's own values, made with Cas's stable helpers for hosts (its docs/host-api.md).
 
@@ -333,6 +359,7 @@ local E = {
 	layer_bits = layer_bits,
 	entity = entity,
 	v2 = v2,
+	in_3d = kept ~= nil,
 	option = option,
 	named = named,
 	send = send,
@@ -365,6 +392,25 @@ for _, part in parts do
 			for method, f in module do
 				whole[method] = f
 			end
+		end
+	end
+end
+if kept ~= nil then
+	for name, module in hosted do
+		local has = kept[name]
+		if has == nil then
+			hosted[name] = nil
+		else
+			for method in module do
+				if method ~= "fields" and not has[method] then
+					module[method] = nil
+				end
+			end
+		end
+	end
+	for name in getters do
+		if not kept.Entity[name] then
+			getters[name] = nil
 		end
 	end
 end
