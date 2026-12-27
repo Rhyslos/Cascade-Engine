@@ -164,6 +164,18 @@ for n, (x, z) in enumerate([(0.85, 0.78), (0.85, -0.78), (-0.85, 0.78), (-0.85, 
         wheel + module("ThereAndBack", f"speed = {speed}, seconds = 3.5"), grip=1.0,
     )
 
+group("Gateway")
+for side, x in [("Left", -1.7), ("Right", 1.7)]:
+    block(f"{side}Post", [x, 0.0, 12.0], [0.6, 4.6, 0.6], STONE)
+# Moved by code, and held up by what it can't lift or crush.
+entity(
+    "Gate",
+    [0.0, 0.0, 12.0],
+    shape([2.7, 2.2, 0.25], DARK)
+    + '[entity.in3d.collider]\n[entity.in3d.body]\nmoves = "by hand"\nstrength = 0.4\n'
+    + module("Gate", ""),
+)
+
 group("Limp")
 for step in range(5):
     block(f"Step{step + 1}", [-4.0, 0.0, -16.0 + 0.9 * step], [5.0, 2.0 - 0.4 * step, 0.9], PALE)

@@ -839,3 +839,146 @@ fn a_fully_rounded_barrel_weighs_what_a_ball_or_a_pill_does() {
         }
     }
 }
+
+/// A moved body `size` big at `at` that pushes as hard as `strength`.
+fn moved(space: &mut Space, key: Key, size: V3, at: V3, strength: Option<f32>) {
+    let body = Body {
+        kind: Kind::Moved,
+        place: Place::at(at),
+        strength,
+        ..Body::default()
+    };
+    let shape = Shape::a_box(size.x, size.y, size.z);
+    space.put(key, body, vec![Part::new(shape)]).unwrap();
+}
+
+/// Moves `key` on at `speed` for `ticks`, each from wherever it is, as game code
+/// does.
+fn drive(space: &mut Space, key: Key, speed: V3, ticks: u32) {
+    for _ in 0..ticks {
+        let now = space.state(key).unwrap();
+        space.glide(key, now.place.moved(speed * TICK), now.turn);
+        space.step(TICK);
+    }
+}
+
+#[test]
+fn a_gate_with_a_strength_is_held_up_by_whats_wedged_in_it_and_goes_on_after() {
+    let mut space = Space::new(Settings::default());
+    let still = Body {
+        kind: Kind::Still,
+        ..Body::default()
+    };
+    let floor = Part::new(Shape::a_box(20.0, 1.0, 20.0));
+    let post = Part {
+        at: v3(3.0, 1.0, 0.0),
+        ..Part::new(Shape::a_box(1.0, 3.0, 3.0))
+    };
+    space.put(1, still, vec![floor, post]).unwrap();
+    // As wide as the way in, closing on a crate of a tonne.
+    moved(
+        &mut space,
+        2,
+        v3(1.0, 2.0, 2.0),
+        v3(-1.5, 1.51, 0.0),
+        Some(60.0),
+    );
+    let crate_ = Body {
+        place: Place::at(v3(1.0, 1.0, 0.0)),
+        ..Body::default()
+    };
+    space
+        .put(3, crate_, vec![Part::new(Shape::a_box(1.0, 1.0, 1.0))])
+        .unwrap();
+    let at = |space: &Space, key: Key| space.state(key).unwrap().place.near();
+    drive(&mut space, 2, v3(2.0, 0.0, 0.0), 30);
+    // It weighs four tonnes, so it takes a moment to get going.
+    assert!(
+        (-0.7..-0.5).contains(&at(&space, 2).x),
+        "{:?}",
+        at(&space, 2)
+    );
+    assert!(!space.is_held_up(2));
+    drive(&mut space, 2, v3(2.0, 0.0, 0.0), 120);
+    assert!(space.is_held_up(2));
+    assert!((at(&space, 3).x - 2.0).abs() < 0.01, "{:?}", at(&space, 3));
+    assert!((at(&space, 2).x - 1.0).abs() < 0.02, "{:?}", at(&space, 2));
+    assert!(
+        at(&space, 2).y == 1.51 && at(&space, 2).z == 0.0,
+        "it keeps to its way"
+    );
+    space.remove(3);
+    drive(&mut space, 2, v3(2.0, 0.0, 0.0), 30);
+    assert!(!space.is_held_up(2));
+    assert!(
+        (1.8..2.02).contains(&at(&space, 2).x),
+        "{:?}",
+        at(&space, 2)
+    );
+}
+
+#[test]
+fn a_lift_takes_what_it_has_the_strength_for_and_is_never_pressed_down() {
+    for (strength, lifts) in [(Some(10.0), false), (Some(40.0), true), (None, true)] {
+        let mut space = Space::new(Settings {
+            gravity: v3(0.0, -20.0, 0.0),
+            ..Settings::default()
+        });
+        moved(&mut space, 1, v3(2.0, 0.2, 2.0), V3::ZERO, strength);
+        let load = Body {
+            place: Place::at(v3(0.3, 0.6, 0.0)),
+            ..Body::default()
+        };
+        space
+            .put(2, load, vec![Part::new(Shape::a_box(1.0, 1.0, 1.0))])
+            .unwrap();
+        drive(&mut space, 1, v3(0.0, 1.0, 0.0), 120);
+        let is = space.state(1).unwrap();
+        let up = is.place.near().y;
+        if lifts {
+            assert!((up - 2.0).abs() < 0.1, "{strength:?}: {up}");
+            assert!(!space.is_held_up(1));
+        } else {
+            assert!((0.0..0.05).contains(&up), "{strength:?}: {up}");
+            assert!(space.is_held_up(1));
+        }
+        let load = space.state(2).unwrap().place.near();
+        assert!(
+            (load.y - up - 0.6).abs() < 0.02,
+            "it's on it: {load:?}, {up}"
+        );
+        assert!(is.turn.seen_from(Turn::NONE).as_way().length() < 1.0e-4);
+        // Down again, no faster than it's asked.
+        drive(&mut space, 1, v3(0.0, -1.0, 0.0), 60);
+        let down = up - space.state(1).unwrap().place.near().y;
+        assert!((0.95..1.001).contains(&down), "{strength:?}: {down}");
+    }
+}
+
+#[test]
+fn a_door_that_falls_behind_a_clock_catches_up_gently() {
+    let mut space = Space::new(Settings::default());
+    moved(&mut space, 1, v3(1.0, 2.0, 0.2), V3::ZERO, Some(50.0));
+    let post = Body {
+        kind: Kind::Falls,
+        held: true,
+        place: Place::at(v3(1.5, 0.0, 0.0)),
+        ..Body::default()
+    };
+    space
+        .put(2, post, vec![Part::new(Shape::a_box(0.5, 1.0, 1.0))])
+        .unwrap();
+    // Asked by the clock, wherever it is.
+    let mut fastest = 0.0;
+    for tick in 1..=300_u32 {
+        if tick == 120 {
+            space.remove(2);
+        }
+        let to = v3(tick as f32 * TICK, 0.0, 0.0);
+        space.glide(1, Place::at(to), Turn::NONE);
+        space.step(TICK);
+        fastest = most(fastest, space.state(1).unwrap().moving.length());
+    }
+    assert!(fastest < 2.1, "{fastest}");
+    assert!((space.state(1).unwrap().place.near().x - 5.0).abs() < 0.01);
+}

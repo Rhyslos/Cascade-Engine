@@ -132,7 +132,7 @@ What fails gets one more try, four hours at most. The project lead chose our own
 ### Milestone 6: joined together (5 to 8 h)
 
 20. ✅ **Joints:** ball, hinge, slider, weld, rod, rope, spring, with limits, motors and breaking.
-21. **Limbs and machines:** shoulders that lean and twist only so far, wheels that steer, and a strength for what code moves.
+21. ✅ **Limbs and machines:** shoulders that lean and twist only so far, wheels that steer, and a strength for what code moves.
 22. **Made by hand:** limits dragged as arcs and cones; ready-made door, bridge, chain, cart, lift and crane.
 
 ### Milestone 7: more water, and things that break (3 to 5 h)

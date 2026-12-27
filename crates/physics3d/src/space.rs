@@ -383,6 +383,7 @@ struct Work {
     quick: Vec<Quick>,
     hefts: Vec<Heft>,
     driven: Vec<Driven>,
+    strong: Vec<Strong>,
     contacts: Vec<Contact>,
     joints: Vec<ReadyJoint>,
     knocks: Vec<f32>,
@@ -1031,6 +1032,12 @@ impl Space {
         })
     }
 
+    /// Whether a moved body with a strength is held up by what's in its way.
+    pub fn is_held_up(&self, key: Key) -> bool {
+        let kept = self.slot(key).and_then(|slot| self.kept(slot));
+        kept.is_some_and(|k| k.held_up >= HELD_UP)
+    }
+
     /// How fast the place `at` goes, as part of a body.
     pub fn speed_at(&self, key: Key, at: Place) -> Option<V3> {
         let kept = self.kept(self.slot(key)?)?;
@@ -1477,6 +1484,51 @@ fn pair_of(a: Key, b: Key) -> (Key, Key) {
     if a < b { (a, b) } else { (b, a) }
 }
 
+/// How fast a moved body that fell behind goes at least to catch up, units and
+/// radians a second.
+const CATCHES_UP: f32 = 1.0;
+/// Nearer than this to where it's asked, it's there.
+const ARRIVED: f32 = 1.0e-4;
+/// How long something hardly gets anywhere before it's held up, in seconds.
+const HELD_UP: f32 = 0.1;
+
+/// What a moved body with a strength is pushed by, in small steps: held to its
+/// way and never sent back along it, as a machine is, but pushed on only so
+/// hard.
+#[derive(Debug, Clone, Copy)]
+struct Strong {
+    index: usize,
+    weight: f32,
+    /// Which way it's to go and spin, and how fast.
+    goes: (V3, f32),
+    spins: (V3, f32),
+    /// The most it's pushed and twisted in one.
+    most: f32,
+    most_turn: f32,
+    /// How much it's been in this one.
+    given: [f32; 2],
+}
+
+impl Strong {
+    /// Pushes it towards how it's to go, no harder than it may.
+    fn solve(&mut self, q: &mut Quick, heft: &Heft) {
+        let on =
+            |now: V3, (way, wanted): (V3, f32), heavy: f32, most_push: f32, given: &mut f32| {
+                let had = now.dot(way);
+                let to = within(*given + (wanted - had) * heavy, 0.0, most_push);
+                let got = had + (to - *given) / heavy;
+                *given = to;
+                way * within(got, 0.0, wanted)
+            };
+        let [push, twist] = &mut self.given;
+        let v = on(three(q.v), self.goes, self.weight, self.most, push);
+        let ease = self.spins.0.dot(heft.turn_ease.of(self.spins.0));
+        let hard = if ease > 0.0 { 1.0 / ease } else { 1.0 };
+        let w = on(three(q.w), self.spins, hard, self.most_turn, twist);
+        (q.v, q.w) = (four(v), four(w));
+    }
+}
+
 /// One step.
 impl Space {
     /// Moves everything on by `seconds`: what happened.
@@ -1545,6 +1597,10 @@ impl Space {
                 joint.warm(&mut work.quick, &work.hefts);
             }
             work.ready.warm(&mut work.quick);
+            for strong in &mut work.strong {
+                strong.given = [0.0; 2];
+                strong.solve(&mut work.quick[strong.index], &work.hefts[strong.index]);
+            }
             for joint in &mut work.joints {
                 joint.solve(&mut work.quick, &work.hefts, small, true);
             }
@@ -1552,6 +1608,9 @@ impl Space {
                 .solve(&mut work.quick, small, true, settings.push_apart);
             let (fastest, spin) = (settings.fastest, settings.fastest_spin);
             solver::go(&mut work.quick, &work.hefts, small, fastest, spin);
+            for strong in &mut work.strong {
+                strong.solve(&mut work.quick[strong.index], &work.hefts[strong.index]);
+            }
             for joint in &mut work.joints {
                 joint.solve(&mut work.quick, &work.hefts, small, false);
                 joint.count();
@@ -1589,9 +1648,24 @@ impl Space {
                 };
                 let to = place.moved(turn.turn(kept.middle));
                 let over = 1.0 / (seconds * left as f32);
-                kept.moving = to.seen_from(kept.at) * over;
+                let moving = to.seen_from(kept.at) * over;
                 let by = turn.then(kept.turn.undone());
-                kept.spinning = by.as_way() * over;
+                let spinning = by.as_way() * over;
+                if kept.strength().is_some() {
+                    // What fell behind doesn't dart after where it's asked.
+                    let (fastest, spins) =
+                        kept.asked.map_or((f32::INFINITY, f32::INFINITY), |was| {
+                            let went = place.seen_from(was.0).length();
+                            let turned = turn.seen_from(was.1).as_way().length();
+                            let of = |by: f32| most(CATCHES_UP, 2.0 * by * over);
+                            (of(went), of(turned))
+                        });
+                    kept.wants = (moving.at_most(fastest), spinning.at_most(spins));
+                    let by = kept.wants.0 * seconds;
+                    self.rehang(slot, by);
+                    continue;
+                }
+                (kept.moving, kept.spinning) = (moving, spinning);
             } else if kept.made.held {
                 continue;
             }
@@ -2147,6 +2221,7 @@ impl Space {
         work.hefts.clear();
         work.hefts.push(Heft::default());
         work.driven.clear();
+        work.strong.clear();
         let gravity = self.settings.gravity;
         for slot in &work.active {
             let Some(kept) = self.kept(*slot).filter(|k| k.is_active()) else {
@@ -2170,6 +2245,16 @@ impl Space {
                 let felt = self.felt(kept);
                 let driven = driven(kept, index, gravity, &felt, &mut heft, small);
                 work.driven.push(driven);
+            } else if let Some(strength) = kept.strength() {
+                work.strong.push(Strong {
+                    index,
+                    weight: kept.weight,
+                    goes: kept.wants.0.direction(),
+                    spins: kept.wants.1.direction(),
+                    most: small * strength,
+                    most_turn: small * strength * kept.reach,
+                    given: [0.0; 2],
+                });
             }
             work.hefts.push(heft);
         }
@@ -2378,7 +2463,7 @@ impl Space {
                 continue;
             }
             (kept.went, kept.turned) = (went, q.turn());
-            if kept.made.kind == Kind::Falls {
+            if kept.made.kind == Kind::Falls || kept.strength().is_some() {
                 (kept.moving, kept.spinning) = (v.at_most(fastest), w.at_most(fastest_spin));
             }
         }
@@ -2414,7 +2499,16 @@ impl Space {
             let Some(kept) = self.kept_mut(slot) else {
                 continue;
             };
-            let glides = kept.glides.filter(|_| left == 1);
+            let mut glides = kept.glides.filter(|_| left == 1);
+            if kept.strength().is_some() {
+                kept.keep_to_its_way(seconds);
+                glides = glides.filter(|(place, turn)| {
+                    let to = place.moved(turn.turn(kept.middle));
+                    let short = to.seen_from(kept.at.moved(kept.went)).length();
+                    let turned = turn.seen_from(kept.turned.then(kept.turn));
+                    short < ARRIVED && turned.as_way().length() < ARRIVED
+                });
+            }
             if let Some((place, turn)) = glides {
                 kept.turn = turn;
                 kept.at = place.moved(turn.turn(kept.middle));
@@ -2436,7 +2530,10 @@ impl Space {
             let Some(kept) = self.kept_mut(*slot).filter(|k| k.made.kind == Kind::Moved) else {
                 continue;
             };
-            if kept.glides.take().is_none() {
+            let was = kept.glides.take();
+            kept.asked = was;
+            if was.is_none() {
+                kept.held_up = 0.0;
                 (kept.moving, kept.spinning) = (V3::ZERO, V3::ZERO);
                 (kept.went, kept.turned) = (V3::ZERO, Turn::NONE);
                 let key = kept.key;

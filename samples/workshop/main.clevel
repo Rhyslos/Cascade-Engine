@@ -1097,13 +1097,55 @@ module = "ThereAndBack"
 values = { speed = -400.0, seconds = 3.5 }
 
 [[entity]]
+name = "Gateway"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "LeftPost"
+parent = 74
+[entity.in3d]
+position = [-1.7, 0.0, 12.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.6, 4.6, 0.6]
+colour = [0.46, 0.47, 0.5]
+[entity.in3d.collider]
+
+[[entity]]
+name = "RightPost"
+parent = 74
+[entity.in3d]
+position = [1.7, 0.0, 12.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.6, 4.6, 0.6]
+colour = [0.46, 0.47, 0.5]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Gate"
+parent = 74
+[entity.in3d]
+position = [0.0, 0.0, 12.0]
+[entity.in3d.shape]
+size = [2.7, 2.2, 0.25]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+[entity.in3d.body]
+moves = "by hand"
+strength = 0.4
+[[entity.code]]
+module = "Gate"
+
+[[entity]]
 name = "Limp"
 [entity.in3d]
 position = [0.0, 0.0, 0.0]
 
 [[entity]]
 name = "Step1"
-parent = 74
+parent = 78
 [entity.in3d]
 position = [-4.0, 0.0, -16.0]
 turn = [0, 0, 0]
@@ -1114,7 +1156,7 @@ colour = [0.62, 0.62, 0.6]
 
 [[entity]]
 name = "Step2"
-parent = 74
+parent = 78
 [entity.in3d]
 position = [-4.0, 0.0, -15.1]
 turn = [0, 0, 0]
@@ -1125,7 +1167,7 @@ colour = [0.62, 0.62, 0.6]
 
 [[entity]]
 name = "Step3"
-parent = 74
+parent = 78
 [entity.in3d]
 position = [-4.0, 0.0, -14.2]
 turn = [0, 0, 0]
@@ -1136,7 +1178,7 @@ colour = [0.62, 0.62, 0.6]
 
 [[entity]]
 name = "Step4"
-parent = 74
+parent = 78
 [entity.in3d]
 position = [-4.0, 0.0, -13.3]
 turn = [0, 0, 0]
@@ -1147,7 +1189,7 @@ colour = [0.62, 0.62, 0.6]
 
 [[entity]]
 name = "Step5"
-parent = 74
+parent = 78
 [entity.in3d]
 position = [-4.0, 0.0, -12.4]
 turn = [0, 0, 0]
@@ -1158,7 +1200,7 @@ colour = [0.62, 0.62, 0.6]
 
 [[entity]]
 name = "AdaHips"
-parent = 74
+parent = 78
 [entity.in3d]
 position = [-5.5, 3.6, -15.8]
 turn = [0, 0, 0]
@@ -1172,8 +1214,8 @@ grip = 0.6
 
 [[entity]]
 name = "AdaChest"
-parent = 74
-joined_to = 80
+parent = 78
+joined_to = 84
 [entity.in3d]
 position = [-5.5, 3.82, -15.8]
 turn = [0, 0, 0]
@@ -1194,8 +1236,8 @@ stiff = 0.05
 
 [[entity]]
 name = "AdaHead"
-parent = 74
-joined_to = 81
+parent = 78
+joined_to = 85
 [entity.in3d]
 position = [-5.5, 4.28, -15.8]
 turn = [0, 0, 0]
@@ -1216,8 +1258,8 @@ stiff = 0.01
 
 [[entity]]
 name = "AdaLeftArm"
-parent = 74
-joined_to = 81
+parent = 78
+joined_to = 85
 [entity.in3d]
 position = [-5.77, 3.92, -15.8]
 turn = [0, 0, 0]
@@ -1238,8 +1280,8 @@ stiff = 0.005
 
 [[entity]]
 name = "AdaLeftForearm"
-parent = 74
-joined_to = 83
+parent = 78
+joined_to = 87
 [entity.in3d]
 position = [-5.77, 3.62, -15.8]
 turn = [0, 0, 0]
@@ -1259,8 +1301,8 @@ about = "x"
 
 [[entity]]
 name = "AdaLeftThigh"
-parent = 74
-joined_to = 80
+parent = 78
+joined_to = 84
 [entity.in3d]
 position = [-5.6, 3.18, -15.8]
 turn = [0, 0, 0]
@@ -1281,8 +1323,8 @@ stiff = 0.01
 
 [[entity]]
 name = "AdaLeftShin"
-parent = 74
-joined_to = 85
+parent = 78
+joined_to = 89
 [entity.in3d]
 position = [-5.6, 2.74, -15.8]
 turn = [0, 0, 0]
@@ -1302,8 +1344,8 @@ about = "x"
 
 [[entity]]
 name = "AdaRightArm"
-parent = 74
-joined_to = 81
+parent = 78
+joined_to = 85
 [entity.in3d]
 position = [-5.23, 3.92, -15.8]
 turn = [0, 0, 0]
@@ -1324,8 +1366,8 @@ stiff = 0.005
 
 [[entity]]
 name = "AdaRightForearm"
-parent = 74
-joined_to = 87
+parent = 78
+joined_to = 91
 [entity.in3d]
 position = [-5.23, 3.62, -15.8]
 turn = [0, 0, 0]
@@ -1345,8 +1387,8 @@ about = "x"
 
 [[entity]]
 name = "AdaRightThigh"
-parent = 74
-joined_to = 80
+parent = 78
+joined_to = 84
 [entity.in3d]
 position = [-5.4, 3.18, -15.8]
 turn = [0, 0, 0]
@@ -1367,8 +1409,8 @@ stiff = 0.01
 
 [[entity]]
 name = "AdaRightShin"
-parent = 74
-joined_to = 89
+parent = 78
+joined_to = 93
 [entity.in3d]
 position = [-5.4, 2.74, -15.8]
 turn = [0, 0, 0]
@@ -1388,7 +1430,7 @@ about = "x"
 
 [[entity]]
 name = "BoHips"
-parent = 74
+parent = 78
 [entity.in3d]
 position = [-4.0, 4.4, -15.8]
 turn = [0, 0, 0]
@@ -1402,8 +1444,8 @@ grip = 0.6
 
 [[entity]]
 name = "BoChest"
-parent = 74
-joined_to = 91
+parent = 78
+joined_to = 95
 [entity.in3d]
 position = [-4.0, 4.62, -15.8]
 turn = [0, 0, 0]
@@ -1424,8 +1466,8 @@ stiff = 0.05
 
 [[entity]]
 name = "BoHead"
-parent = 74
-joined_to = 92
+parent = 78
+joined_to = 96
 [entity.in3d]
 position = [-4.0, 5.08, -15.8]
 turn = [0, 0, 0]
@@ -1446,8 +1488,8 @@ stiff = 0.01
 
 [[entity]]
 name = "BoLeftArm"
-parent = 74
-joined_to = 92
+parent = 78
+joined_to = 96
 [entity.in3d]
 position = [-4.27, 4.72, -15.8]
 turn = [0, 0, 0]
@@ -1468,8 +1510,8 @@ stiff = 0.005
 
 [[entity]]
 name = "BoLeftForearm"
-parent = 74
-joined_to = 94
+parent = 78
+joined_to = 98
 [entity.in3d]
 position = [-4.27, 4.42, -15.8]
 turn = [0, 0, 0]
@@ -1489,8 +1531,8 @@ about = "x"
 
 [[entity]]
 name = "BoLeftThigh"
-parent = 74
-joined_to = 91
+parent = 78
+joined_to = 95
 [entity.in3d]
 position = [-4.1, 3.98, -15.8]
 turn = [0, 0, 0]
@@ -1511,8 +1553,8 @@ stiff = 0.01
 
 [[entity]]
 name = "BoLeftShin"
-parent = 74
-joined_to = 96
+parent = 78
+joined_to = 100
 [entity.in3d]
 position = [-4.1, 3.54, -15.8]
 turn = [0, 0, 0]
@@ -1532,8 +1574,8 @@ about = "x"
 
 [[entity]]
 name = "BoRightArm"
-parent = 74
-joined_to = 92
+parent = 78
+joined_to = 96
 [entity.in3d]
 position = [-3.73, 4.72, -15.8]
 turn = [0, 0, 0]
@@ -1554,8 +1596,8 @@ stiff = 0.005
 
 [[entity]]
 name = "BoRightForearm"
-parent = 74
-joined_to = 98
+parent = 78
+joined_to = 102
 [entity.in3d]
 position = [-3.73, 4.42, -15.8]
 turn = [0, 0, 0]
@@ -1575,8 +1617,8 @@ about = "x"
 
 [[entity]]
 name = "BoRightThigh"
-parent = 74
-joined_to = 91
+parent = 78
+joined_to = 95
 [entity.in3d]
 position = [-3.9, 3.98, -15.8]
 turn = [0, 0, 0]
@@ -1597,8 +1639,8 @@ stiff = 0.01
 
 [[entity]]
 name = "BoRightShin"
-parent = 74
-joined_to = 100
+parent = 78
+joined_to = 104
 [entity.in3d]
 position = [-3.9, 3.54, -15.8]
 turn = [0, 0, 0]
@@ -1618,7 +1660,7 @@ about = "x"
 
 [[entity]]
 name = "CyHips"
-parent = 74
+parent = 78
 [entity.in3d]
 position = [-2.5, 5.2, -15.8]
 turn = [0, 0, 0]
@@ -1632,8 +1674,8 @@ grip = 0.6
 
 [[entity]]
 name = "CyChest"
-parent = 74
-joined_to = 102
+parent = 78
+joined_to = 106
 [entity.in3d]
 position = [-2.5, 5.42, -15.8]
 turn = [0, 0, 0]
@@ -1654,8 +1696,8 @@ stiff = 0.05
 
 [[entity]]
 name = "CyHead"
-parent = 74
-joined_to = 103
+parent = 78
+joined_to = 107
 [entity.in3d]
 position = [-2.5, 5.88, -15.8]
 turn = [0, 0, 0]
@@ -1676,8 +1718,8 @@ stiff = 0.01
 
 [[entity]]
 name = "CyLeftArm"
-parent = 74
-joined_to = 103
+parent = 78
+joined_to = 107
 [entity.in3d]
 position = [-2.77, 5.52, -15.8]
 turn = [0, 0, 0]
@@ -1698,8 +1740,8 @@ stiff = 0.005
 
 [[entity]]
 name = "CyLeftForearm"
-parent = 74
-joined_to = 105
+parent = 78
+joined_to = 109
 [entity.in3d]
 position = [-2.77, 5.22, -15.8]
 turn = [0, 0, 0]
@@ -1719,8 +1761,8 @@ about = "x"
 
 [[entity]]
 name = "CyLeftThigh"
-parent = 74
-joined_to = 102
+parent = 78
+joined_to = 106
 [entity.in3d]
 position = [-2.6, 4.78, -15.8]
 turn = [0, 0, 0]
@@ -1741,8 +1783,8 @@ stiff = 0.01
 
 [[entity]]
 name = "CyLeftShin"
-parent = 74
-joined_to = 107
+parent = 78
+joined_to = 111
 [entity.in3d]
 position = [-2.6, 4.34, -15.8]
 turn = [0, 0, 0]
@@ -1762,8 +1804,8 @@ about = "x"
 
 [[entity]]
 name = "CyRightArm"
-parent = 74
-joined_to = 103
+parent = 78
+joined_to = 107
 [entity.in3d]
 position = [-2.23, 5.52, -15.8]
 turn = [0, 0, 0]
@@ -1784,8 +1826,8 @@ stiff = 0.005
 
 [[entity]]
 name = "CyRightForearm"
-parent = 74
-joined_to = 109
+parent = 78
+joined_to = 113
 [entity.in3d]
 position = [-2.23, 5.22, -15.8]
 turn = [0, 0, 0]
@@ -1805,8 +1847,8 @@ about = "x"
 
 [[entity]]
 name = "CyRightThigh"
-parent = 74
-joined_to = 102
+parent = 78
+joined_to = 106
 [entity.in3d]
 position = [-2.4, 4.78, -15.8]
 turn = [0, 0, 0]
@@ -1827,8 +1869,8 @@ stiff = 0.01
 
 [[entity]]
 name = "CyRightShin"
-parent = 74
-joined_to = 111
+parent = 78
+joined_to = 115
 [entity.in3d]
 position = [-2.4, 4.34, -15.8]
 turn = [0, 0, 0]

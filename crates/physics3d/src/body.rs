@@ -1,7 +1,7 @@
 //! What a body is told to be when it's put in, and what's kept of it.
 
 use crate::flow::Face;
-use crate::maths::{Bounds, M3, Place, S3, Turn, V3, least, most, v3};
+use crate::maths::{Bounds, M3, Place, S3, Turn, V3, least, most, v3, within};
 use crate::shapes::{Bulk, Shape, Unfit, reach};
 use crate::solver::Heft;
 use crate::spinning::is_even;
@@ -19,7 +19,7 @@ pub enum Kind {
     #[default]
     Falls,
     /// Moved by whoever put it in: pushes what's in its way, and is never
-    /// pushed itself.
+    /// pushed itself, unless it's given a [`Body::strength`].
     Moved,
     /// Never moves.
     Still,
@@ -117,6 +117,9 @@ pub struct Body {
     pub weight: Option<f32>,
     /// Its middle, if not from its parts.
     pub middle: Option<V3>,
+    /// The most a moved one pushes: what's in its way can hold it up. None
+    /// pushes as hard as it takes.
+    pub strength: Option<f32>,
     /// Its share of the world's gravity.
     pub gravity: f32,
     /// How quickly it slows down by itself: 1 loses about two thirds of its
@@ -159,6 +162,7 @@ impl Default for Body {
             spinning: V3::ZERO,
             weight: None,
             middle: None,
+            strength: None,
             gravity: 1.0,
             slows: 0.0,
             spin_slows: 0.0,
@@ -238,10 +242,18 @@ pub(crate) struct Kept {
     pub(crate) turned: Turn,
     /// Where a moved one is to be after the next step.
     pub(crate) glides: Option<(Place, Turn)>,
+    /// Where one with a strength was last asked to be.
+    pub(crate) asked: Option<(Place, Turn)>,
+    /// How fast it's to go and spin for that.
+    pub(crate) wants: (V3, V3),
+    /// How long it's hardly got anywhere, in seconds.
+    pub(crate) held_up: f32,
     /// Its parts' boxes are to be looked round for new neighbours.
     pub(crate) stirred: bool,
 }
 
+/// Asked to go slower than this, a moved body's as good as still.
+const HARDLY: f32 = 0.01;
 /// The least a falling body weighs.
 const LEAST_WEIGHT: f32 = 1.0e-6;
 
@@ -305,6 +317,9 @@ impl Kept {
             went: V3::ZERO,
             turned: Turn::NONE,
             glides: None,
+            asked: None,
+            wants: (V3::ZERO, V3::ZERO),
+            held_up: 0.0,
             stirred: true,
             made,
         };
@@ -315,6 +330,34 @@ impl Kept {
     /// Whether pushes move it.
     pub(crate) fn is_loose(&self) -> bool {
         self.made.kind == Kind::Falls && !self.made.held
+    }
+
+    /// The most it pushes, for a moved one that may be held up.
+    pub(crate) fn strength(&self) -> Option<f32> {
+        let strength = self.made.strength?;
+        (self.made.kind == Kind::Moved).then_some(most(strength, 0.0))
+    }
+
+    /// Has a moved one that may be held up go only along its way, after a step
+    /// `seconds` long, and notes how long it's hardly got anywhere.
+    pub(crate) fn keep_to_its_way(&mut self, seconds: f32) {
+        let along = |goes: V3, wants: V3| {
+            let (way, far) = wants.direction();
+            // A hair back too, out of what it's pressed into.
+            way * within(goes.dot(way), -far * seconds, far * seconds)
+        };
+        self.went = along(self.went, self.wants.0);
+        self.turned = Turn::NONE.turned(along(self.turned.as_way(), self.wants.1));
+        let gets = |wants: V3, goes: V3| wants.dot(goes) > 0.1 * wants.length_squared();
+        let (moving, spinning) = self.wants;
+        let (goes, spins) = (moving.length() > HARDLY, spinning.length() > HARDLY);
+        let gets_there =
+            goes && gets(moving, self.moving) || spins && gets(spinning, self.spinning);
+        if gets_there || !(goes || spins) {
+            self.held_up = 0.0;
+        } else {
+            self.held_up += seconds;
+        }
     }
 
     /// Whether it's to be thought about this step.
@@ -418,13 +461,21 @@ impl Kept {
 
     /// How easily it's moved and turned, from its weight and what's locked.
     pub(crate) fn heft(&self) -> Heft {
-        if !self.is_loose() {
+        if !self.is_loose() && self.strength().is_none() {
             return Heft::default();
         }
-        let easy = |locked: bool| if locked { 0.0 } else { 1.0 / self.weight };
+        // What's moved goes where it's asked, whatever's locked.
+        let is_loose = self.is_loose();
+        let easy = |locked: bool| {
+            if locked && is_loose {
+                0.0
+            } else {
+                1.0 / self.weight
+            }
+        };
         let ways = self.turn.then(self.ways);
         let table = ways.table();
-        let locks = self.made.turn_locks;
+        let locks = self.made.turn_locks.map(|locked| locked && is_loose);
         let turn_ease = if locks == [false; 3] {
             S3::turned(&table, self.turn_eases)
         } else {

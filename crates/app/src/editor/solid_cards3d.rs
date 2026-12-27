@@ -15,6 +15,8 @@ use game::world::World;
 
 /// The lightest a weight typed on the card may be, in tonnes.
 const LIGHTEST: f32 = 0.0001;
+/// How hard what can be held up pushes as made, in tonnes held up.
+const STRONG: f32 = 2.0;
 /// How many pieces a model's first cut into, at most.
 const FEW: u8 = 16;
 /// How long until the card looks again whether a model's cut.
@@ -427,6 +429,9 @@ fn body_card3(
                     widgets::label(ui, &words, text::row(), colour::TEXT_BODY);
                 });
             }
+            if shown.moves == Moves::ByHand {
+                strength_rows(ui, world, rows, shown);
+            }
             if shown.moves != Moves::Falls {
                 return;
             }
@@ -484,6 +489,26 @@ fn trace_card3(
 }
 
 /// What only something that falls has.
+/// How hard what code moves pushes.
+fn strength_rows(ui: &mut egui::Ui, world: &World, rows: &mut Rows<'_>, shown: &mut Body3) {
+    let mut can = shown.strength.is_some();
+    let more = "A door, a gate or a lift that stops at what it can't move, and goes on once it can";
+    rows.tick(ui, ("Can be held up", more), &mut can, "strength");
+    if can != shown.strength.is_some() {
+        shown.strength = can.then_some(STRONG);
+    }
+    let Some(strength) = &mut shown.strength else {
+        return;
+    };
+    let mixed = differs(world, rows.picked, |is| Some(is.body.as_ref()?.strength));
+    let row = ("Pushes up to", " t", "strength");
+    rows.number(ui, row, strength, [LIGHTEST, HEAVIEST], mixed);
+    widgets::sentence(
+        ui,
+        "As hard as holding up that weight. A person weighs 0.08.",
+    );
+}
+
 fn falls_rows(
     ui: &mut egui::Ui,
     world: &World,

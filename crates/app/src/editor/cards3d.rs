@@ -133,7 +133,7 @@ fn carry_body(own: &mut Body3, before: &Body3, after: &Body3) {
             }
         )+ };
     }
-    carry!(moves weight gravity slows spin_slows sets_off locks turn_locks fast push twist middle
+    carry!(moves weight strength gravity slows spin_slows sets_off locks turn_locks fast push twist middle
         wakeful off);
 }
 

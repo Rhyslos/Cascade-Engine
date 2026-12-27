@@ -183,6 +183,8 @@ pub enum Happened {
     },
     /// Its joint broke.
     Broke(EntityId),
+    /// What code moves is held up by what's in its way.
+    HeldUp(EntityId),
     /// Something carried was left too far behind, and let go of.
     Dropped {
         /// Who carried it.

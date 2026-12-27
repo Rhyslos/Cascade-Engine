@@ -154,6 +154,9 @@ impl Walks3 {
 
 /// For how many ticks a character's squeezed before it's crushed.
 const CRUSHES: u8 = 3;
+/// What code moves got where it was asked if it's no farther off than this, in
+/// metres and radians.
+const ARRIVED: f32 = 0.001;
 /// What loose things push it with slower than this, in metres a second, it
 /// holds on its feet.
 const HOLDS: f32 = 0.3;
@@ -186,6 +189,8 @@ pub(crate) struct Bodies3 {
     tags: BTreeMap<String, u32>,
     /// What game code holds still.
     frozen: BTreeSet<EntityId>,
+    /// What code moves that can be held up, and whether it is.
+    strong: BTreeMap<EntityId, bool>,
     /// The game was held still as it last stepped.
     held: bool,
     /// Everything's to be looked at: it's new.
@@ -371,6 +376,8 @@ fn made_body(body: Option<&Body3>, place: &Place3) -> Body {
         moving: v(going.moving),
         spinning: v(going.spinning),
         weight: body.weight,
+        strength: (body.strength.filter(|_| body.moves == Moves::ByHand))
+            .map(|holds_up| holds_up * GRAVITY3[1].abs()),
         gravity: body.gravity,
         slows: body.slows,
         spin_slows: body.spin_slows,
@@ -447,6 +454,7 @@ impl Bodies3 {
             apart: BTreeSet::new(),
             tags: BTreeMap::new(),
             frozen: BTreeSet::new(),
+            strong: BTreeMap::new(),
             held: false,
             fresh: true,
             next_loose: 1,
@@ -653,6 +661,7 @@ impl Bodies3 {
             return;
         };
         self.space.remove(known.key);
+        self.strong.remove(&owner);
         self.names.remove(&known.key);
         self.part_of.remove(&(owner.slot() as u32));
         for from in known.from {
@@ -818,6 +827,9 @@ impl Bodies3 {
         self.part_of.insert(owner.slot() as u32, owner);
         for from in &from {
             self.part_of.insert(from.whose.slot() as u32, owner);
+        }
+        if body.strength.is_some() {
+            self.strong.insert(owner, false);
         }
         let placed = place;
         self.known.insert(
@@ -1080,7 +1092,9 @@ impl Bodies3 {
             let into = walks.now().into(&self.space, walked.feet, 0.01, &among);
             let moved = into
                 .into_iter()
-                .filter(|(key, _)| by_hand(&self.space, *key));
+                .filter(|(key, _)| by_hand(&self.space, *key))
+                // What can be held up stops at him instead.
+                .filter(|(key, _)| self.space.made(*key).is_some_and(|b| b.strength.is_none()));
             moved.max_by(|a, b| a.1.total_cmp(&b.1)).map(|(key, _)| key)
         };
         let by = walked.squeezed.then(|| crushes(walks)).flatten();
@@ -1192,6 +1206,38 @@ impl Bodies3 {
             .space
             .sweep(&ball, &M3::NONE, Place::at(v(from)), v(way) * far, &among);
         met.map_or(far, |met| met.share * far)
+    }
+
+    /// Writes where what code moves, and can be held up, got to: what began to
+    /// be.
+    fn write_strong(&mut self, world: &mut World) -> Vec<EntityId> {
+        let mut began = Vec::new();
+        for (id, was) in &mut self.strong {
+            let Some(known) = self.known.get_mut(id) else {
+                continue;
+            };
+            let is = self.space.is_held_up(known.key);
+            if is && !*was {
+                began.push(*id);
+            }
+            *was = is;
+            let Some(state) = self.space.state(known.key) else {
+                continue;
+            };
+            let place = Place3 {
+                at: state.place.near().three(),
+                turn: turned(state.turn),
+                size: known.placed.size,
+            };
+            let of = &known.placed;
+            let short = crate::in3d::length(crate::in3d::along(of.at, place.at, -1.0));
+            let off = state.turn.seen_from(turn_of(&of.turn)).as_way().length();
+            if short > ARRIVED || off > ARRIVED {
+                world.put3(*id, &place);
+                known.placed = world.place3(*id).unwrap_or(place);
+            }
+        }
+        began
     }
 
     /// Writes where everything went back to the level: what moved.
@@ -1306,6 +1352,17 @@ impl World {
         self.bodies3 = Lent3(Some(bodies));
     }
 
+    /// Whether what code moves, a Body with a strength, is held up by what's in
+    /// its way.
+    pub fn is_held_up3(&self, id: EntityId) -> bool {
+        let Some(bodies) = self.bodies3.0.as_deref() else {
+            return false;
+        };
+        bodies
+            .key_of(id)
+            .is_some_and(|key| bodies.space.is_held_up(key))
+    }
+
     /// Moves every body of a 3D level on by `seconds`: what moved, and what
     /// happened.
     pub(crate) fn step_bodies3(&mut self, seconds: f32) -> (Vec<EntityId>, Vec<Happened>) {
@@ -1323,6 +1380,7 @@ impl World {
         let moved = bodies.write(self, &report.slept);
         let broke = bodies.write_joints(self, &report.broke);
         let dropped = bodies.write_holds(self);
+        let held_up = bodies.write_strong(self);
         let name = |key: &Key| bodies.names.get(key).copied();
         let both = |(a, b): &(Key, Key)| Some((name(a)?, name(b)?));
         let mut happened = Vec::new();
@@ -1375,6 +1433,7 @@ impl World {
         }));
         happened.append(&mut bodies.told);
         happened.extend(broke.into_iter().map(Happened::Broke));
+        happened.extend(held_up.into_iter().map(Happened::HeldUp));
         let let_go = |(by, what)| Happened::Dropped { by, what };
         happened.extend(dropped.into_iter().map(let_go));
         happened.extend(report.slept.iter().filter_map(name).map(Happened::Rested));
