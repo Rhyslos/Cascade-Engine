@@ -1,0 +1,3769 @@
+format = 2
+
+screens = ["Aim"]
+
+
+[[entity]]
+name = "Sun"
+[entity.in3d]
+position = [-4.0, 9.0, -4.0]
+turn = [48.0, 35.0, 0.0]
+[entity.in3d.sun]
+fog = 110.0
+
+[[entity]]
+name = "Hero"
+tags = ["Player"]
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+[entity.in3d.character]
+[[entity.code]]
+module = "Arms"
+
+[[entity]]
+name = "Camera"
+parent = 1
+[entity.in3d]
+position = [0.0, 1.65, 0.0]
+[entity.in3d.camera]
+angle = 65.0
+[entity.in3d.camera.round]
+high = 1.65
+far = 0.0
+
+[[entity]]
+name = "Launcher"
+parent = 2
+[entity.in3d]
+position = [0.22, -0.2, 0.5]
+turn = [86.0, -5.0, 0.0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.055, 0.3, 0.055]
+colour = [0.13, 0.14, 0.16]
+
+[[entity]]
+name = "Ground"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "Near"
+parent = 4
+[entity.in3d]
+position = [0.0, -3.0, -22.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [90.0, 3.0, 46.0]
+colour = [0.35, 0.39, 0.34]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Far"
+parent = 4
+[entity.in3d]
+position = [0.0, -3.0, 30.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [90.0, 3.0, 30.0]
+colour = [0.35, 0.39, 0.34]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Left"
+parent = 4
+[entity.in3d]
+position = [-34.5, -3.0, 8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [21.0, 3.0, 14.0]
+colour = [0.35, 0.39, 0.34]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Right"
+parent = 4
+[entity.in3d]
+position = [17.5, -3.0, 8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [55.0, 3.0, 14.0]
+colour = [0.35, 0.39, 0.34]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Bed"
+parent = 4
+[entity.in3d]
+position = [-17.0, -4.0, 8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [14.0, 1.0, 14.0]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+
+[[entity]]
+name = "PoolSteps"
+parent = 4
+[entity.in3d]
+position = [-11.5, -3.0, 2.5]
+turn = [0, 90, 0]
+[entity.in3d.shape]
+is = "stairs"
+size = [3.0, 3.0, 3.0]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Pool"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "Water"
+parent = 11
+[entity.in3d]
+position = [-17.0, -3.0, 8.0]
+[entity.in3d.area]
+does = "water"
+size = [14.0, 2.65, 14.0]
+waves = 0.08
+long = 5.0
+
+[[entity]]
+name = "Raft"
+parent = 11
+tags = ["Loose"]
+[entity.in3d]
+position = [-17.0, 0.0, 8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [3.2, 0.35, 3.2]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.4
+[entity.in3d.body]
+
+[[entity]]
+name = "Barrel1"
+parent = 11
+tags = ["Loose"]
+[entity.in3d]
+position = [-21.5, 0.4, 12.0]
+turn = [0, 0, 80]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.7, 1.0, 0.7]
+colour = [0.64, 0.27, 0.2]
+[entity.in3d.collider]
+heavy = 0.35
+[entity.in3d.body]
+
+[[entity]]
+name = "Barrel2"
+parent = 11
+tags = ["Loose"]
+[entity.in3d]
+position = [-19.3, 0.4, 11.0]
+turn = [0, 0, 80]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.7, 1.0, 0.7]
+colour = [0.3, 0.42, 0.55]
+[entity.in3d.collider]
+heavy = 0.35
+[entity.in3d.body]
+
+[[entity]]
+name = "Barrel3"
+parent = 11
+tags = ["Loose"]
+[entity.in3d]
+position = [-17.1, 0.4, 12.0]
+turn = [0, 0, 80]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.7, 1.0, 0.7]
+colour = [0.64, 0.27, 0.2]
+[entity.in3d.collider]
+heavy = 0.35
+[entity.in3d.body]
+
+[[entity]]
+name = "Barrel4"
+parent = 11
+tags = ["Loose"]
+[entity.in3d]
+position = [-14.9, 0.4, 11.0]
+turn = [0, 0, 80]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.7, 1.0, 0.7]
+colour = [0.3, 0.42, 0.55]
+[entity.in3d.collider]
+heavy = 0.35
+[entity.in3d.body]
+
+[[entity]]
+name = "Barrel5"
+parent = 11
+tags = ["Loose"]
+[entity.in3d]
+position = [-12.7, 0.4, 12.0]
+turn = [0, 0, 80]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.7, 1.0, 0.7]
+colour = [0.64, 0.27, 0.2]
+[entity.in3d.collider]
+heavy = 0.35
+[entity.in3d.body]
+
+[[entity]]
+name = "Float1"
+parent = 11
+tags = ["Loose"]
+[entity.in3d]
+position = [-21.0, 0.3, 5.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.6, 0.6, 0.6]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Float2"
+parent = 11
+tags = ["Loose"]
+[entity.in3d]
+position = [-21.0, 0.3, 6.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.6, 0.6, 0.6]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Float3"
+parent = 11
+tags = ["Loose"]
+[entity.in3d]
+position = [-21.0, 0.3, 7.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.6, 0.6, 0.6]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 1.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Bricks"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "Brick0x0"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-3.5, 0.0, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.576, 0.243, 0.18]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick0x1"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-2.5, 0.0, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.614, 0.259, 0.192]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick0x2"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-1.5, 0.0, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.653, 0.275, 0.204]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick0x3"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-0.5, 0.0, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.691, 0.292, 0.216]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick0x4"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [0.5, 0.0, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.576, 0.243, 0.18]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick0x5"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [1.5, 0.0, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.614, 0.259, 0.192]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick0x6"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [2.5, 0.0, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.653, 0.275, 0.204]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick0x7"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [3.5, 0.0, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.691, 0.292, 0.216]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick1x0"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-3.75, 0.4, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.49, 0.4, 0.5]
+colour = [0.691, 0.292, 0.216]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick1x1"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-3.0, 0.4, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.576, 0.243, 0.18]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick1x2"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-2.0, 0.4, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.614, 0.259, 0.192]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick1x3"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-1.0, 0.4, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.653, 0.275, 0.204]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick1x4"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [0.0, 0.4, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.691, 0.292, 0.216]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick1x5"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [1.0, 0.4, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.576, 0.243, 0.18]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick1x6"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [2.0, 0.4, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.614, 0.259, 0.192]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick1x7"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [3.0, 0.4, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.653, 0.275, 0.204]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick1x8"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [3.75, 0.4, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.49, 0.4, 0.5]
+colour = [0.691, 0.292, 0.216]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick2x0"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-3.5, 0.8, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.653, 0.275, 0.204]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick2x1"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-2.5, 0.8, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.691, 0.292, 0.216]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick2x2"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-1.5, 0.8, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.576, 0.243, 0.18]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick2x3"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-0.5, 0.8, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.614, 0.259, 0.192]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick2x4"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [0.5, 0.8, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.653, 0.275, 0.204]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick2x5"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [1.5, 0.8, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.691, 0.292, 0.216]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick2x6"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [2.5, 0.8, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.576, 0.243, 0.18]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick2x7"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [3.5, 0.8, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.614, 0.259, 0.192]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick3x0"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-3.75, 1.2, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.49, 0.4, 0.5]
+colour = [0.614, 0.259, 0.192]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick3x1"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-3.0, 1.2, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.653, 0.275, 0.204]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick3x2"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-2.0, 1.2, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.691, 0.292, 0.216]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick3x3"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-1.0, 1.2, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.576, 0.243, 0.18]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick3x4"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [0.0, 1.2, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.614, 0.259, 0.192]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick3x5"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [1.0, 1.2, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.653, 0.275, 0.204]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick3x6"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [2.0, 1.2, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.691, 0.292, 0.216]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick3x7"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [3.0, 1.2, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.576, 0.243, 0.18]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick3x8"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [3.75, 1.2, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.49, 0.4, 0.5]
+colour = [0.614, 0.259, 0.192]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick4x0"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-3.5, 1.6, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.576, 0.243, 0.18]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick4x1"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-2.5, 1.6, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.614, 0.259, 0.192]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick4x2"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-1.5, 1.6, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.653, 0.275, 0.204]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick4x3"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-0.5, 1.6, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.691, 0.292, 0.216]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick4x4"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [0.5, 1.6, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.576, 0.243, 0.18]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick4x5"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [1.5, 1.6, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.614, 0.259, 0.192]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick4x6"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [2.5, 1.6, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.653, 0.275, 0.204]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick4x7"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [3.5, 1.6, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.691, 0.292, 0.216]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick5x0"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-3.75, 2.0, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.49, 0.4, 0.5]
+colour = [0.691, 0.292, 0.216]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick5x1"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-3.0, 2.0, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.576, 0.243, 0.18]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick5x2"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-2.0, 2.0, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.614, 0.259, 0.192]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick5x3"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-1.0, 2.0, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.653, 0.275, 0.204]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick5x4"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [0.0, 2.0, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.691, 0.292, 0.216]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick5x5"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [1.0, 2.0, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.576, 0.243, 0.18]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick5x6"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [2.0, 2.0, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.614, 0.259, 0.192]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick5x7"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [3.0, 2.0, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.653, 0.275, 0.204]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick5x8"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [3.75, 2.0, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.49, 0.4, 0.5]
+colour = [0.691, 0.292, 0.216]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick6x0"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-3.5, 2.4, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.653, 0.275, 0.204]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick6x1"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-2.5, 2.4, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.691, 0.292, 0.216]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick6x2"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-1.5, 2.4, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.576, 0.243, 0.18]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick6x3"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-0.5, 2.4, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.614, 0.259, 0.192]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick6x4"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [0.5, 2.4, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.653, 0.275, 0.204]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick6x5"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [1.5, 2.4, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.691, 0.292, 0.216]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick6x6"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [2.5, 2.4, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.576, 0.243, 0.18]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick6x7"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [3.5, 2.4, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.614, 0.259, 0.192]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick7x0"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-3.75, 2.8, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.49, 0.4, 0.5]
+colour = [0.614, 0.259, 0.192]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick7x1"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-3.0, 2.8, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.653, 0.275, 0.204]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick7x2"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-2.0, 2.8, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.691, 0.292, 0.216]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick7x3"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-1.0, 2.8, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.576, 0.243, 0.18]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick7x4"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [0.0, 2.8, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.614, 0.259, 0.192]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick7x5"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [1.0, 2.8, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.653, 0.275, 0.204]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick7x6"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [2.0, 2.8, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.691, 0.292, 0.216]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick7x7"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [3.0, 2.8, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.576, 0.243, 0.18]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick7x8"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [3.75, 2.8, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.49, 0.4, 0.5]
+colour = [0.614, 0.259, 0.192]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick8x0"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-3.5, 3.2, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.576, 0.243, 0.18]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick8x1"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-2.5, 3.2, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.614, 0.259, 0.192]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick8x2"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-1.5, 3.2, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.653, 0.275, 0.204]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick8x3"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [-0.5, 3.2, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.691, 0.292, 0.216]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick8x4"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [0.5, 3.2, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.576, 0.243, 0.18]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick8x5"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [1.5, 3.2, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.614, 0.259, 0.192]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick8x6"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [2.5, 3.2, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.653, 0.275, 0.204]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Brick8x7"
+parent = 22
+tags = ["Loose"]
+[entity.in3d]
+position = [3.5, 3.2, 15.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.99, 0.4, 0.5]
+colour = [0.691, 0.292, 0.216]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "House"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "BackWall"
+parent = 99
+[entity.in3d]
+position = [10.0, 0.0, 18.85]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [6.0, 3.0, 0.3]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+[entity.breaks]
+bits = 22
+hard = 5.0
+lasts = 12.0
+near = 1.1
+inside = [0.47, 0.48, 0.51]
+
+[[entity]]
+name = "WestWall"
+parent = 99
+[entity.in3d]
+position = [7.15, 0.0, 16.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.3, 3.0, 5.4]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+[entity.breaks]
+bits = 22
+hard = 5.0
+lasts = 12.0
+near = 1.1
+inside = [0.47, 0.48, 0.51]
+
+[[entity]]
+name = "EastWall"
+parent = 99
+[entity.in3d]
+position = [12.85, 0.0, 16.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.3, 3.0, 5.4]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+[entity.breaks]
+bits = 22
+hard = 5.0
+lasts = 12.0
+near = 1.1
+inside = [0.47, 0.48, 0.51]
+
+[[entity]]
+name = "Front1"
+parent = 99
+[entity.in3d]
+position = [8.0, 0.0, 13.15]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 3.0, 0.3]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+[entity.breaks]
+bits = 22
+hard = 5.0
+lasts = 12.0
+near = 1.1
+inside = [0.47, 0.48, 0.51]
+
+[[entity]]
+name = "Front2"
+parent = 99
+[entity.in3d]
+position = [12.0, 0.0, 13.15]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 3.0, 0.3]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+[entity.breaks]
+bits = 22
+hard = 5.0
+lasts = 12.0
+near = 1.1
+inside = [0.47, 0.48, 0.51]
+
+[[entity]]
+name = "Roof"
+parent = 99
+tags = ["Loose"]
+[entity.in3d]
+position = [10.0, 3.0, 16.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [6.4, 0.25, 6.4]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+[entity.breaks]
+bits = 20
+hard = 9.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Door"
+parent = 99
+tags = ["Loose"]
+[entity.in3d]
+position = [10.0, 0.03, 13.15]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [1.9, 2.3, 0.08]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.4
+[entity.in3d.body]
+[entity.breaks]
+bits = 10
+hard = 3.0
+lasts = 12.0
+near = 0.0
+[entity.joint]
+is = "pin"
+springs = [0.4, 0.7]
+limits = [-110.0, 110.0]
+[entity.joint.solid]
+at = [-0.95, 1.0, 0.0]
+
+[[entity]]
+name = "Glass"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "Pane1"
+parent = 107
+[entity.in3d]
+position = [19.0, 0.1, 11.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.7, 2.4, 0.06]
+colour = [0.62, 0.78, 0.82]
+[entity.in3d.collider]
+[entity.breaks]
+bits = 26
+hard = 0.6
+lasts = 8.0
+near = 0.0
+
+[[entity]]
+name = "Pane2"
+parent = 107
+[entity.in3d]
+position = [22.0, 0.1, 11.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.7, 2.4, 0.06]
+colour = [0.62, 0.78, 0.82]
+[entity.in3d.collider]
+[entity.breaks]
+bits = 26
+hard = 0.6
+lasts = 8.0
+near = 0.0
+
+[[entity]]
+name = "Pane3"
+parent = 107
+[entity.in3d]
+position = [25.0, 0.1, 11.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.7, 2.4, 0.06]
+colour = [0.62, 0.78, 0.82]
+[entity.in3d.collider]
+[entity.breaks]
+bits = 26
+hard = 0.6
+lasts = 8.0
+near = 0.0
+
+[[entity]]
+name = "Post1"
+parent = 107
+[entity.in3d]
+position = [17.5, 0.0, 11.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.2, 2.8, 0.2]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Post2"
+parent = 107
+[entity.in3d]
+position = [20.5, 0.0, 11.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.2, 2.8, 0.2]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Post3"
+parent = 107
+[entity.in3d]
+position = [23.5, 0.0, 11.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.2, 2.8, 0.2]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Post4"
+parent = 107
+[entity.in3d]
+position = [26.5, 0.0, 11.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.2, 2.8, 0.2]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Range"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "Shelf"
+parent = 115
+[entity.in3d]
+position = [22.0, 0.0, 16.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [7.0, 1.2, 0.8]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Tin1"
+parent = 115
+tags = ["Loose"]
+[entity.in3d]
+position = [19.3, 1.2, 16.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.3, 0.45, 0.3]
+colour = [0.85, 0.66, 0.2]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin2"
+parent = 115
+tags = ["Loose"]
+[entity.in3d]
+position = [20.2, 1.2, 16.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.3, 0.45, 0.3]
+colour = [0.35, 0.55, 0.35]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin3"
+parent = 115
+tags = ["Loose"]
+[entity.in3d]
+position = [21.1, 1.2, 16.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.3, 0.45, 0.3]
+colour = [0.3, 0.42, 0.55]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin4"
+parent = 115
+tags = ["Loose"]
+[entity.in3d]
+position = [22.0, 1.2, 16.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.3, 0.45, 0.3]
+colour = [0.85, 0.66, 0.2]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin5"
+parent = 115
+tags = ["Loose"]
+[entity.in3d]
+position = [22.9, 1.2, 16.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.3, 0.45, 0.3]
+colour = [0.35, 0.55, 0.35]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin6"
+parent = 115
+tags = ["Loose"]
+[entity.in3d]
+position = [23.8, 1.2, 16.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.3, 0.45, 0.3]
+colour = [0.3, 0.42, 0.55]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin7"
+parent = 115
+tags = ["Loose"]
+[entity.in3d]
+position = [24.7, 1.2, 16.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.3, 0.45, 0.3]
+colour = [0.85, 0.66, 0.2]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+
+[[entity]]
+name = "Crate0x0"
+parent = 115
+tags = ["Loose"]
+[entity.in3d]
+position = [20.8, 0.0, 20.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.7, 0.7, 0.7]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.35
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 3.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Crate0x1"
+parent = 115
+tags = ["Loose"]
+[entity.in3d]
+position = [21.6, 0.0, 20.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.7, 0.7, 0.7]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.35
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 3.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Crate0x2"
+parent = 115
+tags = ["Loose"]
+[entity.in3d]
+position = [22.4, 0.0, 20.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.7, 0.7, 0.7]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.35
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 3.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Crate0x3"
+parent = 115
+tags = ["Loose"]
+[entity.in3d]
+position = [23.2, 0.0, 20.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.7, 0.7, 0.7]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.35
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 3.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Crate1x0"
+parent = 115
+tags = ["Loose"]
+[entity.in3d]
+position = [21.2, 0.7, 20.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.7, 0.7, 0.7]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.35
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 3.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Crate1x1"
+parent = 115
+tags = ["Loose"]
+[entity.in3d]
+position = [22.0, 0.7, 20.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.7, 0.7, 0.7]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.35
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 3.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Crate1x2"
+parent = 115
+tags = ["Loose"]
+[entity.in3d]
+position = [22.8, 0.7, 20.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.7, 0.7, 0.7]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.35
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 3.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Crate2x0"
+parent = 115
+tags = ["Loose"]
+[entity.in3d]
+position = [21.6, 1.4, 20.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.7, 0.7, 0.7]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.35
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 3.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Crate2x1"
+parent = 115
+tags = ["Loose"]
+[entity.in3d]
+position = [22.4, 1.4, 20.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.7, 0.7, 0.7]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.35
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 3.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Crate3x0"
+parent = 115
+tags = ["Loose"]
+[entity.in3d]
+position = [22.0, 2.1, 20.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.7, 0.7, 0.7]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.35
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 3.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Dominoes"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "Tile1"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [21.5, 0.0, -2.0]
+turn = [0, -0.0, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile2"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [21.475, 0.0, -2.523]
+turn = [0, -5.45, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile3"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [21.401, 0.0, -3.041]
+turn = [0, -10.91, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile4"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [21.277, 0.0, -3.55]
+turn = [0, -16.36, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile5"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [21.106, 0.0, -4.044]
+turn = [0, -21.82, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile6"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [20.889, 0.0, -4.52]
+turn = [0, -27.27, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile7"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [20.627, 0.0, -4.974]
+turn = [0, -32.73, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile8"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [20.323, 0.0, -5.4]
+turn = [0, -38.18, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile9"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [19.981, 0.0, -5.795]
+turn = [0, -43.64, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile10"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [19.602, 0.0, -6.157]
+turn = [0, -49.09, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile11"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [19.19, 0.0, -6.48]
+turn = [0, -54.55, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile12"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [18.75, 0.0, -6.763]
+turn = [0, -60.0, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile13"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [18.285, 0.0, -7.003]
+turn = [0, -65.45, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile14"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [17.799, 0.0, -7.198]
+turn = [0, -70.91, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile15"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [17.297, 0.0, -7.345]
+turn = [0, -76.36, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile16"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [16.783, 0.0, -7.444]
+turn = [0, -81.82, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile17"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [16.262, 0.0, -7.494]
+turn = [0, -87.27, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile18"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [15.738, 0.0, -7.494]
+turn = [0, -92.73, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile19"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [15.217, 0.0, -7.444]
+turn = [0, -98.18, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile20"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [14.703, 0.0, -7.345]
+turn = [0, -103.64, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile21"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [14.201, 0.0, -7.198]
+turn = [0, -109.09, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile22"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [13.715, 0.0, -7.003]
+turn = [0, -114.55, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile23"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [13.25, 0.0, -6.763]
+turn = [0, -120.0, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile24"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [12.81, 0.0, -6.48]
+turn = [0, -125.45, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile25"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [12.398, 0.0, -6.157]
+turn = [0, -130.91, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile26"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [12.019, 0.0, -5.795]
+turn = [0, -136.36, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile27"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [11.677, 0.0, -5.4]
+turn = [0, -141.82, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile28"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [11.373, 0.0, -4.974]
+turn = [0, -147.27, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile29"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [11.111, 0.0, -4.52]
+turn = [0, -152.73, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile30"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [10.894, 0.0, -4.044]
+turn = [0, -158.18, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile31"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [10.723, 0.0, -3.55]
+turn = [0, -163.64, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile32"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [10.599, 0.0, -3.041]
+turn = [0, -169.09, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile33"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [10.525, 0.0, -2.523]
+turn = [0, -174.55, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tile34"
+parent = 134
+tags = ["Loose"]
+[entity.in3d]
+position = [10.5, 0.0, -2.0]
+turn = [0, -180.0, 0]
+[entity.in3d.shape]
+size = [0.6, 1.1, 0.14]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Playthings"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "Trestle"
+parent = 169
+[entity.in3d]
+position = [4.0, 0.0, -9.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.3, 0.6, 1.2]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Seesaw"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [4.0, 0.65, -9.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [5.0, 0.1, 1.0]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, 0.0]
+about = "z"
+
+[[entity]]
+name = "Weight"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [5.9, 0.75, -9.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+heavy = 1.2
+[entity.in3d.body]
+
+[[entity]]
+name = "Mast"
+parent = 169
+[entity.in3d]
+position = [-3.5, 0.0, -12.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.4, 6.0, 0.4]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Boom"
+parent = 169
+[entity.in3d]
+position = [-5.4, 6.0, -12.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [4.2, 0.3, 0.4]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Link1"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-7.0, 5.5, -12.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.12, 0.46, 0.12]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 7.0
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.5, 0.0]
+
+[[entity]]
+name = "Link2"
+parent = 169
+tags = ["Loose"]
+joined_to = 175
+[entity.in3d]
+position = [-7.0, 5.0, -12.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.12, 0.46, 0.12]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 7.0
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.5, 0.0]
+
+[[entity]]
+name = "Link3"
+parent = 169
+tags = ["Loose"]
+joined_to = 176
+[entity.in3d]
+position = [-7.0, 4.5, -12.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.12, 0.46, 0.12]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 7.0
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.5, 0.0]
+
+[[entity]]
+name = "Link4"
+parent = 169
+tags = ["Loose"]
+joined_to = 177
+[entity.in3d]
+position = [-7.0, 4.0, -12.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.12, 0.46, 0.12]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 7.0
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.5, 0.0]
+
+[[entity]]
+name = "Link5"
+parent = 169
+tags = ["Loose"]
+joined_to = 178
+[entity.in3d]
+position = [-7.0, 3.5, -12.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.12, 0.46, 0.12]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 7.0
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.5, 0.0]
+
+[[entity]]
+name = "Link6"
+parent = 169
+tags = ["Loose"]
+joined_to = 179
+[entity.in3d]
+position = [-7.0, 3.0, -12.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.12, 0.46, 0.12]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 7.0
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.5, 0.0]
+
+[[entity]]
+name = "Link7"
+parent = 169
+tags = ["Loose"]
+joined_to = 180
+[entity.in3d]
+position = [-7.0, 2.5, -12.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.12, 0.46, 0.12]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 7.0
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.5, 0.0]
+
+[[entity]]
+name = "Wrecker"
+parent = 169
+tags = ["Loose"]
+joined_to = 181
+[entity.in3d]
+position = [-7.0, 1.5, -12.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "ball"
+size = [1.0, 1.0, 1.0]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+heavy = 2.0
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 1.0, 0.0]
+
+[[entity]]
+name = "Stack0x0"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-10.0, 0.0, -12.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 4.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Stack0x1"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-9.2, 0.0, -12.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 4.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Stack0x2"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-10.0, 0.0, -11.6]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 4.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Stack0x3"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-9.2, 0.0, -11.6]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 4.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Stack1x0"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-10.0, 0.8, -12.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 4.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Stack1x1"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-9.2, 0.8, -12.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 4.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Stack1x2"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-10.0, 0.8, -11.6]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 4.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Stack1x3"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-9.2, 0.8, -11.6]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 4.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Stack2x0"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-10.0, 1.6, -12.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 4.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Stack2x1"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-9.2, 1.6, -12.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 4.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Stack2x2"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-10.0, 1.6, -11.6]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 4.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Stack2x3"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-9.2, 1.6, -11.6]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 4.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Stack3x0"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-10.0, 2.4, -12.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 4.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Stack3x1"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-9.2, 2.4, -12.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 4.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Stack3x2"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-10.0, 2.4, -11.6]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 4.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Stack3x3"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-9.2, 2.4, -11.6]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 4.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Stack4x0"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-10.0, 3.2, -12.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 4.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Stack4x1"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-9.2, 3.2, -12.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 4.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Stack4x2"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-10.0, 3.2, -11.6]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 4.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Stack4x3"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-9.2, 3.2, -11.6]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.8, 0.8, 0.8]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.breaks]
+bits = 8
+hard = 4.0
+lasts = 12.0
+near = 0.0
+inside = [0.5, 0.36, 0.22]
+
+[[entity]]
+name = "Fan"
+parent = 169
+[entity.in3d]
+position = [-15.0, 0.0, -10.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [3.0, 0.2, 3.0]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Blows"
+parent = 169
+[entity.in3d]
+position = [-15.0, 0.2, -10.0]
+[entity.in3d.area]
+does = "wind"
+size = [3.0, 6.0, 3.0]
+way = [0.0, 9.0, 0.0]
+strength = 4.0
+
+[[entity]]
+name = "Dancer1"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-15.6, 1.0, -10.3]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "ball"
+size = [0.5, 0.5, 0.5]
+colour = [0.85, 0.66, 0.2]
+[entity.in3d.collider]
+heavy = 0.06
+[entity.in3d.body]
+
+[[entity]]
+name = "Dancer2"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-15.3, 1.7, -10.1]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "ball"
+size = [0.5, 0.5, 0.5]
+colour = [0.64, 0.27, 0.2]
+[entity.in3d.collider]
+heavy = 0.06
+[entity.in3d.body]
+
+[[entity]]
+name = "Dancer3"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-15.0, 2.4, -9.9]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "ball"
+size = [0.5, 0.5, 0.5]
+colour = [0.3, 0.42, 0.55]
+[entity.in3d.collider]
+heavy = 0.06
+[entity.in3d.body]
+
+[[entity]]
+name = "Dancer4"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-14.7, 3.1, -10.3]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "ball"
+size = [0.5, 0.5, 0.5]
+colour = [0.35, 0.55, 0.35]
+[entity.in3d.collider]
+heavy = 0.06
+[entity.in3d.body]
+
+[[entity]]
+name = "Dancer5"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-14.4, 3.8, -10.1]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "ball"
+size = [0.5, 0.5, 0.5]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 0.06
+[entity.in3d.body]
+
+[[entity]]
+name = "Ramp"
+parent = 169
+[entity.in3d]
+position = [-24.0, 0.0, -14.0]
+turn = [0, 180, 0]
+[entity.in3d.shape]
+is = "ramp"
+size = [4.0, 2.4, 8.0]
+colour = [0.47, 0.48, 0.51]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Log1"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-24.0, 2.05, -16.9]
+turn = [0, 0, 90]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.6, 3.0, 0.6]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Log2"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-24.0, 1.83, -16.15]
+turn = [0, 0, 90]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.6, 3.0, 0.6]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Log3"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-24.0, 1.61, -15.4]
+turn = [0, 0, 90]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.6, 3.0, 0.6]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Log4"
+parent = 169
+tags = ["Loose"]
+[entity.in3d]
+position = [-24.0, 1.39, -14.65]
+turn = [0, 0, 90]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.6, 3.0, 0.6]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Stop"
+parent = 169
+[entity.in3d]
+position = [-24.0, 1.0, -13.9]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [4.0, 1.4, 0.15]
+colour = [0.64, 0.27, 0.2]
+[entity.in3d.collider]
+[entity.breaks]
+bits = 12
+hard = 2.0
+lasts = 12.0
+near = 0.0
+
+[[entity]]
+name = "Bridge"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "NearBank"
+parent = 216
+[entity.in3d]
+position = [27.0, 0.0, -14.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [3.0, 2.4, 3.0]
+colour = [0.47, 0.48, 0.51]
+[entity.in3d.collider]
+
+[[entity]]
+name = "FarBank"
+parent = 216
+[entity.in3d]
+position = [27.0, 0.0, -2.6]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [3.0, 2.4, 3.0]
+colour = [0.47, 0.48, 0.51]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stairs"
+parent = 216
+[entity.in3d]
+position = [27.0, 0.0, -18.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "stairs"
+size = [3.0, 2.4, 5.0]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Plank1"
+parent = 216
+tags = ["Loose"]
+[entity.in3d]
+position = [27.0, 2.3, -12.2]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank2"
+parent = 216
+tags = ["Loose"]
+joined_to = 220
+[entity.in3d]
+position = [27.0, 2.3, -11.6]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank3"
+parent = 216
+tags = ["Loose"]
+joined_to = 221
+[entity.in3d]
+position = [27.0, 2.3, -11.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank4"
+parent = 216
+tags = ["Loose"]
+joined_to = 222
+[entity.in3d]
+position = [27.0, 2.3, -10.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank5"
+parent = 216
+tags = ["Loose"]
+joined_to = 223
+[entity.in3d]
+position = [27.0, 2.3, -9.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank6"
+parent = 216
+tags = ["Loose"]
+joined_to = 224
+[entity.in3d]
+position = [27.0, 2.3, -9.2]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank7"
+parent = 216
+tags = ["Loose"]
+joined_to = 225
+[entity.in3d]
+position = [27.0, 2.3, -8.6]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank8"
+parent = 216
+tags = ["Loose"]
+joined_to = 226
+[entity.in3d]
+position = [27.0, 2.3, -8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank9"
+parent = 216
+tags = ["Loose"]
+joined_to = 227
+[entity.in3d]
+position = [27.0, 2.3, -7.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank10"
+parent = 216
+tags = ["Loose"]
+joined_to = 228
+[entity.in3d]
+position = [27.0, 2.3, -6.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank11"
+parent = 216
+tags = ["Loose"]
+joined_to = 229
+[entity.in3d]
+position = [27.0, 2.3, -6.2]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank12"
+parent = 216
+tags = ["Loose"]
+joined_to = 230
+[entity.in3d]
+position = [27.0, 2.3, -5.6]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank13"
+parent = 216
+tags = ["Loose"]
+joined_to = 231
+[entity.in3d]
+position = [27.0, 2.3, -5.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank14"
+parent = 216
+tags = ["Loose"]
+joined_to = 232
+[entity.in3d]
+position = [27.0, 2.3, -4.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "BridgeEnd"
+parent = 233
+[entity.in3d]
+position = [0.0, 0.05, 0.3]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.0, 0.0]
+about = "x"
+
+[[entity]]
+name = "Sacks"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "RailPost1"
+parent = 235
+[entity.in3d]
+position = [30.0, 0.0, 2.28]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.3, 3.2, 0.3]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+
+[[entity]]
+name = "RailPost2"
+parent = 235
+[entity.in3d]
+position = [30.0, 0.0, 7.72]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.3, 3.2, 0.3]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Rail"
+parent = 235
+[entity.in3d]
+position = [30.0, 3.2, 5.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.3, 0.3, 6.0]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Cord1x1"
+parent = 235
+tags = ["Loose"]
+[entity.in3d]
+position = [30.0, 2.9, 3.2]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.06, 0.28, 0.06]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 7.0
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.3, 0.0]
+
+[[entity]]
+name = "Cord1x2"
+parent = 235
+tags = ["Loose"]
+joined_to = 239
+[entity.in3d]
+position = [30.0, 2.6, 3.2]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.06, 0.28, 0.06]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 7.0
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.3, 0.0]
+
+[[entity]]
+name = "Cord1x3"
+parent = 235
+tags = ["Loose"]
+joined_to = 240
+[entity.in3d]
+position = [30.0, 2.3, 3.2]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.06, 0.28, 0.06]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 7.0
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.3, 0.0]
+
+[[entity]]
+name = "Sack1"
+parent = 235
+tags = ["Loose"]
+joined_to = 241
+[entity.in3d]
+position = [30.0, 1.0, 3.2]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.6, 1.3, 0.6]
+colour = [0.64, 0.27, 0.2]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 1.3, 0.0]
+
+[[entity]]
+name = "Cord2x1"
+parent = 235
+tags = ["Loose"]
+[entity.in3d]
+position = [30.0, 2.9, 5.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.06, 0.28, 0.06]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 7.0
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.3, 0.0]
+
+[[entity]]
+name = "Cord2x2"
+parent = 235
+tags = ["Loose"]
+joined_to = 243
+[entity.in3d]
+position = [30.0, 2.6, 5.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.06, 0.28, 0.06]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 7.0
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.3, 0.0]
+
+[[entity]]
+name = "Cord2x3"
+parent = 235
+tags = ["Loose"]
+joined_to = 244
+[entity.in3d]
+position = [30.0, 2.3, 5.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.06, 0.28, 0.06]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 7.0
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.3, 0.0]
+
+[[entity]]
+name = "Sack2"
+parent = 235
+tags = ["Loose"]
+joined_to = 245
+[entity.in3d]
+position = [30.0, 1.0, 5.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.6, 1.3, 0.6]
+colour = [0.85, 0.66, 0.2]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 1.3, 0.0]
+
+[[entity]]
+name = "Cord3x1"
+parent = 235
+tags = ["Loose"]
+[entity.in3d]
+position = [30.0, 2.9, 6.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.06, 0.28, 0.06]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 7.0
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.3, 0.0]
+
+[[entity]]
+name = "Cord3x2"
+parent = 235
+tags = ["Loose"]
+joined_to = 247
+[entity.in3d]
+position = [30.0, 2.6, 6.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.06, 0.28, 0.06]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 7.0
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.3, 0.0]
+
+[[entity]]
+name = "Cord3x3"
+parent = 235
+tags = ["Loose"]
+joined_to = 248
+[entity.in3d]
+position = [30.0, 2.3, 6.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.06, 0.28, 0.06]
+colour = [0.66, 0.65, 0.62]
+[entity.in3d.collider]
+heavy = 7.0
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.3, 0.0]
+
+[[entity]]
+name = "Sack3"
+parent = 235
+tags = ["Loose"]
+joined_to = 249
+[entity.in3d]
+position = [30.0, 1.0, 6.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.6, 1.3, 0.6]
+colour = [0.3, 0.42, 0.55]
+[entity.in3d.collider]
+heavy = 0.3
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 1.3, 0.0]

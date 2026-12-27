@@ -1458,3 +1458,4 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **The samples are inside the program,** two and a half megabytes of it, so they're there with no network and always fit the build. *Alternative:* fetched when asked for.
 - **The physics keeps to one core.** Two were tried where things touch, and saved nothing with 1,000 or 3,000 awake. *Alternative:* trying again with more of the work shared, if a game needs thousands awake.
 - **What two things moved by code pinch isn't pressed harder and harder,** so it slips out where it used to shoot off at 30 metres a second. *Alternative:* a strength on every gate and door, which code can still set.
+- **The 3D yard is a sample called Playground, seen through the hero's own eyes:** left click throws, right click holds, G is a bomb, F slices, Q slows the world. *Alternative:* seen from behind, as the other samples are.

@@ -1,0 +1,25 @@
+-- What the hero throws: a ball that's gone after a while, and a bomb that goes off.
+import Entity, World, Camera from "game";
+
+module Ball {
+    float lasts: 15 (1..120, "Seconds until it's gone");
+    init {
+        after lasts {
+            entity.remove();
+        }
+    }
+}
+
+module Bomb {
+    float fuse: 1.6 (0.1..20, "Seconds until it goes off");
+    float radius: 6 (0.5..40, "How far its blast reaches, in metres");
+    float strength: 11 (0..200, "How hard its blast pushes");
+    init {
+        after fuse {
+            World.blast(entity.position, radius, strength);
+            Camera.shake(3, 0.5);
+            entity.remove();
+        }
+    }
+}
+end

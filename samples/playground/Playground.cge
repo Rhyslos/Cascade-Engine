@@ -1,0 +1,66 @@
+format = 1
+name = "Playground"
+main = "main.clevel"
+tags = ["Player", "Loose"]
+in_3d = true
+
+[game]
+resolution = [320, 180]
+per_unit = 16.0
+scaling = "pixel-perfect"
+ticks_per_second = 60
+movement = "full"
+
+[[actions]]
+name = "Move"
+kind = "axis"
+left = ["A", "Left", "Pad Left"]
+right = ["D", "Right", "Pad Right"]
+down = ["S", "Down", "Pad Down"]
+up = ["W", "Up", "Pad Up"]
+sticks = ["Pad LeftStick"]
+
+[[actions]]
+name = "Look"
+kind = "axis"
+sticks = ["Pad RightStick"]
+
+[[actions]]
+name = "Jump"
+kind = "button"
+inputs = ["Space", "Pad A"]
+
+[[actions]]
+name = "Crouch"
+kind = "button"
+inputs = ["C", "ControlLeft", "Pad B"]
+
+[[actions]]
+name = "Sprint"
+kind = "button"
+inputs = ["ShiftLeft", "Pad X"]
+
+[[actions]]
+name = "Throw"
+kind = "button"
+inputs = ["Mouse Left", "Pad RT"]
+
+[[actions]]
+name = "Hold"
+kind = "button"
+inputs = ["Mouse Right", "Pad LT"]
+
+[[actions]]
+name = "Bomb"
+kind = "button"
+inputs = ["G", "Pad LB"]
+
+[[actions]]
+name = "Slice"
+kind = "button"
+inputs = ["F", "Pad RB"]
+
+[[actions]]
+name = "Slow"
+kind = "button"
+inputs = ["Q", "Pad Y"]
