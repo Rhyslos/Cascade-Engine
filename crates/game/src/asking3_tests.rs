@@ -107,12 +107,13 @@ fn whats_inside_the_nearest_and_room_are_told() {
 fn a_throw_goes_as_its_path_says() {
     let (mut world, [_, _, crated]) = room();
     let (from, speed) = ([-6.0, 1.0, -3.0], [5.0, 6.0, 1.0]);
+    let passes = [crated];
     let thrown = Thrown3 {
         lasts: 5.0,
         seconds: 1.0 / 60.0,
         gravity: 1.0,
         round: 0.25,
-        but: &[crated],
+        of: Of3::from(&passes),
     };
     let path = world.throw_path3(from, speed, &thrown);
     let ball = add(

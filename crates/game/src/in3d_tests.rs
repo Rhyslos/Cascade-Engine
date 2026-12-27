@@ -254,7 +254,7 @@ fn a_copy_in_3d_keeps_its_place_and_takes_its_files_shape() {
     );
     // Its own shape stays its own.
     let own = world.get_mut(copy).unwrap();
-    own.link.as_mut().unwrap().own.push(Part::In3d);
+    own.link.as_mut().unwrap().own.push(Part::Look);
     own.in3d.as_mut().unwrap().shape.as_mut().unwrap().size = [3.0; 3];
     world.graft(&file, theirs, copy);
     assert_eq!(

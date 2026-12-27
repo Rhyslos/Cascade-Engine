@@ -155,9 +155,12 @@ fn differing_at(world: &World, id: EntityId, file: &World, top: EntityId) -> Opt
 
 /// The parts of `mine` that differ from `theirs`, a copy's and its file's.
 pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity) -> Vec<Part> {
-    Part::ALL
-        .into_iter()
-        .filter(|part| match part {
+    let in_3d = |part| match (&mine.in3d, &theirs.in3d) {
+        (Some(mine), Some(theirs)) => mine.part_differs(theirs, part),
+        (mine, theirs) => part == Part::Look && mine.is_some() != theirs.is_some(),
+    };
+    let flat = |part: &Part| {
+        match part {
             Part::Look => mine.look != theirs.look,
             Part::Tiles => mine.tiles != theirs.tiles,
             Part::Collider => mine.collider != theirs.collider,
@@ -230,21 +233,22 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
             }
             Part::Strand => mine.strand != theirs.strand,
             Part::Breaks => mine.breaks != theirs.breaks,
-            Part::In3d => match (&mine.in3d, &theirs.in3d) {
-                (Some(mine), Some(theirs)) => !mine.is_like(theirs),
-                (mine, theirs) => mine.is_some() != theirs.is_some(),
-            },
             Part::Text => mine.text != theirs.text,
             Part::Code => mine.code != theirs.code,
             Part::Tags => mine.tags != theirs.tags,
             Part::Draw => mine.draw != theirs.draw,
-        })
-        .collect()
+        }
+    };
+    let all = Part::ALL.into_iter();
+    all.filter(|part| flat(part) || in_3d(*part)).collect()
 }
 
 /// A part's name, on the Copy card.
-fn part_name(part: Part) -> &'static str {
+fn part_name(part: Part, in_3d: bool) -> &'static str {
     match part {
+        Part::Look if in_3d => "Shape or model",
+        Part::Zone if in_3d => "Area",
+        Part::Light if in_3d => "Sun",
         Part::Look => "Look",
         Part::Tiles => "Tile map",
         Part::Collider => "Collider",
@@ -266,7 +270,6 @@ fn part_name(part: Part) -> &'static str {
         Part::Joint => "Joint",
         Part::Strand => "Strand",
         Part::Breaks => "Breaks",
-        Part::In3d => "Shape",
         Part::Text => "Text",
         Part::Code => "Code",
         Part::Tags => "Tags",
@@ -397,6 +400,7 @@ impl Editor {
         let changed = last_read.and_then(|(w, top)| differing_at(&self.world, id, w, *top));
         let changed = changed.unwrap_or_default();
         let stood = last_read.and_then(|(w, top)| w.world_transform(*top));
+        let in_3d = self.world.in3d(id).is_some();
         let mut reset = None;
         let mut open = false;
         let update = std::cell::Cell::new(false);
@@ -425,12 +429,12 @@ impl Editor {
                     widgets::sentence(ui, "Nothing changed: all of it is its file's.");
                 }
                 for part in &changed {
-                    fields::row(ui, part_name(*part), |ui| {
+                    fields::row(ui, part_name(*part, in_3d), |ui| {
                         ui.horizontal(|ui| {
                             widgets::label(ui, "Its own", text::row(), colour::ACCENT);
                             if widgets::plain(
                                 ui,
-                                &format!("Reset {}", part_name(*part).to_lowercase()),
+                                &format!("Reset {}", part_name(*part, in_3d).to_lowercase()),
                             )
                             .clicked()
                             {
@@ -456,6 +460,9 @@ impl Editor {
                 .map(|e| e.name.clone())
                 .unwrap_or_default();
             if let Some(mine) = self.world.get_mut(id) {
+                if let (Some(mine), Some(theirs)) = (&mut mine.in3d, &theirs.in3d) {
+                    mine.take_part(theirs, part);
+                }
                 match part {
                     Part::Look => mine.look.clone_from(&theirs.look),
                     Part::Tiles => mine.tiles.clone_from(&theirs.tiles),
@@ -506,11 +513,6 @@ impl Editor {
                     }
                     Part::Strand => mine.strand.clone_from(&theirs.strand),
                     Part::Breaks => mine.breaks.clone_from(&theirs.breaks),
-                    Part::In3d => {
-                        if let (Some(mine), Some(theirs)) = (&mut mine.in3d, &theirs.in3d) {
-                            mine.take_parts_of(theirs);
-                        }
-                    }
                     Part::Text => mine.text.clone_from(&theirs.text),
                     Part::Draw => mine.draw.clone_from(&theirs.draw),
                     Part::Code => mine.code.clone_from(&theirs.code),
@@ -523,7 +525,7 @@ impl Editor {
             if let Some(stood) = stood.filter(|_| part == Part::Joint) {
                 self.world.hang_as(id, &stood);
             }
-            let step = format!("Reset {name}'s {}", part_name(part).to_lowercase());
+            let step = format!("Reset {name}'s {}", part_name(part, in_3d).to_lowercase());
             self.commit(&step);
             self.message = Some(step);
         }

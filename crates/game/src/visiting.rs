@@ -36,7 +36,12 @@ impl World {
             }
         };
         if let Some(entity) = self.get_mut(onto) {
+            let here = entity.in3d.as_ref().map(|is| is.position);
             entity.take_insides_of(top);
+            // It stands where the one whose place it takes stood.
+            if let Some((here, is)) = here.zip(entity.in3d.as_mut()) {
+                is.position = here;
+            }
         }
         made.insert(who, onto);
         let mut waiting: Vec<(EntityId, EntityId)> =
@@ -60,6 +65,10 @@ impl World {
             // Nothing it lay on came along.
             if let Some(body) = entity.body.as_deref_mut() {
                 body.asleep = false;
+            }
+            let body3 = entity.in3d.as_deref_mut().and_then(|is| is.body.as_mut());
+            if let Some(going) = body3.and_then(|b| b.going.as_mut()) {
+                (going.asleep, going.born) = (false, 0);
             }
             // The way it was walking is on the other level's ground.
             entity.walk = None;

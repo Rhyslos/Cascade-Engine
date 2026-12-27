@@ -5,6 +5,7 @@
 
 use crate::areas3::{Area3, area3_problem};
 use crate::character3::{Character3, Round3, character3_problem, round3_problem};
+use crate::copies::Part;
 use crate::solid3::{Body3, Collider3, body_problem, collider_problem};
 use crate::world::{EntityId, World};
 use physics::maths::{angle_of, sine_and_cosine};
@@ -700,36 +701,46 @@ impl In3d {
         set
     }
 
-    /// It with only its place: what a copy keeps of its own.
-    pub fn only_place(&self) -> Self {
-        Self {
-            turn: self.turn,
-            size: self.size,
-            ..Self::at(self.position)
+    /// The layers it's solid on: its character's or its collider's.
+    pub fn layers(&self) -> Option<u16> {
+        let character = self.character.as_ref().map(|c| c.layers);
+        character.or(self.collider.as_ref().map(|c| c.layers))
+    }
+
+    /// Puts it on `layers`: whether it's solid.
+    pub fn set_layers(&mut self, layers: u16) -> bool {
+        if let Some(character) = &mut self.character {
+            character.layers = layers;
+        }
+        if let Some(collider) = &mut self.collider {
+            collider.layers = layers;
+        }
+        self.character.is_some() || self.collider.is_some()
+    }
+
+    /// Has the `part` of a copy as `other` has it: what it looks like, its sun,
+    /// its area and so on, by the parts of what's flat.
+    pub fn take_part(&mut self, other: &Self, part: Part) {
+        match part {
+            Part::Look => {
+                self.shape.clone_from(&other.shape);
+                self.model.clone_from(&other.model);
+            }
+            Part::Zone => self.area.clone_from(&other.area),
+            Part::Collider => self.collider.clone_from(&other.collider),
+            Part::Body => self.body.clone_from(&other.body),
+            Part::Character => self.character.clone_from(&other.character),
+            Part::Light => self.sun.clone_from(&other.sun),
+            Part::Camera => self.camera.clone_from(&other.camera),
+            _ => {}
         }
     }
 
-    /// All but its place as `other` has it.
-    pub fn take_parts_of(&mut self, other: &Self) {
-        self.shape.clone_from(&other.shape);
-        self.model.clone_from(&other.model);
-        self.area.clone_from(&other.area);
-        self.collider.clone_from(&other.collider);
-        self.body.clone_from(&other.body);
-        self.character.clone_from(&other.character);
-        self.sun.clone_from(&other.sun);
-        self.camera.clone_from(&other.camera);
-    }
-
-    /// Whether the two are alike but for their places.
-    pub fn is_like(&self, other: &Self) -> bool {
-        let kept = |is: &Self| Self {
-            position: [0.0; 3],
-            turn: [0.0; 3],
-            size: 1.0,
-            ..is.settings()
-        };
-        kept(self) == kept(other)
+    /// Whether the two's `part` isn't the same.
+    pub fn part_differs(&self, other: &Self, part: Part) -> bool {
+        let mut taken = self.settings();
+        taken.take_part(&other.settings(), part);
+        taken != self.settings()
     }
 }
 
