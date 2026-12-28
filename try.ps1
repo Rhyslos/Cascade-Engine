@@ -20,6 +20,10 @@ public static class T {
   public static long Wait(IntPtr h) { IntPtr r; var s = Stopwatch.StartNew(); var ok = SendMessageTimeout(h, 0, IntPtr.Zero, IntPtr.Zero, 0, 5000, out r); return ok == IntPtr.Zero ? -1 : s.ElapsedMilliseconds; }
   public static void Slide(int x, int y, int n, int ms) { for (int i = 0; i < n; i++) { mouse_event(1, x, y, 0, UIntPtr.Zero); Thread.Sleep(ms); } }
   public static string Clip() { RECT r; GetClipCursor(out r); POINT p; GetCursorPos(out p); return "clip " + r.L + "," + r.T + "," + r.R + "," + r.B + " mouse " + p.X + "," + p.Y; }
+  static volatile bool going; static Thread hand; public static int Sent;
+  public static void Flood(int hz) { going = true; Sent = 0; hand = new Thread(() => { var s = Stopwatch.StartNew(); long n = 0; while (going) { if (s.Elapsed.TotalSeconds * hz > n) { mouse_event(1, (n / 400) % 2 == 0 ? 1 : -1, 0, 0, UIntPtr.Zero); n++; Sent++; } } }); hand.Start(); }
+  public static void Calm() { going = false; hand.Join(); }
+  public static string Watch(IntPtr h, int n) { string o = ""; for (int i = 0; i < n; i++) { o += Wait(h) + " "; Thread.Sleep(200); } return o; }
   public static void Shot(string f) { var b = System.Windows.Forms.Screen.PrimaryScreen.Bounds; using (var p = new Bitmap(b.Width, b.Height)) { using (var g = Graphics.FromImage(p)) g.CopyFromScreen(0, 0, 0, 0, b.Size); p.Save(f); } }
 }
 "@
@@ -41,12 +45,13 @@ $x = [int]($r.L + ($r.R - $r.L) * 0.42); $y = [int]($r.T + ($r.B - $r.T) * 0.30)
 function Look($n) { Say "$n wait $([T]::Wait($h)) ms hung $([T]::IsHungAppWindow($h)) $([T]::Clip()) cpu $([int]$p.TotalProcessorTime.TotalMilliseconds)"; [T]::Shot("out/$n.png"); $p.Refresh() }
 [T]::SetCursorPos($x, $y) | Out-Null
 Start-Sleep 1; Look 'a-still'
-[T]::Slide(1, 0, 100, 5); Look 'b-hover'
-[T]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 600; Look 'c-right-held'
-[T]::Slide(4, 0, 100, 5); Look 'd-turned'
-Start-Sleep 2; Look 'e-turned-later'
-[T]::keybd_event(0x57, 0x11, 0, [UIntPtr]::Zero); Start-Sleep 2; Look 'f-w-held'
-[T]::keybd_event(0x57, 0x11, 2, [UIntPtr]::Zero); Start-Sleep 1
-[T]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1; Look 'g-let-go'
-Start-Sleep 3; Look 'h-later'
+foreach ($hz in 1000, 4000, 8000) {
+  [T]::Flood($hz); Say "hover $hz : $([T]::Watch($h, 15))"; [T]::Calm(); Say "sent $([T]::Sent) then $([T]::Wait($h))"
+  Start-Sleep 2; [T]::SetCursorPos($x, $y) | Out-Null; Start-Sleep 1
+  [T]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 300
+  [T]::Flood($hz); Say "held $hz : $([T]::Watch($h, 15))"; Look "held-$hz"
+  [T]::keybd_event(0x57, 0x11, 0, [UIntPtr]::Zero); Say "held w $hz : $([T]::Watch($h, 5))"; Look "held-w-$hz"
+  [T]::Calm(); Say "sent $([T]::Sent) then $([T]::Wait($h))"
+  [T]::keybd_event(0x57, 0x11, 2, [UIntPtr]::Zero); [T]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 2; Look "after-$hz"
+}
 Stop-Process -Id $p.Id -Force
