@@ -5,6 +5,7 @@
 use super::Editor;
 use super::bits3d::Of;
 use super::commands::Command;
+use super::held_mouse::{hold_arrow, keep_arrow};
 use super::joint_handles3d::Joint3;
 use super::model_files::OnCard;
 use super::view_pills::pill_at;
@@ -1104,27 +1105,21 @@ impl Editor {
         if held != self.look3.flying {
             self.look3.flying = held;
             self.look3.glide = None;
-            // Held where it is, so it never meets the screen's edge.
-            let grab = if held {
-                egui::CursorGrab::Locked
-            } else {
-                egui::CursorGrab::None
-            };
-            let ctx = ui.ctx();
-            ctx.send_viewport_cmd(egui::ViewportCommand::CursorGrab(grab));
             if held {
                 self.look3.flew_from = ui.input(|i| i.pointer.press_origin());
-            } else if let Some(at) = self.look3.flew_from.take() {
-                ctx.send_viewport_cmd(egui::ViewportCommand::CursorPosition(at));
             }
+            // Held where it is, so it never meets the screen's edge.
+            hold_arrow(ui.ctx(), held, self.look3.flew_from);
         }
         if !held {
             return;
         }
+        keep_arrow(ui.ctx(), self.look3.flew_from);
         ui.ctx().set_cursor_icon(egui::CursorIcon::None);
         // Going to where it's pressed isn't looking round.
+        let moved = ui.input(|i| moved_by(&i.pointer));
         if !begins {
-            self.look3.turn(ui.input(|i| moved_by(&i.pointer)));
+            self.look3.turn(moved);
         }
         let turned = super::viewport::wheel_notches(ui);
         self.scrolled += turned;
@@ -1148,7 +1143,10 @@ impl Editor {
             )
         });
         self.look3.fly(keys, faster, seconds);
-        ui.ctx().request_repaint();
+        // Held still, nothing's drawn again.
+        if begins || moved != egui::Vec2::ZERO || keys != [0.0; 3] {
+            ui.ctx().request_repaint();
+        }
     }
 
     /// The middle button moves the view along what's under it; Alt and a drag
