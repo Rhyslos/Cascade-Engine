@@ -7,9 +7,16 @@ permissions:
 jobs:
   try:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: hold-the-mouse
+          path: ce
+      - name: Build
+        shell: bash
+        run: cd ce && cargo build --release --locked -p app
       - name: Try it
         shell: powershell
         env:
@@ -20,5 +27,5 @@ jobs:
         shell: bash
         run: |
           git config user.name try; git config user.email try@example.com
-          git checkout --orphan try-flying-seen; git rm -rq --cached . ; git add -f out; git commit -qm seen
+          git checkout --orphan try-flying-seen; git rm -rq --cached . ; rm -rf ce; git add -f out; git commit -qm seen
           git push -f origin try-flying-seen

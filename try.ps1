@@ -20,31 +20,31 @@ public static class T {
   public static long Wait(IntPtr h) { IntPtr r; var s = Stopwatch.StartNew(); var ok = SendMessageTimeout(h, 0, IntPtr.Zero, IntPtr.Zero, 0, 5000, out r); return ok == IntPtr.Zero ? -1 : s.ElapsedMilliseconds; }
   public static void Slide(int x, int y, int n, int ms) { for (int i = 0; i < n; i++) { mouse_event(1, x, y, 0, UIntPtr.Zero); Thread.Sleep(ms); } }
   public static string Clip() { RECT r; GetClipCursor(out r); POINT p; GetCursorPos(out p); return "clip " + r.L + "," + r.T + "," + r.R + "," + r.B + " mouse " + p.X + "," + p.Y; }
-  static volatile bool going; static Thread hand; public static int Sent;
-  public static void Flood(int hz) { going = true; Sent = 0; hand = new Thread(() => { var s = Stopwatch.StartNew(); long n = 0; while (going) { if (s.Elapsed.TotalSeconds * hz > n) { mouse_event(1, (n / 400) % 2 == 0 ? 1 : -1, 0, 0, UIntPtr.Zero); n++; Sent++; } } }); hand.Start(); }
-  public static void Calm() { going = false; hand.Join(); }
-  public static string Watch(IntPtr h, int n) { string o = ""; for (int i = 0; i < n; i++) { o += Wait(h) + " "; Thread.Sleep(200); } return o; }
-  [DllImport("kernel32.dll")] static extern IntPtr OpenThread(uint a, bool i, uint id);
-  [DllImport("kernel32.dll")] static extern int GetThreadDescription(IntPtr h, out IntPtr s);
-  public static string Name(int id) { var h = OpenThread(0x0800, false, (uint)id); IntPtr s; if (h == IntPtr.Zero || GetThreadDescription(h, out s) < 0) return "?"; return Marshal.PtrToStringUni(s); }
   public static void Shot(string f) { var b = System.Windows.Forms.Screen.PrimaryScreen.Bounds; using (var p = new Bitmap(b.Width, b.Height)) { using (var g = Graphics.FromImage(p)) g.CopyFromScreen(0, 0, 0, 0, b.Size); p.Save(f); } }
 }
 "@
 [T]::SetProcessDPIAware() | Out-Null
 try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Say "no resolution: $_" }
-gh release download build-1300 -R Rhyslos/Cascade-Engine -p '*.exe'
-Start-Process ./cascade-engine-setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\ce' -Wait
-$exe = Get-ChildItem C:\ce -Recurse -Filter *.exe | Where-Object Name -notlike 'unins*' | Select-Object -First 1
+$exe = Get-Item ce\target\release\cascade-engine.exe
 Say "exe $($exe.FullName)"
 Get-Process | Where-Object { $_.Path -like 'C:\ce\*' } | Stop-Process -Force
-Get-CimInstance Win32_VideoController | ForEach-Object { Say "card $($_.Name)" }
-Say "cores $env:NUMBER_OF_PROCESSORS $((Get-CimInstance Win32_Processor).Name)"
-foreach ($try in 1..4) {
-  $p = Start-Process $exe.FullName -ArgumentList "`"$PWD\Lamps`"" -PassThru
-  $was = 0
-  foreach ($n in 1..8) { Start-Sleep 4; $p.Refresh(); $c = [int]$p.TotalProcessorTime.TotalMilliseconds; $h = $p.MainWindowHandle; Say "try $try cpu +$($c - $was) wait $([T]::Wait($h))"; $was = $c }
-  $p.Refresh(); $p.Threads | Sort-Object { $_.TotalProcessorTime } -Descending | Select-Object -First 8 | ForEach-Object { Say "   thread $([T]::Name($_.Id)) $([int]$_.TotalProcessorTime.TotalMilliseconds)" }
-  $p.Modules | Where-Object ModuleName -match 'warp|d3d|vulkan|opengl|lvp' | ForEach-Object { Say "   uses $($_.ModuleName)" }
-  [T]::Shot("out/try$try.png")
-  Stop-Process -Id $p.Id -Force; Start-Sleep 2
-}
+$env:RUST_LOG = 'warn'
+$p = Start-Process $exe.FullName -ArgumentList "`"$PWD\Lamps`"" -PassThru -RedirectStandardError out/err.txt -RedirectStandardOutput out/out.txt
+Start-Sleep 45
+$p.Refresh(); $h = $p.MainWindowHandle
+[T]::SetForegroundWindow($h) | Out-Null
+$r = New-Object T+RECT; [T]::GetWindowRect($h, [ref]$r) | Out-Null
+Say "window $h $($r.L),$($r.T),$($r.R),$($r.B) exited $($p.HasExited) front $([T]::GetForegroundWindow())"
+$x = [int]($r.L + ($r.R - $r.L) * 0.42); $y = [int]($r.T + ($r.B - $r.T) * 0.30)
+function Look($n) { Say "$n wait $([T]::Wait($h)) ms hung $([T]::IsHungAppWindow($h)) $([T]::Clip()) cpu $([int]$p.TotalProcessorTime.TotalMilliseconds)"; [T]::Shot("out/$n.png"); $p.Refresh() }
+[T]::SetCursorPos($x, $y) | Out-Null
+Start-Sleep 1; Look 'a-still'
+[T]::Slide(1, 0, 100, 5); Look 'b-hover'
+[T]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 600; Look 'c-right-held'
+foreach ($n in 1..20) { [T]::Slide(4, 0, 5, 5); if ($n % 5 -eq 0) { Say "  $([T]::Clip())" } }; Look 'd-turned'
+Start-Sleep 2; Look 'e-turned-later'
+[T]::keybd_event(0x57, 0x11, 0, [UIntPtr]::Zero); Start-Sleep 2; Look 'f-w-held'
+[T]::keybd_event(0x57, 0x11, 2, [UIntPtr]::Zero); Start-Sleep 1
+[T]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1; Look 'g-let-go'
+Start-Sleep 3; Look 'h-later'
+Stop-Process -Id $p.Id -Force
