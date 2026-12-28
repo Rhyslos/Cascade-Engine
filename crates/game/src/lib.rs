@@ -91,6 +91,7 @@ pub mod screens;
 pub mod shaped;
 pub mod shapes;
 pub mod short;
+pub mod shots3;
 pub mod shown3;
 pub mod skeletons;
 pub mod solid3;

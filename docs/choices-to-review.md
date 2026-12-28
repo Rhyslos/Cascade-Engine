@@ -1513,3 +1513,6 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Someone all limp keeps the pose of their animation in what has no limb of its own,** such as fingers, as it was when they fell. *Alternative:* fingers that go limp too, for four times the work.
 - **What sways is a setting on a model's bone,** and every bone on it sways too, each a little looser. It hangs down as much as it's told to, so a lantern hangs and hair keeps its shape. *Alternative:* limbs of the physics, which cost a hundred times as much.
 - **What sways keeps out of its own body and nothing else's,** by the shapes its limbs would have. *Alternative:* out of walls too.
+- **A line meets someone where their limbs are, not where the pill they walk as is:** a shot between the legs misses, and `hit.bone` says what one hit, such as `Bone.Hero.Head`. The same limbs they go limp in, so nothing's set up twice. Balls and boxes that are swept still meet the pill. *Alternative:* the pill always, with shapes for shots drawn by hand.
+- **What's fastened to someone, or under them, never shoots them.** *Alternative:* code says so each time.
+- **Someone limp is met as who they are,** `hit.entity` being them and not their arm; `entity.limb(hit.bone)` is the arm, to knock. *Alternative:* the limb itself.

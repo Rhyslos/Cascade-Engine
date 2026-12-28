@@ -903,6 +903,8 @@ pub struct Known3 {
     pub is: Arc<ModelIs>,
     /// Its bones and animations, if it has any.
     pub moves: Option<Arc<Moves3>>,
+    /// What code calls it: empty for nothing it can use.
+    pub called: String,
     /// The parts it goes limp in, once they're asked for.
     pub parts: Arc<std::sync::OnceLock<Vec<crate::limbs3::Part3>>>,
 }

@@ -29,6 +29,7 @@ pub(in crate::editor) fn known(is: &ModelIs) -> Known3 {
     };
     let shell = models::Shell::new(vec![[[0.0; 3], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]]]);
     Known3 {
+        called: "Hero".into(),
         parts: Default::default(),
         shell: Arc::new(game::in3d::Shell3::new(shell)),
         is: Arc::new(is.clone()),

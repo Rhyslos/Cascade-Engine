@@ -119,6 +119,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `parallax.rs` | Layers that move at their own speed. |
 | `drawing.rs` | Draw layers and order. |
 | `clips.rs` | Clips files: frames, facings, events and hitboxes. |
+| `shots3.rs` | What a line meets in a 3D level, down to which limb of someone, by where their bones are now: what line traces, Trace parts and the pointer use. |
 | `skeletons.rs` | Skeleton files: bones, their pictures, reaching and clips. |
 | `moments.rs` | Moment files, and what's felt of one at each time. |
 | `effects.rs` | Effect files and their particles. |

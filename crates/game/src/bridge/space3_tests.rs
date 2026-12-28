@@ -1176,3 +1176,52 @@ end
     let wanted = "false truetruefalsetrue true falsetrue";
     assert_eq!(said, wanted, "{said}");
 }
+
+#[test]
+fn a_line_says_which_bone_it_met() {
+    let (mut world, hero) = crate::reaching3::tests::hero([0.0; 3]);
+    world
+        .get_mut(hero)
+        .unwrap()
+        .in3d
+        .as_mut()
+        .unwrap()
+        .character = Some(Default::default());
+    let names = Names {
+        bones: vec![(
+            "Hero".into(),
+            vec!["Head".into(), "LeftArm".into(), "Neck".into()],
+        )],
+        ..names()
+    };
+    let source = "import Entity, Bone, Colliders, Hit from \"game\";
+
+module Own {
+    update {
+        Hit hit: Colliders.lineTrace([0, 1.88, -5], [0, 1.88, 5]);
+        print(hit.entity == entity, hit.bone == Bone.Hero.Head, hit.bone == Bone.Hero.LeftArm);
+        print(Colliders.lineTrace([0, 0.35, -5], [0, 0.35, 5]) == nothing);
+    }
+}
+end
+";
+    let (no, empty): (&[_], &[_]) = (&[], &[]);
+    let bridge = Bridge::cas_with_tables(
+        source,
+        "own.cas",
+        1,
+        no,
+        Default::default(),
+        &[],
+        &names,
+        empty,
+        &[],
+    );
+    let mut bridge = bridge.unwrap_or_else(|e| panic!("{e}"));
+    bridge.put_on(hero, "Own");
+    let mut devices = Devices::default();
+    let frame = devices.sample(&Actions::default());
+    bridge.tick(&mut world, &frame, 1).unwrap();
+    let said = bridge.take_printed().concat();
+    assert_eq!(said, "true true falsetrue", "{said}");
+}

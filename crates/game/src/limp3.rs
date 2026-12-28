@@ -239,7 +239,7 @@ fn turn_between(from: &Turn3, to: &Turn3) -> V3 {
 
 impl World {
     /// The model `id` shows, or the first it has on it, that has bones.
-    fn limp_model3(&self, id: EntityId) -> Option<EntityId> {
+    pub(crate) fn limp_model3(&self, id: EntityId) -> Option<EntityId> {
         let mut left = vec![id];
         while let Some(id) = left.pop() {
             if self.moves3(id).is_some() {
@@ -939,7 +939,7 @@ fn bone_in(moves: &Moves3, part: &Part3) -> Spin {
 
 /// Where `part` is in the level, its model at `place` having its bones at
 /// `places`.
-fn stands(moves: &Moves3, part: &Part3, places: &[Rows], place: &Place3) -> Place3 {
+pub(crate) fn stands(moves: &Moves3, part: &Part3, places: &[Rows], place: &Place3) -> Place3 {
     let now = &places[part.bone];
     let rest = rows_turn(&moves.limbs.rest[part.bone]);
     let turned = rows_turn(now).then(&seen_from(&part.rest.turn, &rest));
