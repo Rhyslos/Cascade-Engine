@@ -1,0 +1,62 @@
+format = 1
+model = "f1f1f1f1f1f1f1f1"
+asks = ["Look", "Pounce"]
+[[part]]
+starts = "Standing"
+[[part.state]]
+name = "Standing"
+plays = "Survey"
+at = [80, 160]
+[[part.state]]
+name = "Walking"
+plays = "Walk"
+at = [400, 80]
+[[part.state]]
+name = "Running"
+plays = "Run"
+at = [720, 160]
+[[part.arrow]]
+from = "Standing"
+to = "Walking"
+eases = 0.2
+when = [{ over = ["speed", 0.2] }]
+[[part.arrow]]
+from = "Walking"
+to = "Running"
+eases = 0.2
+when = [{ over = ["speed", 2] }]
+[[part.arrow]]
+from = "Running"
+to = "Walking"
+eases = 0.2
+lasting = 0.1
+when = [{ under = ["speed", 2] }]
+[[part.arrow]]
+from = "Walking"
+to = "Standing"
+eases = 0.3
+when = [{ under = ["speed", 0.2] }]
+[[part.arrow]]
+to = "Standing"
+eases = 0.3
+when = [{ asked = "Look" }]
+[[part]]
+name = "Head"
+bone = "B_Neck_04"
+[[part.state]]
+name = "Nothing"
+at = [80, 80]
+[[part.state]]
+name = "Looking"
+plays = "Survey"
+at = [400, 80]
+[[part.arrow]]
+from = "Nothing"
+to = "Looking"
+eases = 0.2
+when = [{ asked = "Look" }]
+[[part.arrow]]
+from = "Looking"
+to = "Nothing"
+eases = 0.2
+when = [{ over = ["speed", 5] }]

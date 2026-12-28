@@ -1,0 +1,6 @@
+id = "f1f1f1f1f1f1f1f1"
+
+[model]
+size = 0.012
+faces = "forward"
+stands = "as-made"

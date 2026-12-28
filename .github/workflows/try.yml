@@ -1,0 +1,24 @@
+name: Try flying
+on:
+  push:
+    branches: [try-flying]
+permissions:
+  contents: write
+jobs:
+  try:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Try it
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./try.ps1
+      - name: Send the pictures back
+        if: always()
+        shell: bash
+        run: |
+          git config user.name try; git config user.email try@example.com
+          git checkout --orphan try-flying-seen; git rm -rq --cached . ; git add -f out; git commit -qm seen
+          git push -f origin try-flying-seen

@@ -1,0 +1,7 @@
+[look]
+picture = "a1a1a1a1a1a1a1a1"
+bump_picture = "b1b1b1b1b1b1b1b1"
+rough_picture = "c1c1c1c1c1c1c1c1"
+rough = 1.0
+bumps = 1.0
+size = 2.0

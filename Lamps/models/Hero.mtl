@@ -1,0 +1,24 @@
+newmtl Skin
+Kd .9 .68 .52
+Ns 20
+newmtl Eyes
+Kd .05 .05 .06
+Ns 200
+newmtl Straw
+Kd .85 .72 .45
+Ns 10
+newmtl Cloth
+Kd .25 .45 .6
+Ns 5
+newmtl Leather
+Kd .4 .22 .12
+Ns 60
+newmtl Trousers
+Kd .3 .3 .35
+Ns 5
+newmtl Brass
+Kd .7 .5 .2
+Ns 150
+newmtl Glass
+Kd 1 .8 .5
+Ns 100

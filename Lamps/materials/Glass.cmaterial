@@ -1,0 +1,5 @@
+[look]
+colour = [0.8,0.93,0.95]
+rough = 0.04
+through = "clear"
+solid = 0.3

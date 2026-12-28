@@ -1,0 +1,173 @@
+format = 2
+
+[[entity]]
+name = "Sun"
+[entity.in3d]
+position = [-4.0, 6.0, -4.0]
+turn = [40.0, 35.0, 0.0]
+[entity.in3d.sun]
+bright = 0.04
+sky = [0.05, 0.07, 0.14]
+foot = [0.08, 0.09, 0.15]
+
+[[entity]]
+name = "Camera"
+[entity.in3d]
+position = [-5.5, 3.2, -4.5]
+turn = [18.0, 50.0, 0.0]
+[entity.in3d.camera]
+angle = 45.0
+
+[[entity]]
+name = "Floor"
+[entity.in3d]
+position = [0.0, -0.5, 0.0]
+[entity.in3d.shape]
+size = [30.0, 0.5, 30.0]
+colour = [0.4, 0.42, 0.4]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Steps"
+[entity.in3d]
+position = [0.0, 0.0, 1.0]
+[entity.in3d.shape]
+is = "stairs"
+size = [6.0, 1.4, 2.6]
+colour = [0.55, 0.5, 0.42]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Hero4"
+[entity.in3d]
+position = [-2.20, 1.6, 1.3]
+turn = [0.0, 150.0, 0.0]
+[entity.in3d.character]
+run_speed = 1.2
+high = 1.5
+wide = 0.45
+
+[[entity]]
+name = "Man4"
+parent = 4
+[entity.in3d]
+[entity.in3d.model]
+file = "22caf8734102557f"
+animation = "Animation1"
+
+[[entity]]
+name = "Hero6"
+[entity.in3d]
+position = [-1.30, 1.6, 1.9]
+turn = [0.0, 170.0, 0.0]
+[entity.in3d.character]
+run_speed = 1.2
+high = 1.5
+wide = 0.45
+
+[[entity]]
+name = "Man6"
+parent = 6
+[entity.in3d]
+[entity.in3d.model]
+file = "22caf8734102557f"
+animation = "Animation1"
+
+[[entity]]
+name = "Hero8"
+[entity.in3d]
+position = [-0.40, 1.6, 1.3]
+turn = [0.0, 190.0, 0.0]
+[entity.in3d.character]
+run_speed = 1.2
+high = 1.5
+wide = 0.45
+
+[[entity]]
+name = "Man8"
+parent = 8
+[entity.in3d]
+[entity.in3d.model]
+file = "22caf8734102557f"
+animation = "Animation1"
+
+[[entity]]
+name = "Hero10"
+[entity.in3d]
+position = [0.50, 1.6, 1.9]
+turn = [0.0, 210.0, 0.0]
+[entity.in3d.character]
+run_speed = 1.2
+high = 1.5
+wide = 0.45
+
+[[entity]]
+name = "Man10"
+parent = 10
+[entity.in3d]
+[entity.in3d.model]
+file = "22caf8734102557f"
+animation = "Animation1"
+
+[[entity]]
+name = "Hero12"
+[entity.in3d]
+position = [1.40, 1.6, 1.3]
+turn = [0.0, 230.0, 0.0]
+[entity.in3d.character]
+run_speed = 1.2
+high = 1.5
+wide = 0.45
+
+[[entity]]
+name = "Man12"
+parent = 12
+[entity.in3d]
+[entity.in3d.model]
+file = "22caf8734102557f"
+animation = "Animation1"
+
+[[entity]]
+name = "Hero14"
+[entity.in3d]
+position = [2.30, 1.6, 1.9]
+turn = [0.0, 250.0, 0.0]
+[entity.in3d.character]
+run_speed = 1.2
+high = 1.5
+wide = 0.45
+
+[[entity]]
+name = "Man14"
+parent = 14
+[entity.in3d]
+[entity.in3d.model]
+file = "22caf8734102557f"
+animation = "Animation1"
+
+[[entity]]
+name = "Lantern"
+[entity.in3d]
+position = [-1.2, 1.3, -1.0]
+[entity.in3d.light]
+reach = 7.0
+flickers = true
+
+[[entity]]
+name = "Blue"
+[entity.in3d]
+position = [2.6, 2.6, 1.0]
+[entity.in3d.light]
+colour = [0.35, 0.55, 1.0]
+reach = 7.0
+
+[[entity]]
+name = "Spot"
+[entity.in3d]
+position = [1.0, 5.0, -2.5]
+turn = [70.0, 0.0, 0.0]
+[entity.in3d.light]
+colour = [1.0, 0.95, 0.85]
+reach = 14.0
+cone = 40.0
+bright = 6.0
