@@ -98,6 +98,7 @@ pub mod starting;
 pub mod states3;
 pub mod strands;
 pub mod strikes3;
+pub mod sways3;
 pub mod tables;
 pub mod tables_text;
 pub mod tanks3;

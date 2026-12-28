@@ -820,6 +820,7 @@ impl World {
             }
         }
         self.see_all_limbs3();
+        self.sway3(seconds);
         self.hang3();
     }
 

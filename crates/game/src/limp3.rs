@@ -9,7 +9,7 @@ use crate::in3d::{In3d, Is3, Known3, Place3, Turn3, V3, along, dot, length};
 use crate::joints::{Is, Joint};
 use crate::joints3::{Held3, Solid};
 use crate::kinds::Kind;
-use crate::limbs3::{Bends, Part3, parts_of};
+use crate::limbs3::{Bends, Part3};
 use crate::limp::Which;
 use crate::moves3::{Moves3, after, back, root_spin, spin};
 use crate::reaching3::{across, unit};
@@ -22,9 +22,11 @@ use serde::{Deserialize, Serialize};
 
 /// How quickly a limb stops spinning by itself.
 const SPIN_SLOWS: f32 = 1.5;
-/// How hard a limb rubs in its joint as it falls, and once it has fallen, as
-/// shares of its weight held out at its length.
-const RUBS: [f32; 2] = [0.05, 0.25];
+/// How hard a limb of someone as stiff as can be rubs in its joint, as a share of
+/// its weight held out at its length.
+const RUBS: f32 = 0.5;
+/// How much harder it rubs once it has fallen, to come to rest.
+const RUBS_THEN: f32 = 5.0;
 /// How long someone limp has fallen by, in seconds.
 const FALLEN: f32 = 1.5;
 /// How soon a limb as stiff as can be is back where its animation has it, a
@@ -202,11 +204,15 @@ fn joint_of(part: &Part3, up: &Part3, on: EntityId, size: f32, rubs: f32) -> Joi
             let about_x = crate::joints3::About::X;
             (Is::Pin, about_x, lies, limits, None, 0.0, motor)
         }
+        Bends::Not => {
+            let about_y = crate::joints3::About::Y;
+            (Is::Weld, about_y, part.rest.turn, [0.0; 2], None, 0.0, None)
+        }
     };
     let lay = turn_of(&seen_from(&lies, &up.rest.turn));
     Joint {
         to: Some(on),
-        limits: Some(limits),
+        limits: (is != Is::Weld).then_some(limits),
         motor,
         solid: Some(Box::new(Solid {
             about,
@@ -336,7 +342,7 @@ impl World {
         else {
             return Ok(());
         };
-        let parts = parts_of(moves);
+        let parts = known.as_ref().map_or(&[][..], Known3::parts);
         if parts.is_empty() {
             return Err(format!("{name}'s bones are too short to go limp."));
         }
@@ -397,7 +403,7 @@ impl World {
                 (limp.stiff, limp.lasts) = (was.stiff, was.lasts);
             }
         }
-        limp.limbs = self.limbs_now3(model, &place, (moves, &parts), &chosen);
+        limp.limbs = self.limbs_now3(model, &place, (moves, parts), &chosen);
         let goes = self.goes_with3(model);
         if whole
             && was
@@ -519,7 +525,7 @@ impl World {
         let Some(place) = self.place3(model) else {
             return;
         };
-        let parts = parts_of(moves);
+        let parts = known.as_ref().map_or(&[][..], Known3::parts);
         let goes = self.goes_with3(model);
         let is = self.in3d(goes);
         let character = is.and_then(|is| is.character.as_deref());
@@ -530,6 +536,7 @@ impl World {
         let all: f32 = parts.iter().map(room).sum();
         let heavy = character.map_or(FLESH, |c| c.weight / all.max(1.0e-9));
         let heavy = heavy.clamp(HEAVY[0], HEAVY[1]);
+        let stiff = known.as_ref().map_or(0.0, |known| known.is.limp.stiff);
         let name = self.get(goes).map_or(String::new(), |e| e.name.clone());
         let part = |bone: &str| {
             let bone = moves.bone(bone)?;
@@ -544,7 +551,7 @@ impl World {
             limb.bone_in = bone_in(moves, part);
             let up = part.on.and_then(|on| bodies.iter().find(|(n, _)| *n == on));
             let up = up.map(|(n, id)| (&parts[*n], *id)).filter(|_| !limb.led);
-            let rubs = room(part) * heavy * 20.0 * part.size[1] * place.size * RUBS[0];
+            let rubs = room(part) * heavy * 20.0 * part.size[1] * place.size * RUBS * stiff;
             let joint = up.map(|(up, on)| joint_of(part, up, on, place.size, rubs));
             let never = bodies.iter().filter(|(n, _)| parts[*n].is_into(part));
             // Nor who it's of, where some of them stands.
@@ -655,7 +662,7 @@ impl World {
             };
             let animated = self.animated3(model, &known);
             let animated = moves.skeleton.places(&animated);
-            let parts = parts_of(moves);
+            let parts = known.parts();
             let part = |bone: &str| {
                 let bone = moves.bone(bone);
                 parts.iter().find(|part| Some(part.bone) == bone)
@@ -713,7 +720,7 @@ impl World {
             let Some(joint) = joint else {
                 continue;
             };
-            let by = RUBS[1] / RUBS[0];
+            let by = RUBS_THEN;
             if let Some([_, strength]) = &mut joint.motor {
                 *strength *= by;
             }
@@ -858,7 +865,7 @@ impl World {
         let known = self.known3(model).cloned()?;
         let moves = known.moves.as_deref()?;
         let place = self.place3(goes)?;
-        let parts = parts_of(moves);
+        let parts = known.parts();
         let up = place.turn.0[1];
         let limb = |part: &Part3| {
             let bone = &moves.skeleton.bones[part.bone].name;

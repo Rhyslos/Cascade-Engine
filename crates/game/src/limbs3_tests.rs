@@ -8,7 +8,7 @@ fn named(moves: &Moves3, parts: &[Part3], n: usize) -> String {
 #[test]
 fn someone_is_cut_where_they_bend() {
     let moves = body();
-    let parts = parts_of(&moves);
+    let parts = parts_of(&moves, &LimpIs::default());
     let names: Vec<String> = (0..parts.len()).map(|n| named(&moves, &parts, n)).collect();
     for name in ["Hips", "Spine", "Head", "LeftLeg", "RightShin", "LeftFoot"] {
         assert!(names.contains(&name.to_string()), "{name}: {names:?}");
@@ -39,6 +39,60 @@ fn someone_is_cut_where_they_bend() {
 }
 
 #[test]
+fn its_model_says_otherwise_of_a_limb() {
+    let moves = body();
+    let mut is = LimpIs::default();
+    let mut say = |bone: &str, limb: LimbIs| is.limbs.insert(bone.into(), limb);
+    say(
+        "LeftHand",
+        LimbIs {
+            own: Some(false),
+            ..LimbIs::default()
+        },
+    );
+    say(
+        "LeftArm",
+        LimbIs {
+            thick: Some(0.3),
+            long: Some(0.2),
+            bends: Some(Bends::Not),
+            ..LimbIs::default()
+        },
+    );
+    say(
+        "Hips",
+        LimbIs {
+            own: Some(false),
+            ..LimbIs::default()
+        },
+    );
+    let parts = parts_of(&moves, &is);
+    let names: Vec<String> = (0..parts.len()).map(|n| named(&moves, &parts, n)).collect();
+    assert!(!names.contains(&"LeftHand".to_string()), "{names:?}");
+    assert_eq!(names[0], "Hips", "the first's there whatever's said");
+    let arm = &parts[names.iter().position(|n| n == "LeftArm").unwrap()];
+    assert!((arm.size[0] - 0.3).abs() < 1.0e-5 && (arm.size[1] - 0.2).abs() < 1.0e-5);
+    assert_eq!(arm.bends, Bends::Not);
+    // Kept in words, and brought to what they can be.
+    let text = toml::to_string(&is).unwrap();
+    assert_eq!(toml::from_str::<LimpIs>(&text).unwrap(), is, "{text}");
+    is.limbs.get_mut("LeftArm").unwrap().bends = Some(Bends::Any {
+        leans: 900.0,
+        twists: f32::NAN,
+        about: [0.0; 3],
+    });
+    is.limbs.insert("Head".into(), LimbIs::default());
+    is.tidy();
+    let wanted = Bends::Any {
+        leans: MOST_BENT,
+        twists: 0.0,
+        about: [0.0, 1.0, 0.0],
+    };
+    assert_eq!(is.limbs["LeftArm"].bends, Some(wanted));
+    assert!(!is.limbs.contains_key("Head"), "it said nothing");
+}
+
+#[test]
 #[ignore = "reads the models in the folder MODELS names"]
 fn what_real_ones_are_cut_into() {
     let folder = std::env::var("MODELS").unwrap();
@@ -52,7 +106,7 @@ fn what_real_ones_are_cut_into() {
             continue;
         };
         println!("{path:?}");
-        let parts = parts_of(&moves);
+        let parts = parts_of(&moves, &LimpIs::default());
         for (n, part) in parts.iter().enumerate() {
             println!(
                 "  {} on {:?}: {:?} {:.2?} from {:.2?}, {:.2?}",

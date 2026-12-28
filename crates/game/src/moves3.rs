@@ -11,6 +11,7 @@ use crate::mixes::{Mix, Number, Plays};
 use crate::reaching3::{Grip3, Limbs, Reaching3, reach_out, turn_by};
 use crate::states3::{Knows, Now, Running, States};
 use crate::strikes3::Swinging;
+use crate::sways3::Swaying3;
 use crate::world::{EntityId, World};
 use models::{Animation, Model, Pose, Rows, Skeleton};
 use serde::{Deserialize, Serialize};
@@ -269,6 +270,9 @@ pub struct Playing3 {
     /// How it's limp, if any of it is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) limp: Option<Box<Limp3>>,
+    /// How what sways on it does.
+    #[serde(skip)]
+    pub(crate) sways: Option<Box<Swaying3>>,
     /// It went on for a tick already.
     #[serde(skip)]
     pub(crate) is_settled: bool,
@@ -298,6 +302,7 @@ impl Default for Playing3 {
             own: BTreeMap::new(),
             reaching: None,
             limp: None,
+            sways: None,
             is_settled: false,
         }
     }
@@ -569,6 +574,9 @@ impl Playing3 {
         let mut pose = self.standing(known, late, grips);
         if let Some((limp, moves)) = self.limp.as_deref().zip(known.moves.as_deref()) {
             limp.pose(moves, &mut pose, late);
+        }
+        if let Some(sways) = self.sways.as_deref() {
+            sways.pose(known, &mut pose, late);
         }
         pose
     }

@@ -903,6 +903,8 @@ pub struct Known3 {
     pub is: Arc<ModelIs>,
     /// Its bones and animations, if it has any.
     pub moves: Option<Arc<Moves3>>,
+    /// The parts it goes limp in, once they're asked for.
+    pub parts: Arc<std::sync::OnceLock<Vec<crate::limbs3::Part3>>>,
 }
 
 /// The sun and the sky: its light goes the way its entity's turned.
