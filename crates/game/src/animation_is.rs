@@ -258,12 +258,12 @@ pub struct Travels {
 }
 
 /// `ways` shared out by `by`.
-fn mixed(ways: &[V3; 3], by: V3) -> V3 {
+pub(crate) fn mixed(ways: &[V3; 3], by: V3) -> V3 {
     [0, 1, 2].map(|n| ways[0][n] * by[0] + ways[1][n] * by[1] + ways[2][n] * by[2])
 }
 
 /// What takes back what `ways` does: none if it can't be.
-fn turned_back(ways: &[V3; 3]) -> Option<[V3; 3]> {
+pub(crate) fn turned_back(ways: &[V3; 3]) -> Option<[V3; 3]> {
     let cross = |a: V3, b: V3| {
         [
             a[1] * b[2] - a[2] * b[1],
@@ -289,13 +289,19 @@ fn carrier(skeleton: &Skeleton, animation: &Animation) -> Option<usize> {
     skeleton.bones.get(bone).map(|_| bone)
 }
 
+/// Where one along each way of what a bone's `on` goes in the model of
+/// `skeleton`, whose bones are at `places`.
+pub(crate) fn ways_on(skeleton: &Skeleton, places: &[Rows], on: Option<usize>) -> [V3; 3] {
+    let on = on.and_then(|on| places.get(on));
+    let on = on.unwrap_or(&skeleton.root);
+    [0, 1, 2].map(|way| on.map(|row| row[way]))
+}
+
 impl Travels {
     fn of(skeleton: &Skeleton, animation: &Animation, high: f32) -> Option<Self> {
         let bone = carrier(skeleton, animation)?;
         let places = skeleton.places(&skeleton.rest());
-        let on = skeleton.bones[bone].on.and_then(|on| places.get(on));
-        let on = on.unwrap_or(&skeleton.root);
-        let out = [0, 1, 2].map(|way| on.map(|row| row[way]));
+        let out = ways_on(skeleton, &places, skeleton.bones[bone].on);
         let back = turned_back(&out)?;
         let travels = Self { bone, out, back };
         let [x, _, z] = travels.between(skeleton, animation, [0.0, animation.long]);

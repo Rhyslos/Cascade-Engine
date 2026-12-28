@@ -5,6 +5,7 @@
 use super::Editor;
 use crate::library::{AssetId, Entry, Library};
 use eframe::{egui, egui_wgpu};
+use game::borrowed::names_beside;
 use game::bridge::ClipNames;
 use game::broken3::Broken3;
 use game::in3d::{Known3, Shell3, Shells};
@@ -103,6 +104,9 @@ struct Known {
     /// How every one of it was then.
     was: Arc<ModelIs>,
     read: Option<Read>,
+    /// Its bones and animations with those of the other files it has some from,
+    /// and which readings they're of.
+    joined: Option<(Vec<Option<u64>>, Arc<Moves3>)>,
     /// Counts how often it was read.
     serial: u64,
     wrong: Option<String>,
@@ -344,6 +348,52 @@ impl ModelFiles {
         }
     }
 
+    /// What code calls the bones and the animations of the model `entry` itself.
+    fn own_names(&mut self, library: &Library, entry: &Entry, id: AssetId) -> Arc<Names3> {
+        let stamp = Some((entry.size, entry.modified));
+        if let Some((_, names)) = self.names.get(&id).filter(|(was, _)| *was == stamp) {
+            return names.clone();
+        }
+        let full = library.full_path(entry);
+        let ending = full.extension().unwrap_or_default().to_string_lossy();
+        let read = pack::open(&full).map(|mut file| models::names(&mut file, &ending));
+        let (bones, animations) = read.unwrap_or_default();
+        let names = |all: &[String], or| code_names(all.iter().map(String::as_str), or);
+        let own = Arc::new((names(&bones, "Bone"), names(&animations, "Animation")));
+        self.names.insert(id, (stamp, own.clone()));
+        own
+    }
+
+    /// The project's models with animations of their own that aren't the model
+    /// `id`: each one's key, its name, how many it has, and how many of its bones
+    /// are called what that one's are.
+    pub(super) fn with_animations(
+        &mut self,
+        library: &Library,
+        id: AssetId,
+    ) -> Vec<(String, String, usize, usize)> {
+        let mut all = Vec::new();
+        let Some(this) = library.get(&id) else {
+            return all;
+        };
+        let bones = self.own_names(library, this, id).0.clone();
+        for entry in library.entries() {
+            let Some(other) = entry
+                .id
+                .filter(|_| entry.kind == crate::library::Kind::Model)
+            else {
+                continue;
+            };
+            let names = self.own_names(library, entry, other);
+            if other != id && !names.1.is_empty() {
+                let alike = names.0.iter().filter(|name| bones.contains(name)).count();
+                let key = other.as_str().to_string();
+                all.push((key, entry.stem().to_string(), names.1.len(), alike));
+            }
+        }
+        all
+    }
+
     /// What code calls the bones of the project's models, by the models' names,
     /// and all their animations and what's heard in them, each once: reading
     /// only the words of those files that changed.
@@ -356,23 +406,16 @@ impl ModelFiles {
             let Some(id) = entry.id else {
                 continue;
             };
-            let stamp = Some((entry.size, entry.modified));
-            let known = self.names.get(&id).filter(|(was, _)| *was == stamp);
-            let own = known.map(|(_, names)| names.clone()).unwrap_or_else(|| {
-                let full = library.full_path(entry);
-                let ending = full.extension().unwrap_or_default().to_string_lossy();
-                let read = pack::open(&full).map(|mut file| models::names(&mut file, &ending));
-                let (bones, animations) = read.unwrap_or_default();
-                let names = |all: &[String], or| code_names(all.iter().map(String::as_str), or);
-                let own = Arc::new((names(&bones, "Bone"), names(&animations, "Animation")));
-                self.names.insert(id, (stamp, own.clone()));
-                own
-            });
+            let own = self.own_names(library, entry, id);
             let is = is_now(&self.tried, entry);
-            let unsaid = own
-                .1
-                .iter()
-                .filter(|name| !is.animations.contains_key(*name));
+            let mut all = own.1.clone();
+            for other in is.others.iter().filter_map(|key| AssetId::parse(key)) {
+                if let Some(entry) = library.get(&other) {
+                    let other = self.own_names(library, entry, other);
+                    all.extend(names_beside(&all, other.1.iter().map(String::as_str)));
+                }
+            }
+            let unsaid = all.iter().filter(|name| !is.animations.contains_key(*name));
             animations.extend(unsaid.cloned());
             animations.extend(is.mixes.keys().cloned());
             for (key, is) in &is.animations {
@@ -381,7 +424,7 @@ impl ModelFiles {
                 } else {
                     &is.cut_from
                 };
-                if own.1.contains(in_file) {
+                if all.contains(in_file) {
                     animations.insert(is.called(key).to_string());
                     events.extend(is.heard().map(str::to_string));
                     hitboxes.extend(is.strikes.iter().map(|strike| strike.name.clone()));
@@ -444,6 +487,69 @@ impl ModelFiles {
                 there.is = is;
             }
         }
+        self.join_others();
+    }
+
+    /// Gives each model the animations of the other files it has some from.
+    fn join_others(&mut self) {
+        let mut now: Vec<(AssetId, Option<Arc<Moves3>>)> = Vec::new();
+        let mut made = Vec::new();
+        for (id, known) in &self.known {
+            let Some(there) = self.shells.get(id.as_str()) else {
+                continue;
+            };
+            let base = known
+                .read
+                .as_ref()
+                .and_then(|read| read.about.moves.clone());
+            let Some(own) = base.as_ref().filter(|_| !there.is.others.is_empty()) else {
+                now.push((*id, base));
+                continue;
+            };
+            let others = there.is.others.iter().map(|key| {
+                let other = self.known.get(&AssetId::parse(key)?)?;
+                let moves = other.read.as_ref()?.about.moves.as_deref()?;
+                Some((other.serial, moves))
+            });
+            let others: Vec<Option<(u64, &Moves3)>> = others.collect();
+            let mut of = vec![Some(known.serial)];
+            of.extend(others.iter().map(|other| other.map(|(serial, _)| serial)));
+            let joined = match &known.joined {
+                Some((was, joined)) if *was == of => joined.clone(),
+                _ => Arc::new(own.with_others(others.iter().flatten().map(|(_, moves)| *moves))),
+            };
+            made.push((*id, of, joined.clone()));
+            now.push((*id, Some(joined)));
+        }
+        for (id, of, joined) in made {
+            if let Some(known) = self.known.get_mut(&id) {
+                known.joined = Some((of, joined));
+            }
+        }
+        for (id, moves) in now {
+            let same = |there: &Known3| match (&there.moves, &moves) {
+                (Some(was), Some(now)) => Arc::ptr_eq(was, now),
+                (was, now) => was.is_none() && now.is_none(),
+            };
+            if self.shells.get(id.as_str()).is_none_or(same) {
+                continue;
+            }
+            if let Some(there) = Arc::make_mut(&mut self.shells).get_mut(id.as_str()) {
+                there.moves = moves;
+            }
+        }
+    }
+
+    /// `files` and the other files their models have animations from.
+    fn with_others(library: &Library, files: &BTreeSet<&str>) -> BTreeSet<AssetId> {
+        let mut all = BTreeSet::new();
+        for id in files.iter().filter_map(|file| AssetId::parse(file)) {
+            let is = library.get(&id).and_then(|entry| entry.model.as_ref());
+            let others = is.into_iter().flat_map(|is| &is.others);
+            all.extend(others.filter_map(|key| AssetId::parse(key)));
+            all.insert(id);
+        }
+        all
     }
 
     /// Has every one of the model `id` be as it `is` before that's saved: none
@@ -464,10 +570,8 @@ impl ModelFiles {
     /// Waits until each of `files` is read, or can't be.
     fn wait_for(&mut self, library: &Library, files: &BTreeSet<&str>, whole: bool) {
         self.catch_up(library);
-        let entries: Vec<&Entry> = files
-            .iter()
-            .filter_map(|file| library.get(&AssetId::parse(file)?))
-            .collect();
+        let files = Self::with_others(library, files);
+        let entries: Vec<&Entry> = files.iter().filter_map(|id| library.get(id)).collect();
         loop {
             let mut left = false;
             for entry in &entries {
@@ -479,6 +583,7 @@ impl ModelFiles {
                 }
             }
             if !left {
+                self.catch_up(library);
                 return;
             }
             let Ok(came) = self.coming.recv() else {
@@ -809,10 +914,22 @@ impl Editor {
         self.models.catch_up(library);
         let also = self.model_page.seen();
         let also = also.as_ref().map(AssetId::as_str);
-        for file in shown_in(&self.world).into_iter().chain(also) {
+        let mut shown = shown_in(&self.world);
+        shown.extend(also);
+        for file in &shown {
             if let Some(entry) = AssetId::parse(file).and_then(|id| library.get(&id)) {
                 let on_card = entry.id.is_some_and(|id| self.is_on_card(&id));
                 self.models.want(library, entry, false, !on_card, AT_ONCE);
+            }
+        }
+        // Those only their animations are wanted of.
+        let mut others = ModelFiles::with_others(library, &shown);
+        let tried = self.model_page.files.front().into_iter();
+        let tried = tried.flat_map(|open| &open.file.others);
+        others.extend(tried.filter_map(|key| AssetId::parse(key)));
+        for id in others.iter().filter(|id| !shown.contains(id.as_str())) {
+            if let Some(entry) = library.get(id) {
+                self.models.want(library, entry, false, false, AT_ONCE);
             }
         }
         if self.models.busy > 0 {

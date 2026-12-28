@@ -1081,6 +1081,11 @@ impl Library {
 
     /// Makes a folder called `name` inside `into` (empty for the top),
     /// refused if something of that name is there already. Its place.
+    /// Where the small file beside `entry`'s is, with its ID and its settings.
+    pub(crate) fn beside(&self, entry: &Entry) -> PathBuf {
+        self.root.join(format!("{}.{SIDECAR}", entry.path))
+    }
+
     pub(crate) fn new_folder(&mut self, into: &str, name: &str) -> Result<String, String> {
         let path = if into.is_empty() {
             name.to_string()

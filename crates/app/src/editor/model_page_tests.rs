@@ -122,3 +122,78 @@ fn its_pieces_have_their_names_and_materials_and_undo_takes_back_whats_worn() {
     assert_eq!(editor.model_page.worn().count(), 0);
     let _ = std::fs::remove_dir_all(&base);
 }
+
+/// A model of one triangle hung on two bones, with an animation called `name`.
+fn with_bones(name: &str) -> String {
+    let numbers = |all: &[f32]| -> Vec<u8> { all.iter().flat_map(|v| v.to_le_bytes()).collect() };
+    let mut bytes = numbers(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+    bytes.extend(numbers(&[0.0, 1.0]));
+    bytes.extend(numbers(&[0.0, 1.0, 0.0, 0.0, 1.0, 1.0]));
+    let data = base64(&bytes);
+    format!(
+        r#"{{"asset":{{"version":"2.0"}},"scene":0,"scenes":[{{"nodes":[0,1]}}],
+"nodes":[{{"name":"Hips","translation":[0,1,0]}},{{"mesh":0,"name":"Body"}}],
+"meshes":[{{"primitives":[{{"attributes":{{"POSITION":0}}}}]}}],
+"animations":[{{"name":"{name}","samplers":[{{"input":1,"output":2}}],
+"channels":[{{"sampler":0,"target":{{"node":0,"path":"translation"}}}}]}}],
+"accessors":[{{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}},
+{{"bufferView":1,"componentType":5126,"count":2,"type":"SCALAR","min":[0],"max":[1]}},
+{{"bufferView":2,"componentType":5126,"count":2,"type":"VEC3"}}],
+"bufferViews":[{{"buffer":0,"byteOffset":0,"byteLength":36}},{{"buffer":0,"byteOffset":36,"byteLength":8}},
+{{"buffer":0,"byteOffset":44,"byteLength":24}}],
+"buffers":[{{"byteLength":68,"uri":"data:application/octet-stream;base64,{data}"}}]}}"#
+    )
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut made = String::new();
+    for three in bytes.chunks(3) {
+        let all = [0, 1, 2].map(|n| u32::from(*three.get(n).unwrap_or(&0)));
+        let whole = all[0] << 16 | all[1] << 8 | all[2];
+        for n in 0..4 {
+            let letter = LETTERS[(whole >> (18 - 6 * n) & 63) as usize] as char;
+            made.push(if n <= three.len() { letter } else { '=' });
+        }
+    }
+    made
+}
+
+#[test]
+fn it_has_another_files_animations_till_thats_gone() {
+    let (mut editor, base) = page("others");
+    let root = base.join("Yard");
+    std::fs::write(root.join("hero.gltf"), with_bones("Walk")).unwrap();
+    std::fs::write(root.join("moves.gltf"), with_bones("Climb")).unwrap();
+    editor.library.as_mut().unwrap().rescan();
+    editor.open_model("hero.gltf");
+    let moves = dragged(&editor, "moves.gltf").id.unwrap();
+    editor.model_borrows(vec![moves.as_str().to_string()]);
+    let id = editor.model_page.seen().unwrap();
+    let ctx = egui::Context::default();
+    let names = |editor: &Editor| -> Vec<String> {
+        let known = editor.models.known3(id);
+        let owns = known.into_iter().flat_map(|known| known.owns());
+        owns.map(|own| own.name.to_string()).collect()
+    };
+    for _ in 0..500 {
+        editor.keep_models(&ctx);
+        if names(&editor).len() == 2 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(names(&editor), ["Walk", "Climb"]);
+    assert!(editor.save_model());
+    let library = editor.library.as_ref().unwrap();
+    let of_code = editor.models.names(library).1.clips;
+    assert_eq!(of_code, ["Climb", "Walk"]);
+    let from = editor.models.with_animations(library, id);
+    assert_eq!((from.len(), from[0].1.as_str()), (1, "moves"));
+    assert!(from[0].3 > 0, "their bones are called alike");
+    std::fs::remove_file(root.join("moves.gltf")).unwrap();
+    editor.library.as_mut().unwrap().rescan();
+    editor.keep_models(&ctx);
+    assert_eq!(names(&editor), ["Walk"]);
+    let _ = std::fs::remove_dir_all(&base);
+}

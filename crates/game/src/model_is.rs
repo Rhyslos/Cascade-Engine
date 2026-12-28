@@ -62,6 +62,9 @@ pub struct ModelIs {
     /// here is as its file has it.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub animations: BTreeMap<String, AnimationIs>,
+    /// The other models' files it has animations from too, by their keys.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub others: Vec<String>,
     /// The mixes of them, by name.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub mixes: BTreeMap<String, Mix>,
@@ -76,6 +79,7 @@ impl Default for ModelIs {
             pieces: None,
             materials: BTreeMap::new(),
             animations: BTreeMap::new(),
+            others: Vec::new(),
             mixes: BTreeMap::new(),
         }
     }
@@ -94,7 +98,16 @@ impl ModelIs {
         self.materials.retain(|_, key| !key.is_empty());
         self.animations.values_mut().for_each(AnimationIs::tidy);
         self.animations.retain(|_, is| !is.is_as_made());
+        self.others.truncate(crate::borrowed::MOST_FILES);
         self.mixes.values_mut().for_each(Mix::tidy);
+    }
+
+    /// The keys of all the files it names.
+    pub fn files(&self) -> impl Iterator<Item = &str> {
+        let moments = self.animations.values().flat_map(|is| &is.moments);
+        let moments = moments.map(|moment| &moment.moment);
+        let all = self.materials.values().chain(moments).chain(&self.others);
+        all.map(String::as_str).filter(|key| !key.is_empty())
     }
 
     /// Whether `other`'s triangles stand where its own do.

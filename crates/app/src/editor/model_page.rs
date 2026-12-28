@@ -183,6 +183,10 @@ impl Editor {
     /// plays it, and a material may be dropped on a piece.
     pub(super) fn model_parts(&mut self, ui: &mut Ui, area: Rect) {
         let id = self.model_page.seen();
+        let from = match (id, &self.library) {
+            (Some(id), Some(library)) => self.models.with_animations(library, id),
+            _ => Vec::new(),
+        };
         let about = id.and_then(|id| self.models.about(id.as_str()));
         let count = about.map_or(0, |about| about.pieces.len());
         let head = frame::column_head(ui, area, "Parts", "", &count.to_string());
@@ -196,6 +200,8 @@ impl Editor {
         let mut motion = std::mem::take(&mut self.model_page.motion);
         let known = id.and_then(|id| self.models.known3(id)).cloned();
         let (mut dropped, mut asked, mut mixes) = (None, None, None);
+        let mut others = None;
+
         egui::ScrollArea::vertical()
             .id_salt("model's parts")
             .auto_shrink([false, false])
@@ -224,9 +230,13 @@ impl Editor {
                     asked = motion.animation_rows(ui, known);
                     let adds = Some("Add a mix of animations");
                     let added = section(ui, "Mixes", known.is.mixes.len(), adds);
-                    let added = added.then_some(super::model_mix::Asked::Adds);
+                    let added = added.filter(|add| add.clicked());
+                    let added = added.map(|_| super::model_mix::Asked::Adds);
                     let done = motion.mix_rows(ui, known);
                     mixes = done.or(added);
+                }
+                if let Some(known) = &known {
+                    others = other_rows(ui, &known.is, &from);
                 }
                 section(ui, "Bones", moves.skeleton.bones.len(), None);
                 motion.bone_rows(ui, &moves.skeleton);
@@ -244,6 +254,20 @@ impl Editor {
         if let Some((own, dragged)) = dropped {
             self.model_wears(&own, &dragged);
         }
+        if let Some(others) = others {
+            self.model_borrows(others);
+        }
+    }
+
+    /// The model in front has animations from the `others`' files now: one step.
+    fn model_borrows(&mut self, others: Vec<String>) {
+        let Some(open) = self.model_page.files.front_mut() else {
+            return;
+        };
+        open.steps.note(open.file.clone());
+        open.unsaved = true;
+        open.file.others = others;
+        self.see_model();
     }
 
     /// The middle of a model's page: the model on the stage.
@@ -522,9 +546,72 @@ impl Drawn3 {
     }
 }
 
+/// The other files a model that `is` so has animations from, and a + that adds one
+/// of those there are, `from`: which it has now, if that's changed.
+fn other_rows(
+    ui: &mut Ui,
+    is: &ModelIs,
+    from: &[(String, String, usize, usize)],
+) -> Option<Vec<String>> {
+    if from.is_empty() && is.others.is_empty() {
+        return None;
+    }
+    let mut now = None;
+    let add = section(
+        ui,
+        "From other files",
+        is.others.len(),
+        Some("Animations from another model's file"),
+    );
+    for (n, key) in is.others.iter().enumerate() {
+        let there = from.iter().find(|(own, ..)| own == key);
+        let (name, quiet) = match there {
+            Some((_, name, _, 0)) => (name.as_str(), "its bones differ".to_string()),
+            Some((_, name, count, _)) => (name.as_str(), count.to_string()),
+            None => ("A file that's gone", String::new()),
+        };
+        let icon = Some((Icon::Cube, colour::KIND_MODEL));
+        let (_, response) = frame::list_row(ui, icon, name, &quiet, 0, false);
+        response.context_menu(|ui| {
+            ui.set_width(size::FILE_MENU_W);
+            if widgets::menu_row(ui, "Take away", "").clicked() {
+                let mut others = is.others.clone();
+                others.remove(n);
+                now = Some(others);
+                ui.close();
+            }
+        });
+    }
+    if let Some(add) = add {
+        egui::Popup::menu(&add).show(|ui| {
+            ui.set_width(size::FILE_MENU_W);
+            let free = from.iter().filter(|(key, ..)| !is.others.contains(key));
+            let mut any = false;
+            for (key, name, count, alike) in free {
+                any = true;
+                let quiet = if *alike == 0 {
+                    "bones differ".to_string()
+                } else {
+                    count.to_string()
+                };
+                if widgets::menu_row(ui, name, &quiet).clicked() {
+                    let mut others = is.others.clone();
+                    others.push(key.clone());
+                    now = Some(others);
+                    ui.close();
+                }
+            }
+            if !any {
+                widgets::menu_heading(ui, "No other model has animations");
+            }
+        });
+    }
+    now
+}
+
 /// The heading of a part of the left column, with how many there are, and a +
-/// that `adds` one: whether that was clicked.
-fn section(ui: &mut Ui, title: &str, count: usize, adds: Option<&str>) -> bool {
+/// that `adds` one, if it does.
+fn section(ui: &mut Ui, title: &str, count: usize, adds: Option<&str>) -> Option<egui::Response> {
     ui.add_space(size::GAP);
     let room = vec2(ui.available_width(), size::COLUMN_HEADER_H);
     let (row, _) = ui.allocate_exact_size(room, egui::Sense::hover());
@@ -536,13 +623,11 @@ fn section(ui: &mut Ui, title: &str, count: usize, adds: Option<&str>) -> bool {
     let (count, ink) = (count.to_string(), colour::TEXT_META);
     let right = egui::Align2::RIGHT_CENTER;
     widgets::words(ui, words, right, &count, text::row(), ink);
-    let Some(adds) = adds else {
-        return false;
-    };
+    let adds = adds?;
     let side = vec2(size::FIELD_H, size::FIELD_H);
     let spot = egui::pos2(words.right() - 28.0, row.center().y);
     let mut at = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_center_size(spot, side)));
-    fields::icon_button(&mut at, Icon::Plus, adds).clicked()
+    Some(fields::icon_button(&mut at, Icon::Plus, adds))
 }
 
 /// The stage for a model: its middle, how far it reaches, and its floor, where

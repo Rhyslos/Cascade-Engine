@@ -109,6 +109,7 @@ fn text_files(library: &Library, path: &str) -> Vec<(String, std::path::PathBuf)
         .filter(|e| {
             e.path != path
                 && (e.kind.is_code()
+                    || e.model.is_some()
                     || e.kind.is_entity()
                     || matches!(
                         e.kind,
@@ -120,6 +121,11 @@ fn text_files(library: &Library, path: &str) -> Vec<(String, std::path::PathBuf)
                             | Kind::Material
                     ))
         })
-        .map(|e| (e.path.clone(), library.full_path(e)))
+        .map(|e| {
+            let full = library.full_path(e);
+            // How a model is, is beside its file.
+            let own = e.model.is_some().then(|| library.beside(e));
+            (e.path.clone(), own.unwrap_or(full))
+        })
         .collect()
 }

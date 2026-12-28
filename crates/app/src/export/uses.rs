@@ -176,12 +176,12 @@ impl Uses {
                             let entry = &entries[*n];
                             if entry.kind == Kind::Model {
                                 let needs = of_model(library, entry);
-                                let worn = entry.model.iter().flat_map(|is| is.materials.values());
-                                let worn = worn.filter_map(|key| named.ids.get(key.as_str()));
+                                let own = entry.model.iter().flat_map(|is| is.files());
+                                let own = own.filter_map(|key| named.ids.get(key));
                                 return needs
                                     .iter()
                                     .filter_map(|at| named.places.get(at.as_str()))
-                                    .chain(worn)
+                                    .chain(own)
                                     .copied()
                                     .collect();
                             }
