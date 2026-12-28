@@ -48,6 +48,8 @@ pub(super) enum DocTab {
     Moment(usize),
     /// A material open on its page.
     Material(usize),
+    /// A page of states open.
+    States(usize),
     /// A model open on its page.
     Model(usize),
 }
@@ -79,6 +81,8 @@ pub(super) enum Front {
     Moment,
     /// A material's page.
     Material,
+    /// A page of states.
+    States,
     /// A model's page.
     Model,
     /// A flow: one of those open, `flow_front` says which.
@@ -159,6 +163,7 @@ impl Editor {
         tabs.extend((0..self.sounds_open()).map(DocTab::Sound));
         tabs.extend((0..self.moments_open()).map(DocTab::Moment));
         tabs.extend((0..self.material_page.files.count()).map(DocTab::Material));
+        tabs.extend((0..self.states_page.files.count()).map(DocTab::States));
         tabs.extend((0..self.model_page.files.count()).map(DocTab::Model));
         // Those dragged into place keep it; new ones go at the end.
         let place = |tab: &DocTab| {
@@ -196,6 +201,9 @@ impl Editor {
             DocTab::Material(_) => {
                 format!("material {}", self.doc_tab_file(tab).unwrap_or_default())
             }
+            DocTab::States(_) => {
+                format!("states {}", self.doc_tab_file(tab).unwrap_or_default())
+            }
             DocTab::Model(_) => {
                 format!("model {}", self.doc_tab_file(tab).unwrap_or_default())
             }
@@ -230,6 +238,11 @@ impl Editor {
             DocTab::Moment(at) => self.moment_open(at).map(|(path, ..)| path.to_string()),
             DocTab::Material(at) => self
                 .material_page
+                .files
+                .tab(at)
+                .map(|(path, ..)| path.to_string()),
+            DocTab::States(at) => self
+                .states_page
                 .files
                 .tab(at)
                 .map(|(path, ..)| path.to_string()),
@@ -393,6 +406,15 @@ impl Editor {
                     .unwrap_or_default(),
                 self.front() == Front::Material && self.material_page.files.front_at() == Some(at),
             ),
+            DocTab::States(at) => (
+                Icon::State,
+                self.states_page
+                    .files
+                    .tab(at)
+                    .map(|(_, name, _)| name.to_string())
+                    .unwrap_or_default(),
+                self.front() == Front::States && self.states_page.files.front_at() == Some(at),
+            ),
             DocTab::Model(at) => (
                 Icon::Cube,
                 self.model_page
@@ -432,6 +454,7 @@ impl Editor {
             Front::Sound => self.sound_front().is_some(),
             Front::Moment => self.moment_front().is_some(),
             Front::Material => self.material_page.files.front_at().is_some(),
+            Front::States => self.states_page.files.front_at().is_some(),
             Front::Model => self.model_page.files.front_at().is_some(),
             Front::Effect => self
                 .effect_front()
@@ -499,6 +522,7 @@ impl Editor {
             DocTab::Sound(at) => self.bring_sound_forward(at),
             DocTab::Moment(at) => self.bring_moment_forward(at),
             DocTab::Material(at) => self.bring_material_forward(at),
+            DocTab::States(at) => self.bring_states_forward(at),
             DocTab::Model(at) => self.bring_model_forward(at),
             DocTab::Flow(at) => self.bring_flow_forward(at),
         }
@@ -580,6 +604,16 @@ impl Editor {
                     .map(|(path, ..)| path.to_string())
                 {
                     self.close_material_at(&path);
+                }
+            }
+            DocTab::States(at) => {
+                if let Some(path) = self
+                    .states_page
+                    .files
+                    .tab(at)
+                    .map(|(path, ..)| path.to_string())
+                {
+                    self.close_states_at(&path);
                 }
             }
             DocTab::Model(at) => {

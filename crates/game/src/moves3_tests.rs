@@ -431,3 +431,115 @@ fn scale_1000_that_move() {
         start.elapsed()
     );
 }
+
+/// Has the hero moved by a page: Run and, over his arm, nothing; asked for a wave
+/// he waves, whole; code can ask for Swing as well.
+pub(crate) fn paged() -> (World, EntityId) {
+    use crate::states3::{Arrow, Part, State, States, When};
+    let (mut world, id) = hero("");
+    let state = |name: &str, plays: &str| State {
+        name: name.into(),
+        plays: plays.into(),
+        ..State::default()
+    };
+    let arrow = |from: &str, to: &str, when: When| Arrow {
+        from: from.into(),
+        to: to.into(),
+        when: vec![when],
+        eases: 0.0,
+        ..Arrow::default()
+    };
+    let asked = |ask: &str| When::Asked(ask.into());
+    let page = States {
+        asks: vec!["Stand".into(), "Wave".into()],
+        parts: vec![
+            Part {
+                states: vec![state("Running", "Run"), state("Standing", "Idle")],
+                arrows: vec![arrow("Running", "Standing", asked("Stand"))],
+                ..Part::default()
+            },
+            Part {
+                bone: "Arm".into(),
+                states: vec![state("Nothing", ""), state("Waving", "Wave")],
+                arrows: vec![
+                    arrow("Nothing", "Waving", asked("Wave")),
+                    arrow("Waving", "Nothing", When::Ended),
+                ],
+                ..Part::default()
+            },
+        ],
+        ..States::default()
+    };
+    world.set_pages3(Arc::new([("page".to_string(), Arc::new(page))].into()));
+    let is = world.get_mut(id).unwrap().in3d.as_mut().unwrap();
+    is.model.as_mut().unwrap().states = "page".into();
+    (world, id)
+}
+
+#[test]
+fn a_page_of_states_moves_it_all_and_its_arm_apart() {
+    let (mut world, id) = paged();
+    go(&mut world, 30);
+    assert_eq!(world.animation3(id), Some("Run"), "where it starts");
+    let state = |world: &World, n: usize| world.running3(id).unwrap().state(n).to_string();
+    assert_eq!([state(&world, 0), state(&world, 1)], ["Running", "Nothing"]);
+    world.ask3(id, "Wave").unwrap();
+    go(&mut world, 15);
+    assert_eq!(state(&world, 1), "Waving");
+    assert_eq!([0, 2].map(|n| right(&world, id, n)), [1.0, 10.0]);
+    assert_eq!(go(&mut world, 20), ["Wave"]);
+    assert_eq!(state(&world, 1), "Nothing");
+    world.ask3(id, "Stand").unwrap();
+    go(&mut world, 2);
+    assert_eq!(
+        (world.animation3(id), right(&world, id, 0)),
+        (Some("Idle"), 0.0)
+    );
+    let why = world.ask3(id, "Jump").unwrap_err();
+    assert!(
+        why.contains("no Jump") && why.contains("Stand, Wave"),
+        "{why}"
+    );
+    let model = world.in3d(id).unwrap().model.clone().unwrap();
+    let text = toml::to_string(&model).unwrap();
+    assert_eq!(toml::from_str::<Model3>(&text), Ok(model));
+    let (mut world, id) = hero("Idle");
+    let why = world.ask3(id, "Jump").unwrap_err();
+    assert!(
+        why.contains("Hero isn't moved by a page of states"),
+        "{why}"
+    );
+}
+
+#[test]
+fn code_that_plays_something_comes_first_till_thats_over() {
+    let (mut world, id) = paged();
+    go(&mut world, 10);
+    // Once played, the page goes on from where it was.
+    world.play3(id, Some("Wave"), Some(0.0), false).unwrap();
+    world.ask3(id, "Stand").unwrap();
+    go(&mut world, 20);
+    assert_eq!(world.animation3(id), Some("Wave"));
+    go(&mut world, 20);
+    assert_eq!(
+        world.animation3(id),
+        Some("Run"),
+        "what was asked for is forgotten"
+    );
+    // One that goes round is played till code hands it back.
+    world.play3(id, Some("Idle"), Some(0.0), false).unwrap();
+    go(&mut world, 300);
+    assert_eq!(world.animation3(id), Some("Idle"));
+    world.play3(id, None, None, false).unwrap();
+    go(&mut world, 1);
+    assert_eq!(world.animation3(id), Some("Run"));
+    // Over the arm the same, the rest going on by the page.
+    world.play_over3(id, "Idle", "Arm").unwrap();
+    world.ask3(id, "Wave").unwrap();
+    go(&mut world, 5);
+    assert_eq!(world.running3(id).unwrap().state(1), "Nothing");
+    world.stop_over3(id, "Arm").unwrap();
+    world.ask3(id, "Wave").unwrap();
+    go(&mut world, 2);
+    assert_eq!(world.running3(id).unwrap().state(1), "Waving");
+}

@@ -71,6 +71,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `breaking3.rs` | Breaking in 3D: shapes and models shattered or sliced into bodies of their own, or only what's near a hit knocked out, the rest standing while it's held. |
 | `broken3.rs` | What a broken bit is in 3D, its solids and the cuts that made it, and how it looks: a model cut down to it, closed where it broke. |
 | `carrying.rs` | Carrying, dropping and tossing things, and pulling a body to the mouse. |
+| `states3.rs` | Pages of states as files (`.cstates`): what a 3D model plays in each, the arrows between them, and going by them. |
 | `strikes3.rs` | What a 3D model's animation strikes: a blade from a bone, swept from tick to tick. |
 | `strands.rs` | Ropes, grass and capes for looks alone, bent by the wind and by what passes. |
 | `ripples.rs` | The surface of water, rippling, for looks alone. |

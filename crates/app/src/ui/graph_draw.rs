@@ -366,7 +366,7 @@ fn words_beside(ui: &Ui, area: Rect, at: Pos2, words: &str, edge: Option<Color32
 }
 
 /// The grid: a line every step, stronger every eighth.
-fn grid(painter: &Painter, area: Rect, view: &GraphView) {
+pub(crate) fn grid(painter: &Painter, area: Rect, view: &GraphView) {
     let start = view.on_screen(area, pos2(0.0, 0.0));
     for (step, tint) in [(super::graph::GRID, ink::GRID), (128.0, ink::GRID_STRONG)] {
         let step = step * view.zoom;

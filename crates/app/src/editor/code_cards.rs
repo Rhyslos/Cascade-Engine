@@ -267,6 +267,7 @@ impl Editor {
             None => Default::default(),
         };
         let clips = clips.with(&of_models.1);
+        let asks = self.all_asks();
         let Some(library) = &self.library else {
             return crate::scene::code_input(&actions, clips, &tiles);
         };
@@ -337,6 +338,7 @@ impl Editor {
                 bones: of_models.0,
                 bone_clips: Vec::new(),
                 models: of_models.1,
+                asks,
                 pieces: picture_pieces(library),
                 looks: library
                     .entries()

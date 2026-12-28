@@ -317,14 +317,19 @@ impl<'a> Plays<'a> {
 /// The numbers `mix` goes by for a model `moving` so fast to its right, up and
 /// ahead, `own` being the game's own.
 pub fn numbers(mix: &Mix, moving: V3, own: &BTreeMap<String, f32>) -> [f32; 2] {
-    let of = |number: &Number| match number {
+    let of = |of: &Number| number(of, moving, own);
+    [of(&mix.by), mix.and.as_ref().map_or(0.0, of)]
+}
+
+/// What `number` is, for one `moving` so.
+pub fn number(number: &Number, moving: V3, own: &BTreeMap<String, f32>) -> f32 {
+    match number {
         Number::Speed => moving[0].hypot(moving[2]),
         Number::Side => moving[0],
         Number::Up => moving[1],
         Number::Ahead => moving[2],
         Number::Own(name) => own.get(name).copied().unwrap_or(0.0),
-    };
-    [of(&mix.by), mix.and.as_ref().map_or(0.0, of)]
+    }
 }
 
 #[cfg(test)]

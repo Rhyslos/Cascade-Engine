@@ -494,6 +494,7 @@ pub const CALLS: &[&str] = &[
     "pressed",
     "released",
     "on_screen",
+    "ask3",
     "axis",
     "pointer",
     "rumble",

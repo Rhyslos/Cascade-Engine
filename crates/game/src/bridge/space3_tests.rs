@@ -962,3 +962,57 @@ end
         "{said}"
     );
 }
+
+#[test]
+fn code_asks_a_page_of_states_and_a_flag_of_its_own_opens_an_arrow() {
+    use crate::states3::{Fact, When};
+    let (mut world, hero) = crate::moves3::tests::paged();
+    let mut page = (*world.pages3()["page"]).clone();
+    let armed = When::Is(Fact::Own("Own.armed".into()), true);
+    page.parts[0].arrows[0].when = vec![armed];
+    world.set_pages3(std::sync::Arc::new(
+        [("page".to_string(), page.into())].into(),
+    ));
+    let names = Names {
+        asks: vec!["Stand".into(), "Wave".into()],
+        ..names()
+    };
+    let source = "import Entity, Ask from \"game\";
+
+module Own {
+    bool armed: false;
+    int tick: 0;
+    update {
+        tick +: 1;
+        is tick == 5? then { entity.ask(Ask.Wave); }
+        is tick == 20? then { armed: true; }
+    }
+}
+end
+";
+    let (no, empty): (&[_], &[_]) = (&[], &[]);
+    let bridge = Bridge::cas_with_tables(
+        source,
+        "own.cas",
+        1,
+        no,
+        Default::default(),
+        &[],
+        &names,
+        empty,
+        &[],
+    );
+    let mut bridge = bridge.unwrap_or_else(|e| panic!("{e}"));
+    bridge.put_on(hero, "Own");
+    let mut devices = Devices::default();
+    let mut states = Vec::new();
+    for tick in 1..=30 {
+        let frame = devices.sample(&Actions::default());
+        bridge.tick(&mut world, &frame, tick).unwrap();
+        let running = world.running3(hero).unwrap();
+        states.push([0, 1].map(|n| running.state(n).to_string()));
+    }
+    assert_eq!(states[3], ["Running", "Nothing"]);
+    assert_eq!(states[6], ["Running", "Waving"]);
+    assert_eq!(states[22][0], "Standing");
+}

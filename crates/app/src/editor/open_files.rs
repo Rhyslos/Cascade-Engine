@@ -47,6 +47,16 @@ impl<T: Clone + PartialEq> OpenFiles<T> {
         Some((&one.path, &one.name, one.unsaved))
     }
 
+    /// The one at `at`.
+    pub(super) fn get(&self, at: usize) -> Option<&OpenFile<T>> {
+        self.open.get(at)
+    }
+
+    /// The one at `at`, to change.
+    pub(super) fn get_mut(&mut self, at: usize) -> Option<&mut OpenFile<T>> {
+        self.open.get_mut(at)
+    }
+
     /// Which the one at `path` is, if it's open.
     pub(super) fn find(&self, path: &str) -> Option<usize> {
         self.open.iter().position(|one| one.path == path)

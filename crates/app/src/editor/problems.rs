@@ -615,6 +615,14 @@ pub(crate) fn file_problems(
                     }
                 }
             },
+            Kind::States => {
+                if let Err(why) = read(entry).and_then(|text| game::states3::read(&text)) {
+                    problem(
+                        Weight::Error,
+                        format!("{} can't be read: {why}", entry.name()),
+                    );
+                }
+            }
             Kind::Material => {
                 match read(entry).and_then(|text| game::material_files::read(&text)) {
                     Err(why) => problem(
@@ -1229,6 +1237,13 @@ impl super::Editor {
                 let choices = self.made_of_choices();
                 found.extend(super::materials::made_of_problems(&self.world, &choices));
                 found.extend(super::materials::animation_problems(&self.world));
+                let troubles = self.states_troubles().into_iter();
+                found.extend(troubles.map(|(place, path, words)| Problem {
+                    weight: Weight::Warning,
+                    words,
+                    place,
+                    cause: Cause::File(path),
+                }));
             } else {
                 found.extend(super::materials::material_problems(
                     &self.world,

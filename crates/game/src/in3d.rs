@@ -712,6 +712,10 @@ pub struct Model3 {
     /// The animation it starts in, by its name: empty for none.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub animation: String,
+    /// The page of states that says what it plays, by its file's key: empty for
+    /// none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub states: String,
     /// How long one animation eases into the next, in seconds.
     #[serde(with = "crate::short", skip_serializing_if = "is_usual_ease")]
     pub eases: f32,
@@ -731,6 +735,7 @@ impl Default for Model3 {
             materials: BTreeMap::new(),
             no_shadow: false,
             animation: String::new(),
+            states: String::new(),
             eases: EASES,
             playing: None,
         }

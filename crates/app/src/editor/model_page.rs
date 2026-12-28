@@ -611,7 +611,12 @@ fn other_rows(
 
 /// The heading of a part of the left column, with how many there are, and a +
 /// that `adds` one, if it does.
-fn section(ui: &mut Ui, title: &str, count: usize, adds: Option<&str>) -> Option<egui::Response> {
+pub(super) fn section(
+    ui: &mut Ui,
+    title: &str,
+    count: usize,
+    adds: Option<&str>,
+) -> Option<egui::Response> {
     ui.add_space(size::GAP);
     let room = vec2(ui.available_width(), size::COLUMN_HEADER_H);
     let (row, _) = ui.allocate_exact_size(room, egui::Sense::hover());
@@ -632,7 +637,7 @@ fn section(ui: &mut Ui, title: &str, count: usize, adds: Option<&str>) -> Option
 
 /// The stage for a model: its middle, how far it reaches, and its floor, where
 /// it stands or under it.
-fn set_of(about: &About, clay: bool) -> Set {
+pub(super) fn set_of(about: &About, clay: bool) -> Set {
     let [low, high] = about.bounds;
     let half = [0, 1, 2].map(|n| 0.5 * (high[n] - low[n]));
     Set {

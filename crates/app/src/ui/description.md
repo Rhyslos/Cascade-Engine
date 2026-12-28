@@ -23,6 +23,7 @@ The interface's look and its shared parts. Every window is built from these, nev
 - **Things along time, dragged and picked:** `timeline::timeline` with its `Lane`s
 - **A floating bar of tools:** `tool_bar::tool_bar`, or `tool_column` standing up; what the keys do, `tool_bar::key_hints`
 - **Nodes joined by lines:** `graph::graph` with a `Graph`, and `graph_menu::menu` for its menu of nodes; colours in `theme::node` and `theme::value`
+- **Boxes joined by arrows with words on:** `arrows::arrows`
 - **Colours, sizes and type:** `theme::colour`, `size`, `text`: never a number of your own
 - **The Delete key:** `widgets::delete_pressed`
 - **Clicks and keys in a test:** `test_window::Window`
@@ -46,6 +47,7 @@ The interface's look and its shared parts. Every window is built from these, nev
 | `graph_menu.rs` | What opens over it: the menu of nodes, and a slot's box being filled in. |
 | `look_around.rs` | One way of moving and zooming a drawing, for every view. |
 | `colour_picker.rs` | The picker a colour's box opens. |
+| `arrows.rs` | Boxes joined by arrows with words on them, on a grid that pans and zooms. |
 | `code_lines.rs` | The box for game code: line numbers, dots for stops, words beside lines. |
 | `code_colours.rs` | Cas code in colour, for the code page. |
 | `test_window.rs` | A window with no screen, for tests. |

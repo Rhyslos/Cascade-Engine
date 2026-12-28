@@ -532,9 +532,9 @@ impl Editor {
         above
     }
 
-    /// The numbers of the game's own that a mix may go by: the fields of its
-    /// components that are numbers or switches, `Hero.aims`.
-    pub(super) fn own_numbers(&self) -> Vec<String> {
+    /// The fields of the game's own components that are numbers or switches,
+    /// `Hero.aims`, each with whether it's a switch.
+    pub(super) fn own_fields(&self) -> Vec<(String, bool)> {
         let checked = self.code.last.as_ref();
         let modules = checked.into_iter().flat_map(|checked| &checked.modules);
         modules
@@ -542,14 +542,15 @@ impl Editor {
                 let fields = module.fields.iter();
                 let fields =
                     fields.filter(|f| matches!(f.ty, Type::Int | Type::Float | Type::Bool));
-                fields.map(|field| format!("{}.{}", module.name, field.name))
+                fields.map(|f| (format!("{}.{}", module.name, f.name), f.ty == Type::Bool))
             })
             .collect()
     }
 
     /// The right column on a model's page while a mix of it is shown.
     pub(super) fn mix_properties(&mut self, ui: &mut Ui, area: Rect, known: &Known3) {
-        let numbers = self.own_numbers();
+        let fields = self.own_fields();
+        let numbers: Vec<String> = fields.into_iter().map(|(name, _)| name).collect();
         let page = &mut self.model_page;
         let (Some(open), Some(tried)) = (page.files.front_mut(), page.motion.tried.clone()) else {
             return;

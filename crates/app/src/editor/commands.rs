@@ -284,6 +284,7 @@ impl Editor {
             Front::Sound => Some(self.sound_page.can_step(back)),
             Front::Moment => Some(self.moment_page.can_step(back)),
             Front::Material => Some(self.material_page.files.can_step(back)),
+            Front::States => Some(self.states_page.files.can_step(back)),
             Front::Model => Some(self.model_page.files.can_step(back)),
             Front::Table(at) => Some(self.tables.get(at)?.can_step(back)),
             Front::Clips => Some(self.clips_page.as_ref()?.can_step(back)),
@@ -321,6 +322,7 @@ impl Editor {
             Front::Sound => self.step_sound(back),
             Front::Moment => self.step_moment(back),
             Front::Material => self.step_material(back),
+            Front::States => self.step_states(back),
             Front::Model => self.step_model(back),
             Front::Table(_) => self.step_table(back),
             Front::Clips => match &mut self.clips_page {
