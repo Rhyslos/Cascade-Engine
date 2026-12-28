@@ -65,6 +65,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `body_calls3.rs` | What game code asks of bodies and characters in a 3D level: speed, knocks, rest, what they touch and stand on. |
 | `body_ground.rs` | A tile map's edges traced as ground for bodies, so nothing trips where two tiles meet. |
 | `moving.rs` | Legacy movement: moving against upright boxes, tiles and lines, as before there were bodies. Kept to the last bit. |
+| `sways3.rs` | Bones of a 3D model that sway: hair, tails, a lantern. Each a spring that hangs and keeps out of its own body, without the physics. |
 | `tanks3.rs` | Water in a 3D level that's only so much: tanks, baths and ships' holds, and how it runs between them and the sea through what's open. |
 | `areas.rs` | Zones that move what's in them, for bodies and characters; gusts; and blasts. |
 | `breaking.rs` | Things broken into bits that wear their part of the picture; tiles broken out of their map, and what's left hanging coming down. |

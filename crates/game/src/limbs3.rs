@@ -2,10 +2,12 @@
 //! one, how big each part is, from the skin on its bones, and how it bends on the
 //! one it's on. Worked out from the skeleton and its bones' names.
 
-use crate::in3d::{Is3, Place3, Turn3, V3, along, cross, dot, length};
+use crate::in3d::{Is3, Known3, Place3, Turn3, V3, along, cross, dot, length};
 use crate::moves3::Moves3;
 use crate::reaching3::{across, unit};
 use models::{Model, Rows, Skeleton};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// The most corners of its skin looked at.
 const MOST_SKIN: usize = 6_000;
@@ -31,8 +33,90 @@ const SMALL: [&str; 17] = [
 /// Bones that are parts of their own, however short.
 const ENDS: [&str; 4] = ["head", "hand", "foot", "paw"];
 
+/// How stiff someone's joints are as they fall, unless its model says.
+pub const STIFF: f32 = 0.1;
+/// The farthest a limb leans, twists or folds, in degrees.
+pub const MOST_BENT: f32 = 175.0;
+/// The thickest and longest a limb is, in metres.
+const BIGGEST: f32 = 100.0;
+
+/// How a model goes limp, where it isn't as it's found.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct LimpIs {
+    /// Its limbs, by their bones' names: one that isn't here is as it's found.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub limbs: BTreeMap<String, LimbIs>,
+    /// How hard its joints are to turn, from 0 to 1.
+    #[serde(with = "crate::short")]
+    pub stiff: f32,
+}
+
+impl Default for LimpIs {
+    fn default() -> Self {
+        Self {
+            limbs: BTreeMap::new(),
+            stiff: STIFF,
+        }
+    }
+}
+
+/// How one limb is, where it isn't as it's found.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct LimbIs {
+    /// Whether it's a limb of its own, or goes with the one it's on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own: Option<bool>,
+    /// How it bends.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bends: Option<Bends>,
+    /// How thick it is, in metres of the model.
+    #[serde(with = "crate::short", skip_serializing_if = "Option::is_none")]
+    pub thick: Option<f32>,
+    /// How long it is.
+    #[serde(with = "crate::short", skip_serializing_if = "Option::is_none")]
+    pub long: Option<f32>,
+}
+
+impl LimpIs {
+    /// Whether it's all as it's found.
+    pub fn is_as_made(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Every number brought to one it can have, and what says nothing left out.
+    pub fn tidy(&mut self) {
+        let share = |v: f32, or: f32| if v.is_finite() { v } else { or };
+        self.stiff = share(self.stiff, STIFF).clamp(0.0, 1.0);
+        for limb in self.limbs.values_mut() {
+            for size in [&mut limb.thick, &mut limb.long] {
+                *size = size.map(|v| share(v, 0.1).clamp(0.001, BIGGEST));
+            }
+            let angle = |v: f32| share(v, 0.0).clamp(0.0, MOST_BENT);
+            match &mut limb.bends {
+                Some(Bends::Any {
+                    leans,
+                    twists,
+                    about,
+                }) => {
+                    (*leans, *twists) = (angle(*leans), angle(*twists));
+                    *about = unit(about.map(|v| share(v, 0.0)), [0.0, 1.0, 0.0]);
+                }
+                Some(Bends::Folds([back, on])) => {
+                    let turn = |v: f32| share(v, 0.0).clamp(-MOST_BENT, MOST_BENT);
+                    (*back, *on) = (turn(*back).min(0.0), turn(*on).max(0.0));
+                }
+                Some(Bends::Not) | None => {}
+            }
+        }
+        self.limbs.retain(|_, limb| *limb != LimbIs::default());
+    }
+}
+
 /// How a part bends on the one it's on.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Bends {
     /// Any way, as a shoulder does: how far it leans from the way it's made for,
     /// and how far it twists either way, in degrees.
@@ -47,6 +131,8 @@ pub enum Bends {
     /// One way, as a knee does: how far back and on from how it's made, in
     /// degrees.
     Folds([f32; 2]),
+    /// Not at all.
+    Not,
 }
 
 /// A part of a limp model.
@@ -101,7 +187,7 @@ struct Cut {
 }
 
 /// Cuts `moves`' skeleton into parts, `high` being how high it is.
-fn cut(moves: &Moves3, high: f32) -> Cut {
+fn cut(moves: &Moves3, is: &LimpIs, high: f32) -> Cut {
     let bones = &moves.skeleton.bones;
     let rest = &moves.limbs.rest;
     let count = bones.len();
@@ -155,6 +241,9 @@ fn cut(moves: &Moves3, high: f32) -> Cut {
                 is_there && (is_head || !is_small(n) && (is_far || is_long || is_end))
             }
         };
+        let said = is.limbs.get(&bones[n].name).and_then(|limb| limb.own);
+        // The first is there whatever's said: the rest are on it.
+        let begins = said.filter(|_| up.is_some()).unwrap_or(begins);
         of[n] = if begins {
             starts.push(n);
             Some(starts.len() - 1)
@@ -185,9 +274,19 @@ fn under(values: &mut [f32], share: f32) -> f32 {
     values[((values.len() - 1) as f32 * share).round() as usize]
 }
 
-/// The parts `moves` goes limp in, each after the one it's on: none for a
-/// skeleton with nothing long enough.
-pub fn parts_of(moves: &Moves3) -> Vec<Part3> {
+impl Known3 {
+    /// The parts it goes limp in, each after the one it's on: none for a model with
+    /// no bones, or with nothing long enough.
+    pub fn parts(&self) -> &[Part3] {
+        self.parts.get_or_init(|| {
+            let moves = self.moves.as_deref();
+            moves.map_or(Vec::new(), |moves| parts_of(moves, &self.is.limp))
+        })
+    }
+}
+
+/// The parts `moves` goes limp in as `is` has it.
+fn parts_of(moves: &Moves3, is: &LimpIs) -> Vec<Part3> {
     let rest = &moves.limbs.rest;
     let heights = rest
         .iter()
@@ -204,7 +303,7 @@ pub fn parts_of(moves: &Moves3) -> Vec<Part3> {
     if high <= 1.0e-6 {
         return Vec::new();
     }
-    let Cut { starts, of } = cut(moves, high);
+    let Cut { starts, of } = cut(moves, is, high);
     let bones = &moves.skeleton.bones;
     let on = |n: usize| bones[starts[n]].on.and_then(|on| of[on]);
     let kids = |n: usize| (0..starts.len()).filter(move |k| on(*k) == Some(n));
@@ -271,7 +370,9 @@ pub fn parts_of(moves: &Moves3) -> Vec<Part3> {
             size: 1.0,
         };
         let long = next.map_or(0.0, |k| far(joint(k), place));
-        let (is, size, at) = body_of(&rest, &skin, long, high, is_trunk);
+        let said = is.limbs.get(&bones[starts[n]].name);
+        let (shape, size, at) = body_of(&rest, &skin, long, high, is_trunk);
+        let (size, at) = said.map_or((size, at), |said| sized(said, size, at));
         let bends = match limb {
             _ if Some(n) == head => Bends::Any {
                 leans: 45.0,
@@ -310,10 +411,10 @@ pub fn parts_of(moves: &Moves3) -> Vec<Part3> {
             bone: starts[n],
             on: on(n),
             rest,
-            is,
+            is: shape,
             size,
             at,
-            bends,
+            bends: said.and_then(|said| said.bends).unwrap_or(bends),
         });
     }
     parts
@@ -409,9 +510,24 @@ fn body_of(rest: &Place3, skin: &[V3], long: f32, high: f32, is_trunk: bool) -> 
     (Is3::Pill, [round, tall, round], foot)
 }
 
+/// How big a limb of this `size` with its foot `at` is, and where that is then, as
+/// it's `said` to be.
+fn sized(said: &LimbIs, mut size: V3, mut at: V3) -> (V3, V3) {
+    if let Some(thick) = said.thick {
+        let by = thick / size[0].max(size[2]).max(1.0e-6);
+        (size[0], size[2]) = (size[0] * by, size[2] * by);
+    }
+    if let Some(long) = said.long {
+        // It stays where its bone begins.
+        at[1] *= long / size[1].max(1.0e-6);
+        size[1] = long;
+    }
+    (size, at)
+}
+
 impl Part3 {
     /// The line down its middle at rest, and how thick it is round that.
-    fn core(&self) -> ([V3; 2], f32) {
+    pub(crate) fn core(&self) -> ([V3; 2], f32) {
         let thick = self.size[0].min(self.size[2]).min(self.size[1]) / 2.0;
         let [x, y, z] = self.at;
         let ends = [y + thick, y + self.size[1] - thick];

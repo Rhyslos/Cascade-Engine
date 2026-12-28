@@ -1511,3 +1511,5 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **All of someone's limbs weigh what their character does.** *Alternative:* what so much water would.
 - **`entity.getUp( … )` says no where there's no room to stand,** and they lie on, so code can ask again. It takes two animations, for lying on the back and on the front. *Alternative:* standing up into the table.
 - **Someone all limp keeps the pose of their animation in what has no limb of its own,** such as fingers, as it was when they fell. *Alternative:* fingers that go limp too, for four times the work.
+- **What sways is a setting on a model's bone,** and every bone on it sways too, each a little looser. It hangs down as much as it's told to, so a lantern hangs and hair keeps its shape. *Alternative:* limbs of the physics, which cost a hundred times as much.
+- **What sways keeps out of its own body and nothing else's,** by the shapes its limbs would have. *Alternative:* out of walls too.

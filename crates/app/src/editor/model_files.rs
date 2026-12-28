@@ -335,7 +335,12 @@ impl ModelFiles {
                 known.texture = None;
                 let shell = read.shell.clone();
                 let moves = read.about.moves.clone();
-                let one = Known3 { shell, is, moves };
+                let one = Known3 {
+                    parts: Default::default(),
+                    shell,
+                    is,
+                    moves,
+                };
                 shells.insert(id.as_str().to_string(), one);
                 known.read = Some(read);
             }

@@ -3,8 +3,10 @@
 //! file's, and how it's solid. Kept beside its file.
 
 use crate::animation_is::AnimationIs;
+use crate::limbs3::LimpIs;
 use crate::mixes::Mix;
 use crate::reaching3::Reaches;
+use crate::sways3::SwayIs;
 use models::Model;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -72,6 +74,12 @@ pub struct ModelIs {
     /// Which of its bones reach, and whether its feet follow the ground.
     #[serde(skip_serializing_if = "Reaches::is_as_made")]
     pub reaches: Reaches,
+    /// How it goes limp.
+    #[serde(skip_serializing_if = "LimpIs::is_as_made")]
+    pub limp: LimpIs,
+    /// The bones of it that sway, by their names.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub sways: BTreeMap<String, SwayIs>,
 }
 
 impl Default for ModelIs {
@@ -86,6 +94,8 @@ impl Default for ModelIs {
             others: Vec::new(),
             mixes: BTreeMap::new(),
             reaches: Reaches::default(),
+            limp: LimpIs::default(),
+            sways: BTreeMap::new(),
         }
     }
 }
@@ -105,6 +115,8 @@ impl ModelIs {
         self.animations.retain(|_, is| !is.is_as_made());
         self.others.truncate(crate::borrowed::MOST_FILES);
         self.mixes.values_mut().for_each(Mix::tidy);
+        self.limp.tidy();
+        self.sways.values_mut().for_each(SwayIs::tidy);
     }
 
     /// The keys of all the files it names.
