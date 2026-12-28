@@ -19,11 +19,13 @@
 
 mod camera;
 pub mod eye;
+mod lamps;
 mod lights;
 mod pixels;
 pub mod solid;
 
 pub use camera::{Camera, ZOOMS};
+pub use lamps::{Lamp, MOST_LAMPS};
 pub use lights::LightShape;
 pub use pixels::{Fit, PixelSettings, Scaling, ShapeFit, Shapes};
 

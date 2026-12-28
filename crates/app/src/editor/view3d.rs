@@ -363,6 +363,8 @@ impl Drawn3 {
         things: &[Solid],
         hooks: &[render::solid::Rows],
     ) {
+        // The stage has lights of its own.
+        self.solids.light(Vec::new());
         self.solids
             .draw(&gpu.device, &gpu.queue, target, scene, things, hooks);
     }
@@ -490,11 +492,54 @@ fn far_along(world: &World, (from, way): (V3, V3)) -> f32 {
         .map_or(NOTHING_THERE, |met| met.far)
 }
 
+/// Whether something with a light is nothing else besides.
+fn is_bare(is: Option<&In3d>) -> bool {
+    is.is_some_and(|is| {
+        let looks = is.shape.is_some() || is.model.is_some() || is.ground.is_some();
+        !looks && is.camera.is_none() && is.character.is_none() && is.area.is_none()
+    })
+}
+
+/// The lamps of `world` at `time`, as they're drawn, each where `place_of` has it.
+pub(super) fn lamps_of(
+    world: &World,
+    place_of: &impl Fn(EntityId) -> Option<Place3>,
+    time: f64,
+) -> Vec<render::Lamp> {
+    let lit = world.lit3(time).into_iter();
+    lit.filter_map(|lit| {
+        let place = place_of(lit.id)?;
+        let light = lit.light;
+        Some(render::Lamp {
+            name: lit.id.to_bits(),
+            at: place.at,
+            colour: light.colour,
+            bright: light.bright * LAMP_BRIGHT,
+            reach: light.reach,
+            cone: light.cone.map(|wide| (place.turn.0[2], wide, light.soft)),
+            shades: !light.no_shadow,
+        })
+    })
+    .collect()
+}
+
+/// How bright a light as made is a metre away, where the sun's about 2.
+const LAMP_BRIGHT: f32 = 5.0;
+
 /// The icon and name of what `entity` is in 3D.
 pub(super) fn kind_of(entity: &game::world::Entity) -> (Icon, &'static str) {
     let is = entity.in3d.as_deref();
     if is.is_some_and(|is| is.sun.is_some()) {
         (Icon::Sun, "Sun and sky")
+    } else if let Some(light) = is.and_then(|is| is.light).filter(|_| is_bare(is)) {
+        (
+            Icon::Bulb,
+            if light.cone.is_some() {
+                "Spotlight"
+            } else {
+                "Lamp"
+            },
+        )
     } else if is.is_some_and(|is| is.camera.is_some()) {
         (Icon::Camera, "Camera")
     } else if is.is_some_and(|is| is.character.is_some()) {
@@ -886,13 +931,22 @@ impl Editor {
             plain,
             dry: super::water3d::dry_rooms(world, place_of, view.eye.at),
         };
+        let lamps = if in_game_light {
+            // A flame's still while the level's worked on.
+            let time = if edit { 0.0 } else { self.clock.time() };
+            lamps_of(world, &place_of, time)
+        } else {
+            Vec::new()
+        };
         let same = !made_again
+            && drawn.solids.is_lit_by(&lamps)
             && drawn
                 .last
                 .as_ref()
                 .is_some_and(|(was, had, bent)| *was == scene && *had == solids && *bent == hooks);
         if !same {
             let into = &target.target;
+            drawn.solids.light(lamps);
             drawn
                 .solids
                 .draw(&gpu.device, &gpu.queue, into, &scene, &solids, &hooks);
@@ -1343,7 +1397,8 @@ impl Editor {
             if self.selection.has(id) {
                 self.pieces3(&painter, view, id);
             }
-            let marked = is.camera.is_some() || is.sun.is_some() || is.area.is_some();
+            let has_light = is.light.is_some() && self.selection.has(id);
+            let marked = is.camera.is_some() || is.sun.is_some() || is.area.is_some() || has_light;
             if !marked && is.character.is_none() {
                 continue;
             }
@@ -1367,6 +1422,9 @@ impl Editor {
             }
             if let Some(camera) = &is.camera {
                 self.camera_edges3(&painter, view, &place, camera.angle, ink);
+            }
+            if let Some(light) = is.light.filter(|_| has_light) {
+                super::light_card3d::draw(&painter, view, &place, &light, ink);
             }
             if is.sun.is_some() {
                 let to = along(place.at, place.turn.0[2], SHOWN_AHEAD);

@@ -89,6 +89,7 @@ mod level_card;
 mod level_panel;
 mod library_panel;
 mod light_card;
+mod light_card3d;
 mod links_tab;
 mod live_cards;
 mod loading;

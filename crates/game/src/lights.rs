@@ -71,7 +71,7 @@ pub fn light_problem(light: &Light) -> Option<String> {
 
 /// How bright and how far a flickering light is at `time`, its own way by
 /// `n`: each about 1.
-fn flicker(time: f64, n: u32) -> (f32, f32) {
+pub(crate) fn flicker(time: f64, n: u32) -> (f32, f32) {
     let own = f64::from(n) * 2.4;
     let wave = |fast: f64, off: f64| (time * fast + own * off).sin();
     let sway = (wave(11.0, 1.0) * 0.5 + wave(17.3, 2.0) * 0.3 + wave(5.1, 0.7) * 0.2) as f32;

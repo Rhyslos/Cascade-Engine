@@ -1513,3 +1513,6 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Someone all limp keeps the pose of their animation in what has no limb of its own,** such as fingers, as it was when they fell. *Alternative:* fingers that go limp too, for four times the work.
 - **What sways is a setting on a model's bone,** and every bone on it sways too, each a little looser. It hangs down as much as it's told to, so a lantern hangs and hair keeps its shape. *Alternative:* limbs of the physics, which cost a hundred times as much.
 - **What sways keeps out of its own body and nothing else's,** by the shapes its limbs would have. *Alternative:* out of walls too.
+- **A lamp's brightness is 1 as made,** what suits a lantern in a dark room, and fades with the square of how far off it is, to nothing where its reach ends. *Alternative:* real units, as bulbs are sold by.
+- **Ten lamps that shine all round throw shadows at once, or sixty spotlights,** the ones nearest for their reach first; up to 128 light a picture. A shadow's drawn again only when something in its light moves. *Alternative:* fewer, sharper shadows.
+- **Create › Light holds the lamp, the spotlight, and the sun and sky,** in the sun's old place. *Alternative:* a button for each.

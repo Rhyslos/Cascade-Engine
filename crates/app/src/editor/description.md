@@ -98,6 +98,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `trace_card.rs` | A Trace's card, and every Trace drawn in the view with where it stops. |
 | `trail_card.rs` | A trail's card, and the line between a ribbon's ends in the view. |
 | `trails.rs` | Trails drawn while the game plays: fading copies, and ribbons. |
+| `light_card3d.rs` | The Light card in a 3D level, and how far a picked light shines drawn round it. |
 | `light_card.rs` | A light's card, and its ring in the view, dragged by its dot. |
 | `links_tab.rs` | The Links tab beside Properties: what's linked to what, and what's broken. |
 | `collider_shaping.rs` | A collider's points and edges dragged in the view. |

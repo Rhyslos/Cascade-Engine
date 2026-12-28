@@ -1049,6 +1049,9 @@ pub struct In3d {
     /// It's the sun and the sky.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sun: Option<Sun3>,
+    /// Its light, if it shines.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub light: Option<crate::lamps3::Light3>,
     /// It's a camera.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub camera: Option<Camera3>,
@@ -1088,6 +1091,7 @@ impl In3d {
             body: None,
             character: None,
             sun: None,
+            light: None,
             camera: None,
         }
     }
@@ -1158,7 +1162,10 @@ impl In3d {
             Part::Collider => self.collider.clone_from(&other.collider),
             Part::Body => self.body.clone_from(&other.body),
             Part::Character => self.character.clone_from(&other.character),
-            Part::Light => self.sun.clone_from(&other.sun),
+            Part::Light => {
+                self.sun.clone_from(&other.sun);
+                self.light = other.light;
+            }
             Part::Camera => self.camera.clone_from(&other.camera),
             _ => {}
         }
@@ -1281,6 +1288,9 @@ pub fn problem(is: &In3d) -> Option<String> {
         return Some(why);
     }
     if let Some(why) = is.character.as_deref().and_then(character3_problem) {
+        return Some(why);
+    }
+    if let Some(why) = is.light.as_ref().and_then(crate::lamps3::light3_problem) {
         return Some(why);
     }
     if let Some(sun) = &is.sun {

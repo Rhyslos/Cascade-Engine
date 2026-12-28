@@ -77,13 +77,15 @@ pub enum Kind {
     Character3,
     /// The sun of a 3D level.
     Sun3,
+    /// Shines in 3D, besides the sun.
+    Light3,
     /// A camera in 3D.
     Camera3,
 }
 
 impl Kind {
     /// Every kind, in order.
-    const ALL: [Kind; 31] = [
+    const ALL: [Kind; 32] = [
         Kind::Clips,
         Kind::Zone,
         Kind::Projectile,
@@ -114,6 +116,7 @@ impl Kind {
         Kind::Body3,
         Kind::Character3,
         Kind::Sun3,
+        Kind::Light3,
         Kind::Camera3,
     ];
 
@@ -150,6 +153,7 @@ impl Kind {
             Kind::Body3 => entity.in3d.as_ref().is_some_and(|i| i.body.is_some()),
             Kind::Character3 => entity.in3d.as_ref().is_some_and(|i| i.character.is_some()),
             Kind::Sun3 => entity.in3d.as_ref().is_some_and(|i| i.sun.is_some()),
+            Kind::Light3 => entity.in3d.as_ref().is_some_and(|i| i.light.is_some()),
             Kind::Camera3 => entity.in3d.as_ref().is_some_and(|i| i.camera.is_some()),
         }
     }

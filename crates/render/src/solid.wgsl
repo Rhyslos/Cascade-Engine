@@ -44,6 +44,36 @@ struct World {
 @group(1) @binding(0) var shadow: texture_depth_2d;
 @group(1) @binding(1) var shadow_reader: sampler_comparison;
 
+struct Lamp {
+    // Where it is, and how far it reaches.
+    at: vec4<f32>,
+    // Its light, and its first picture of what's round it: under 0 for none.
+    light: vec4<f32>,
+    // The way it shines, and the cosine of half its cone.
+    way: vec4<f32>,
+    // One over how much of that is the soft edge, 1 for a cone, and how wide a dot
+    // of its pictures is a metre off.
+    more: vec4<f32>,
+}
+
+struct Lamps {
+    // How many there are; where the first cells away end, and how many there are
+    // each time that far again; and 1 for a flat view.
+    head: vec4<f32>,
+    // The picture's size in dots; how much of all the lamps' pictures one is, and a
+    // dot of it.
+    size: vec4<f32>,
+    all: array<Lamp, 128>,
+    faces: array<mat4x4<f32>, 64>,
+}
+
+@group(1) @binding(2) var<uniform> lamps: Lamps;
+// Which lamps each part of what's seen may be lit by, a bit each: so many cells
+// across, down and away.
+@group(1) @binding(3) var<uniform> cells: array<vec4<u32>, 3456>;
+@group(1) @binding(4) var lamp_shadows: texture_depth_2d;
+const CELLS = vec3<f32>(16.0, 9.0, 24.0);
+
 struct Skin {
     // Its colour as it's written, and how solid.
     colour: vec4<f32>,
@@ -375,6 +405,120 @@ fn faced(s: Seen, is_front: bool) -> vec3<f32> {
     return normalize(s.out) * select(-1.0, 1.0, is_front);
 }
 
+// What light from one way comes to on a skin.
+struct Falls {
+    // The way its side is turned, and the way to the eye.
+    out: vec3<f32>,
+    to_eye: vec3<f32>,
+    seen_on: f32,
+    // What it scatters, and what it sends straight back, looked at straight on.
+    scatters: vec3<f32>,
+    back: vec3<f32>,
+    rough: f32,
+}
+
+// How much of light that comes from `way` it sends to the eye.
+fn sent(f: Falls, way: vec3<f32>) -> vec3<f32> {
+    let facing = max(dot(f.out, way), 0.0);
+    if facing <= 0.0 {
+        return vec3(0.0);
+    }
+    let middle = normalize(way + f.to_eye);
+    let nh = max(dot(f.out, middle), 0.0);
+    let vh = max(dot(f.to_eye, middle), 0.0);
+    let a = f.rough * f.rough;
+    let d = (nh * a * a - nh) * nh + 1.0;
+    // Pi's left out of it, as it is from the lights.
+    let spread = a * a / (d * d);
+    let shaded = 0.5 / mix(2.0 * facing * f.seen_on, facing + f.seen_on, a);
+    let shine = (f.back + (1.0 - f.back) * pow(1.0 - vh, 5.0)) * min(spread * shaded, 200.0);
+    return (f.scatters + shine) * facing;
+}
+
+// How much of the lamp's light gets to `at`, whose side is turned `out`.
+fn lamplit(lamp: Lamp, at: vec3<f32>, out: vec3<f32>) -> f32 {
+    let far = distance(at, lamp.at.xyz);
+    // A little off the side, so it doesn't shade itself.
+    let p = at + out * lamp.more.z * far * 2.5;
+    var tile = i32(lamp.light.w);
+    if lamp.more.y < 0.5 {
+        let by = p - lamp.at.xyz;
+        let long = abs(by);
+        if long.x >= long.y && long.x >= long.z {
+            tile += select(1, 0, by.x > 0.0);
+        } else if long.y >= long.z {
+            tile += select(3, 2, by.y > 0.0);
+        } else {
+            tile += select(5, 4, by.z > 0.0);
+        }
+    }
+    let q = lamps.faces[tile] * vec4(p, 1.0);
+    if q.w <= 0.0 {
+        return 1.0;
+    }
+    let corner = vec2(f32(tile % 8), f32(tile / 8)) * lamps.size.z;
+    let uv = corner + (q.xy / q.w * vec2(0.5, -0.5) + 0.5) * lamps.size.z;
+    let dot_size = lamps.size.w;
+    let low = corner + dot_size * 0.5;
+    let high = corner + lamps.size.z - dot_size * 0.5;
+    var lit = 0.0;
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let on = clamp(uv + vec2(f32(x), f32(y)) * dot_size, low, high);
+            lit += textureSampleCompareLevel(lamp_shadows, shadow_reader, on, q.z / q.w);
+        }
+    }
+    return lit / 9.0;
+}
+
+// What all the lamps near a place seen come to on it.
+fn by_lamps(s: Seen, f: Falls, flat_out: vec3<f32>) -> vec3<f32> {
+    var sum = vec3(0.0);
+    if lamps.head.x < 0.5 {
+        return sum;
+    }
+    var near = vec4<u32>(0xffffffffu);
+    if lamps.head.w < 0.5 {
+        let away = dot(s.at - world.eye.xyz, world.ahead.xyz);
+        let slice = clamp(floor(log(max(away, 0.01) / lamps.head.y) * lamps.head.z), 0.0, CELLS.z - 1.0);
+        let on = clamp(floor(s.clip.xy / lamps.size.xy * CELLS.xy), vec2(0.0), CELLS.xy - 1.0);
+        near = cells[u32((slice * CELLS.y + on.y) * CELLS.x + on.x)];
+    }
+    let count = u32(lamps.head.x);
+    for (var word = 0u; word < 4u; word++) {
+        var left = near[word];
+        while left != 0u {
+            let n = word * 32u + firstTrailingBit(left);
+            left &= left - 1u;
+            if n >= count {
+                break;
+            }
+            let lamp = lamps.all[n];
+            let by = lamp.at.xyz - s.at;
+            let far = length(by);
+            let share = far / lamp.at.w;
+            if share >= 1.0 {
+                continue;
+            }
+            let way = by / max(far, 1.0e-4);
+            var lit = (1.0 - share * share * share * share);
+            lit = lit * lit / max(far * far, 0.01);
+            if lamp.more.y > 0.5 {
+                let edge = clamp((dot(-way, lamp.way.xyz) - lamp.way.w) * lamp.more.x, 0.0, 1.0);
+                lit *= edge * edge * (3.0 - 2.0 * edge);
+            }
+            if lit <= 0.0 || dot(flat_out, way) <= 0.0 {
+                continue;
+            }
+            if lamp.light.w >= 0.0 {
+                lit *= lamplit(lamp, s.at, flat_out);
+            }
+            sum += sent(f, way) * lamp.light.rgb * lit;
+        }
+    }
+    return sum;
+}
+
 // How lit a skin that's like `w` is at a place seen, whose side is turned
 // `flat_out`.
 fn seen_in_light(s: Seen, w: Worn, flat_out: vec3<f32>) -> vec3<f32> {
@@ -390,24 +534,14 @@ fn seen_in_light(s: Seen, w: Worn, flat_out: vec3<f32>) -> vec3<f32> {
     let rough = clamp(sqrt(pow(skin.feel.x * feel.g, 2.0) + fine), 0.05, 1.0);
     let to_eye = normalize(select(world.eye.xyz - s.at, -world.ahead.xyz, world.eye.w > 0.0));
     let seen_on = clamp(dot(out, to_eye), 0.001, 1.0);
-    // What it sends straight back, looked at straight on, and what it scatters.
     let back = mix(vec3(0.04), colour, metal);
     let scatters = colour * (1.0 - metal);
+    let falls = Falls(out, to_eye, seen_on, scatters, back, rough);
 
-    let facing = max(dot(out, world.sun_way.xyz), 0.0);
-    var sun = 0.0;
-    var shine = vec3(0.0);
-    if facing > 0.0 && dot(flat_out, world.sun_way.xyz) > 0.0 {
-        sun = facing * sunlit(s.at, flat_out);
-        let middle = normalize(world.sun_way.xyz + to_eye);
-        let nh = max(dot(out, middle), 0.0);
-        let vh = max(dot(to_eye, middle), 0.0);
-        let a = rough * rough;
-        let d = (nh * a * a - nh) * nh + 1.0;
-        // Pi's left out of it, as it is from the sun.
-        let spread = a * a / (d * d);
-        let shaded = 0.5 / mix(2.0 * facing * seen_on, facing + seen_on, a);
-        shine = (back + (1.0 - back) * pow(1.0 - vh, 5.0)) * min(spread * shaded, 200.0);
+    var sun = vec3(0.0);
+    let to_sun = world.sun_way.xyz;
+    if dot(out, to_sun) > 0.0 && dot(flat_out, to_sun) > 0.0 {
+        sun = sent(falls, to_sun) * sunlit(s.at, flat_out);
     }
     let round = mix(world.ground.rgb, light_of(mix(world.foot.rgb, world.top.rgb, 0.5)), out.y * 0.5 + 0.5);
     // How much of what's all round it sends back, the more the flatter it's
@@ -415,7 +549,8 @@ fn seen_in_light(s: Seen, w: Worn, flat_out: vec3<f32>) -> vec3<f32> {
     let r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
     let edge = min(r.x * r.x, exp2(-9.28 * seen_on)) * r.x + r.y;
     let sends = back * (-1.04 * edge + r.z) + max(1.04 * edge + r.w, 0.0);
-    let light = (scatters + shine) * world.sun.rgb * sun
+    let light = sun * world.sun.rgb
+        + by_lamps(s, falls, flat_out)
         + (scatters * round + sends * mirrored(reflect(-to_eye, out), rough)) * open
         + w.glow;
     var seen = shown(light);
