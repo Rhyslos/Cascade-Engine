@@ -1238,6 +1238,7 @@ impl super::Editor {
                 found.extend(super::materials::made_of_problems(&self.world, &choices));
                 found.extend(super::materials::animation_problems(&self.world));
                 found.extend(super::materials::bone_problems(&self.world));
+                found.extend(super::materials::held_problems(&self.world));
                 let troubles = self.states_troubles().into_iter();
                 found.extend(troubles.map(|(place, path, words)| Problem {
                     weight: Weight::Warning,

@@ -7,6 +7,7 @@ use crate::animation_is::{Facts, MomentAt, Own};
 use crate::in3d::{Known3, Place3, V3, along};
 use crate::kinds::Kind;
 use crate::mixes::{Mix, Number, Plays};
+use crate::reaching3::{Grip3, Limbs, Reaching3, reach_out, turn_by};
 use crate::states3::{Knows, Now, Running, States};
 use crate::strikes3::Swinging;
 use crate::world::{EntityId, World};
@@ -45,6 +46,8 @@ pub struct Moves3 {
     pub animations: Vec<Animation>,
     /// What each says by itself.
     pub facts: Vec<Facts>,
+    /// What its bones are found to be.
+    pub limbs: Limbs,
 }
 
 /// `name`, from a model's file, as code can use it: `mixamorig:Left Arm` is
@@ -99,6 +102,7 @@ impl Moves3 {
         let facts = animations.iter().map(|a| Facts::of(&skeleton, a));
         Some(Self {
             facts: facts.collect(),
+            limbs: Limbs::of(&skeleton),
             skeleton,
             animations,
         })
@@ -256,6 +260,17 @@ pub struct Playing3 {
     /// The game's own numbers its mixes go by, by their names.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     own: BTreeMap<String, f32>,
+    /// What its limbs reach for.
+    #[serde(skip_serializing_if = "is_passing")]
+    pub(crate) reaching: Option<Box<Reaching3>>,
+    /// It went on for a tick already.
+    #[serde(skip)]
+    pub(crate) is_settled: bool,
+}
+
+/// Whether there's nothing of `reaching` to keep in a saved game.
+fn is_passing(reaching: &Option<Box<Reaching3>>) -> bool {
+    reaching.as_ref().is_none_or(|r| r.is_passing())
 }
 
 fn is_still(moving: &V3) -> bool {
@@ -275,6 +290,8 @@ impl Default for Playing3 {
             tried: None,
             running: None,
             own: BTreeMap::new(),
+            reaching: None,
+            is_settled: false,
         }
     }
 }
@@ -539,8 +556,20 @@ impl Playing3 {
         went
     }
 
-    /// How the skeleton stands, `late` seconds ago.
-    pub fn pose(&self, known: &Known3, late: f32) -> Pose {
+    /// How the skeleton stands, `late` seconds ago, `grips` being what's there for
+    /// its hands to hold.
+    pub fn pose(&self, known: &Known3, late: f32, grips: &[Grip3]) -> Pose {
+        let mut pose = self.moved(known, late);
+        let reaching = self.reaching.as_deref();
+        // Nothing's to come of what it's there to hold before its first tick.
+        let grips = if self.is_settled { &[] } else { grips };
+        reach_out(known, &mut pose, reaching, grips, late);
+        pose
+    }
+
+    /// How it stands as its animations and code have it, before it reaches for
+    /// anything.
+    pub(crate) fn moved(&self, known: &Known3, late: f32) -> Pose {
         let Some(moves) = known.moves.as_deref() else {
             return Pose::new();
         };
@@ -576,7 +605,8 @@ impl Playing3 {
         }
         for turned in &self.turned {
             if let Some(n) = moves.bone(&turned.bone) {
-                turn_bone(skeleton, &mut pose, n, turned.turn);
+                let turn = crate::in3d::Turn3::from_degrees(turned.turn);
+                turn_by(skeleton, &mut pose, n, spin(turn.0));
             }
         }
         pose
@@ -601,7 +631,7 @@ pub(crate) fn back([x, y, z, w]: models::Spin) -> models::Spin {
 }
 
 /// Where each of a thing's own ways goes, as a spin: `ways` one unit long each.
-fn spin(ways: [V3; 3]) -> models::Spin {
+pub(crate) fn spin(ways: [V3; 3]) -> models::Spin {
     let at = |row: usize, way: usize| ways[way][row];
     let trace = at(0, 0) + at(1, 1) + at(2, 2);
     let made = if trace > 0.0 {
@@ -637,27 +667,9 @@ pub(crate) fn root_spin(root: &Rows) -> models::Spin {
     spin(ways)
 }
 
-/// Turns the bone `n` of `pose` by `turn` about its model's own right, up and
-/// forward, all that's on it with it.
-fn turn_bone(skeleton: &Skeleton, pose: &mut Pose, n: usize, turn: V3) {
-    let mut under = root_spin(&skeleton.root);
-    let mut on = Vec::new();
-    let mut up = skeleton.bones.get(n).and_then(|bone| bone.on);
-    while let Some(at) = up {
-        on.push(at);
-        up = skeleton.bones[at].on;
-    }
-    for at in on.into_iter().rev() {
-        under = after(under, pose[at].turn);
-    }
-    let by = spin(crate::in3d::Turn3::from_degrees(turn).0);
-    let own = after(after(back(under), by), under);
-    pose[n].turn = models::turned(after(own, pose[n].turn), after(own, pose[n].turn), 0.0);
-}
-
 /// Why something can't be done with a model's bones, in words for whoever wrote
 /// the code.
-fn cant(world: &World, id: EntityId, what: &str) -> String {
+pub(crate) fn cant(world: &World, id: EntityId, what: &str) -> String {
     let name = world.get(id).map_or("It", |e| e.name.as_str());
     format!(
         "{name} has no model with bones, so {what}. A model with a skeleton in its file has them."
@@ -697,7 +709,7 @@ impl World {
         changed
     }
 
-    fn playing3(&mut self, id: EntityId) -> Option<&mut Playing3> {
+    pub(crate) fn playing3(&mut self, id: EntityId) -> Option<&mut Playing3> {
         let model = self.get_mut(id)?.in3d.as_mut()?.model.as_mut()?;
         let first = &model.animation;
         let playing = model
@@ -790,6 +802,7 @@ impl World {
     /// Has what models play go on by `seconds`, and nothing else: to try it.
     pub fn step_tried3(&mut self, seconds: f32) {
         self.step_moves3(seconds);
+        self.reach3(seconds);
     }
 
     /// What the page of states the model `id` is moved by knows of it, `own` being
@@ -844,7 +857,7 @@ impl World {
         })
     }
 
-    fn check_bone3(&self, id: EntityId, bone: &str) -> Result<(), String> {
+    pub(crate) fn check_bone3(&self, id: EntityId, bone: &str) -> Result<(), String> {
         let Some(moves) = self.moves3(id) else {
             return Err(cant(self, id, &format!("it has no bone {bone}")));
         };
@@ -1043,7 +1056,6 @@ impl World {
                 playing.swinging = swinging;
             }
         }
-        self.follow_bones3();
         all
     }
 
@@ -1146,10 +1158,11 @@ impl World {
     pub fn pose3(&self, id: EntityId, late: f32) -> Option<Pose> {
         let model = self.in3d(id)?.model.as_ref()?;
         let known = self.known3(id).filter(|known| known.moves.is_some())?;
+        let grips = self.grips3.get(&id).map_or(&[][..], Vec::as_slice);
         match &model.playing {
-            Some(playing) => Some(playing.pose(known, late)),
-            None if model.animation.is_empty() => None,
-            None => Some(Playing3::in_one(&model.animation).pose(known, 0.0)),
+            Some(playing) => Some(playing.pose(known, late, grips)),
+            None if model.animation.is_empty() && grips.is_empty() => None,
+            None => Some(Playing3::in_one(&model.animation).pose(known, 0.0, grips)),
         }
     }
 

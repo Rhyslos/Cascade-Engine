@@ -119,6 +119,9 @@ pub const CALLS: &[&str] = &[
     "entities",
     "fasten3",
     "find",
+    "watch3",
+    "reach_for3",
+    "stop_reaching3",
     "exists",
     "name",
     "parent",
@@ -2124,6 +2127,9 @@ impl Bridge {
             .and_then(|()| self.run_tick());
         let changed = match self.lua.app_data_mut::<Context>() {
             Some(mut context) => {
+                // Once everything's where it is this tick.
+                let seconds = context.delta() as f32;
+                context.world.reach3(seconds);
                 let mut printed = self.printed.borrow_mut();
                 for problem in std::mem::take(&mut context.dialogue.problems) {
                     if !printed.is_empty() && !printed.ends_with('\n') {

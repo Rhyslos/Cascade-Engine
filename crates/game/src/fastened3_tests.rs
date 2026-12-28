@@ -34,12 +34,12 @@ fn a_sword_goes_where_the_arm_goes_and_turns_as_it_does() {
         at(&world, sword)
     );
     world.play3(id, Some("Wave"), Some(0.0), false).unwrap();
-    world.step_moves3(TICK);
+    world.step_tried3(TICK);
     assert!(near(at(&world, sword), [15.0, 3.0, 0.5]));
     assert!(near(at(&world, gem), [15.0, 3.0, 1.5]), "and all under it");
     // The hips turned about up, the sword goes round with them.
     world.turn_bone3(id, "Arm", Some([0.0, 90.0, 0.0])).unwrap();
-    world.step_moves3(TICK);
+    world.step_tried3(TICK);
     assert!(
         near(at(&world, sword), [15.5, 3.0, 0.0]),
         "{:?}",
@@ -54,7 +54,7 @@ fn a_sword_goes_where_the_arm_goes_and_turns_as_it_does() {
     assert!(world.unfasten3(sword));
     assert!(!world.unfasten3(sword));
     world.turn_bone3(id, "Arm", None).unwrap();
-    world.step_moves3(TICK);
+    world.step_tried3(TICK);
     assert!(near(at(&world, sword), [15.0, 4.0, 0.0]));
     assert_eq!(world.get(sword).unwrap().parent(), None);
 }
@@ -80,7 +80,7 @@ fn whats_in_a_hand_is_in_nobodys_way_and_falls_again_once_its_let_go() {
     let none = ([0.0; 3], [0.0; 3]);
     world.fasten3(id, sword, "Arm", none).unwrap();
     for _ in 0..30 {
-        world.step_moves3(TICK);
+        world.step_tried3(TICK);
         world.step_bodies3(TICK);
     }
     assert!(
@@ -91,7 +91,7 @@ fn whats_in_a_hand_is_in_nobodys_way_and_falls_again_once_its_let_go() {
     assert!(!ray(&mut world));
     world.unfasten3(sword);
     for _ in 0..30 {
-        world.step_moves3(TICK);
+        world.step_tried3(TICK);
         world.step_bodies3(TICK);
     }
     let now = at(&world, sword);

@@ -1006,6 +1006,10 @@ pub struct In3d {
     /// The bone of the model it's under that it's fastened to: empty for none.
     #[serde(rename = "on_bone", skip_serializing_if = "String::is_empty")]
     pub bone: String,
+    /// The bone that holds it, of the model that has it, or something it's on,
+    /// fastened to another: empty for none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub held_by: String,
     /// Its shape, if it has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shape: Option<Shape3>,
@@ -1066,6 +1070,7 @@ impl In3d {
             turn: [0.0; 3],
             size: 1.0,
             bone: String::new(),
+            held_by: String::new(),
             shape: None,
             model: None,
             broken: None,

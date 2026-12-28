@@ -7,7 +7,7 @@
 use super::Editor;
 use super::doc_tabs::Front;
 use super::library_panel::Dragged;
-use super::materials::file_row_or;
+use super::materials::{bone_row, file_row_or};
 use super::model_files::About;
 use super::model_motion::Motion;
 use super::open_files::OpenFiles;
@@ -22,6 +22,7 @@ use crate::ui::{frame, widgets};
 use eframe::egui::{self, Color32, Rect, Stroke, Ui, vec2};
 use eframe::egui_wgpu;
 use game::model_is::{Faces, MODEL_SIZES, ModelIs, StandsOn};
+use game::moves3::Moves3;
 use render::solid::{MeshId, Solid, Stands};
 use std::sync::Arc;
 
@@ -421,6 +422,7 @@ impl Editor {
             self.mix_properties(ui, head, known);
             return;
         }
+        let moves = known.as_ref().and_then(|known| known.moves.clone());
         let materials = self.material_file_choices();
         let worn: Vec<AssetId> = self.model_page.worn().collect();
         let balls: Vec<(AssetId, Option<egui::TextureId>)> =
@@ -465,6 +467,10 @@ impl Editor {
                     );
                 });
                 ui.add_space(size::CARD_GAP);
+                if let Some(moves) = &moves {
+                    fields::card(ui, "Reaching", |ui| reaching_rows(ui, is, moves));
+                    ui.add_space(size::CARD_GAP);
+                }
                 opened = open.used.card(ui);
             });
         if self.model_page.files.watch(ui, before) {
@@ -728,6 +734,40 @@ fn model_rows(ui: &mut Ui, is: &mut ModelIs, about: Option<&About>) {
     for line in super::cards3d::about_lines(about) {
         widgets::sentence(ui, &line);
     }
+}
+
+/// What its limbs reach for by themselves, and which bones they are.
+fn reaching_rows(ui: &mut Ui, is: &mut ModelIs, moves: &Moves3) {
+    let own = &mut is.reaches;
+    let bones = &moves.skeleton.bones;
+    let names: Vec<String> = bones.iter().map(|bone| bone.name.clone()).collect();
+    let found = |n: Option<&usize>| {
+        n.map_or("None found".to_string(), |n| {
+            format!("Found: {}", bones[*n].name)
+        })
+    };
+    fields::row(ui, "Feet", |ui| {
+        let words = "Follow the ground";
+        fields::checkbox_words(ui, "Feet follow the ground", words, &mut own.feet);
+    });
+    let feet = &moves.limbs.feet;
+    if let [_, _, more @ ..] = feet.as_slice()
+        && !more.is_empty()
+    {
+        let feet: Vec<&str> = feet.iter().map(|n| bones[*n].name.as_str()).collect();
+        widgets::sentence(ui, &format!("{} feet: {}.", feet.len(), feet.join(", ")));
+    } else {
+        let left = found(feet.first());
+        bone_row(ui, "Left foot", &mut own.left_foot, &names, &left);
+        let right = found(feet.get(1));
+        bone_row(ui, "Right foot", &mut own.right_foot, &names, &right);
+    }
+    let head = found(moves.limbs.head.as_ref());
+    bone_row(ui, "Head", &mut own.head, &names, &head);
+    fields::tip_line(
+        ui,
+        "A character's feet follow slopes and steps. Its head and hands reach when code asks, or for what they hold.",
+    );
 }
 
 /// A row for each material its file gives it: what it looks like, its name, and

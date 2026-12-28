@@ -1501,3 +1501,8 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Something fastened to a bone lies as the model's own ways are at rest,** not as the bone's happen to be in its file, so a sword put straight is straight. *Alternative:* the bone's own ways.
 - **What's fastened to a bone is in nobody's way** and doesn't fall till it's let go of. *Alternative:* solid as it moves, which has a hero trip over his own sword.
 - **Choosing a bone on the Place card puts it at the bone,** to be moved from there; choosing none leaves it where it is. *Alternative:* it stays where it is both times.
+- **A character's feet follow the ground from the start,** and its model's page can turn that off. In the air, in water, and in an animation that moves its body they're as the animation has them. *Alternative:* off until it's turned on.
+- **Hips sink only as far as the lower foot needs,** and never rise. *Alternative:* halfway between both feet, which has someone bob on stairs.
+- **`entity.watch(place)` turns the head and not the body,** 70° to each side and 45° up and down; what's behind isn't looked at. It's not called `lookAt`, which sounds as if all of it turned. *Alternative:* limits of its own on each model's page.
+- **What a hand holds is a place on the thing,** a child entity that says Held by, so each rifle knows where it's held and nothing's set on each soldier. *Alternative:* a list on the model.
+- **`entity.reachFor(bone, place)` works for any bone with two over it that bend,** hands, feet and tails alike, and stretches towards what's too far. *Alternative:* hands only.

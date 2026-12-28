@@ -94,6 +94,7 @@ pub(crate) fn known(is: AnimationIs, travels: bool) -> Known3 {
     let (skeleton, walk) = walker(travels);
     let facts = vec![Facts::of(&skeleton, &walk)];
     let moves = crate::moves3::Moves3 {
+        limbs: crate::reaching3::Limbs::of(&skeleton),
         skeleton,
         animations: vec![walk],
         facts,
