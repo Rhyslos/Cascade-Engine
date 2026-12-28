@@ -365,6 +365,9 @@ impl Editor {
         if let Some((own, dragged)) = dropped {
             self.model_wears(&own, &dragged);
         }
+        if let Some((known, places)) = known.as_ref().zip(places.as_ref()) {
+            self.strikes_over(ui, (&over, &sight), known, places);
+        }
     }
 
     /// The right column on a model's page.

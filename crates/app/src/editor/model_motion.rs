@@ -28,6 +28,8 @@ pub(super) enum Marked {
     Moment(usize),
     /// Something code hears.
     Heard(usize),
+    /// Something that strikes.
+    Strike(usize),
 }
 
 /// What of a model's moving, and what's picked of its bones.

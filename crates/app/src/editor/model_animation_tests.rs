@@ -111,6 +111,30 @@ fn its_feet_are_found_until_theyre_put_by_hand() {
 }
 
 #[test]
+fn a_strike_is_put_on_the_hand_and_goes_as_the_others_do() {
+    let mut is = ModelIs::default();
+    let mut motion = shown(&is);
+    let ask = [
+        Asked::Goes(0.25),
+        Asked::Adds(STRIKES),
+        Asked::Copies(STRIKES, 0),
+        Asked::Stretches(STRIKES, 0, [0.25, 0.5]),
+        Asked::Moves(STRIKES, 1, 0.5),
+    ];
+    on_it(&mut is, &mut motion, &ask);
+    let strikes = &is.animations["Walk"].strikes;
+    let names: Vec<&str> = strikes.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Swing", "Swing2"]);
+    assert_eq!((strikes[0].from, strikes[0].to), (0.25, 0.5));
+    assert_eq!(strikes[1].from, 0.5);
+    // With no hand, it's the last bone, and it reaches on past it.
+    assert_eq!(strikes[0].bone, "LeftFoot");
+    assert!(strikes[0].reach[1] < -0.2, "{:?}", strikes[0].reach);
+    on_it(&mut is, &mut motion, &[Asked::Deletes(STRIKES, 0)]);
+    assert_eq!(is.animations["Walk"].strikes.len(), 1);
+}
+
+#[test]
 fn one_is_renamed_cut_again_and_put_back() {
     let mut is = ModelIs::default();
     let mut motion = shown(&is);

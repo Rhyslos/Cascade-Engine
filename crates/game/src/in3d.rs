@@ -144,6 +144,16 @@ impl Turn3 {
         .tidied()
     }
 
+    /// Facing `way`, which is one unit long, its head as near up as it can be.
+    pub fn facing(way: V3) -> Self {
+        let up = if way[1].abs() > 0.999 {
+            [0.0, 0.0, 1.0]
+        } else {
+            [0.0, 1.0, 0.0]
+        };
+        Self([[1.0, 0.0, 0.0], up, way]).tidied()
+    }
+
     /// `share` of the way from it to `other`.
     pub fn towards(&self, other: &Self, share: f32) -> Self {
         Self([0, 1, 2].map(|n| {

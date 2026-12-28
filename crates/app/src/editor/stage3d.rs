@@ -286,6 +286,16 @@ impl Sight {
         self.eye.line([by.x, by.y], self.size())
     }
 
+    /// Where `point` goes, dragged to `to` in the window: as far from the eye as it
+    /// was.
+    pub(super) fn dragged(&self, point: V3, to: Pos2) -> V3 {
+        let (from, way) = self.line(to);
+        let ahead = self.eye.ways[2];
+        let by = [0, 1, 2].map(|n| point[n] - from[n]);
+        let far = render::eye::dot(by, ahead) / render::eye::dot(way, ahead).max(1.0e-6);
+        [0, 1, 2].map(|n| from[n] + way[n] * far)
+    }
+
     /// Whether the side of `three` that's outside faces the eye.
     pub(super) fn faces(&self, [a, b, c]: [V3; 3]) -> bool {
         let less = |a: V3, b: V3| [0, 1, 2].map(|n| a[n] - b[n]);
