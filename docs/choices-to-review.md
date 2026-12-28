@@ -1519,3 +1519,4 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **A line meets someone where their limbs are, not where the pill they walk as is:** a shot between the legs misses, and `hit.bone` says what one hit, such as `Bone.Hero.Head`. The same limbs they go limp in, so nothing's set up twice. Balls and boxes that are swept still meet the pill. *Alternative:* the pill always, with shapes for shots drawn by hand.
 - **What's fastened to someone, or under them, never shoots them.** *Alternative:* code says so each time.
 - **Someone limp is met as who they are,** `hit.entity` being them and not their arm; `entity.limb(hit.bone)` is the arm, to knock. *Alternative:* the limb itself.
+- **On Windows the hidden arrow is put back when it strays, never locked to its one pixel,** in the 3D view and the Game tab: with some mice the lock froze the window for as long as it was held. *Alternative:* the lock.

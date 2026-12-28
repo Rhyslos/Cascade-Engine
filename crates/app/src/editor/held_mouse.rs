@@ -7,6 +7,42 @@ use super::Editor;
 use super::view3d::moved_by;
 use eframe::egui;
 
+/// How far the arrow may stray, in points, before it's put back.
+const STRAYS: f32 = 60.0;
+
+/// Holds the arrow where it is, or lets it go, back at `from`.
+pub(super) fn hold_arrow(ctx: &egui::Context, holds: bool, from: Option<egui::Pos2>) {
+    // Locked to its one pixel on Windows, some mice freeze the window for as
+    // long as it's held: there `keep_arrow` puts it back instead.
+    if !cfg!(windows) {
+        let grab = if holds {
+            egui::CursorGrab::Locked
+        } else {
+            egui::CursorGrab::None
+        };
+        ctx.send_viewport_cmd(egui::ViewportCommand::CursorGrab(grab));
+    }
+    if !holds && let Some(at) = from {
+        ctx.send_viewport_cmd(egui::ViewportCommand::CursorPosition(at));
+    }
+}
+
+/// Puts a held arrow back at `from` once it's strayed, where it isn't locked.
+pub(super) fn keep_arrow(ctx: &egui::Context, from: Option<egui::Pos2>) {
+    if cfg!(windows)
+        && let Some(from) = from
+        && strayed(from, ctx.input(|i| i.pointer.latest_pos()))
+    {
+        ctx.send_viewport_cmd(egui::ViewportCommand::CursorPosition(from));
+    }
+}
+
+/// Whether the arrow, `now` out of the window or somewhere in it, is too far
+/// from where it's held.
+fn strayed(from: egui::Pos2, now: Option<egui::Pos2>) -> bool {
+    now.is_none_or(|now| now.distance(from) > STRAYS)
+}
+
 /// Whether the game holds the mouse.
 #[derive(Debug, Default)]
 pub(super) struct HeldMouse {
@@ -70,6 +106,8 @@ impl Editor {
         if holds {
             ui.ctx().set_cursor_icon(egui::CursorIcon::None);
             if mouse.held {
+                let middle = mouse.picture.map(|p| p.center());
+                keep_arrow(ui.ctx(), mouse.from.or(middle));
                 self.devices.set_pointer([0.0; 2]);
                 let egui::Vec2 { x, y } = ui.input(|i| moved_by(&i.pointer));
                 self.devices.move_mouse([x, y]);
@@ -83,23 +121,25 @@ impl Editor {
             alone.holds_mouse = holds;
             return;
         }
-        let ctx = ui.ctx();
-        let grab = if holds {
+        if holds {
             mouse.from = begins;
-            egui::CursorGrab::Locked
-        } else {
-            egui::CursorGrab::None
-        };
-        ctx.send_viewport_cmd(egui::ViewportCommand::CursorGrab(grab));
-        if !holds && let Some(at) = mouse.from.take() {
-            ctx.send_viewport_cmd(egui::ViewportCommand::CursorPosition(at));
         }
+        let from = if holds { mouse.from } else { mouse.from.take() };
+        hold_arrow(ui.ctx(), holds, from);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_held_arrow_is_put_back_once_it_strays_or_leaves_the_window() {
+        let from = egui::pos2(300.0, 200.0);
+        assert!(!strayed(from, Some(egui::pos2(340.0, 200.0))));
+        assert!(strayed(from, Some(egui::pos2(300.0, 290.0))));
+        assert!(strayed(from, None));
+    }
 
     #[test]
     fn where_the_mouse_is_goes_by_the_pictures_height_and_held_its_the_middle() {
