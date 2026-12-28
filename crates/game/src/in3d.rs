@@ -1003,6 +1003,9 @@ pub struct In3d {
     /// Its size: 1 as made.
     #[serde(with = "crate::short", skip_serializing_if = "is_as_made")]
     pub size: f32,
+    /// The bone of the model it's under that it's fastened to: empty for none.
+    #[serde(rename = "on_bone", skip_serializing_if = "String::is_empty")]
+    pub bone: String,
     /// Its shape, if it has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shape: Option<Shape3>,
@@ -1062,6 +1065,7 @@ impl In3d {
             position,
             turn: [0.0; 3],
             size: 1.0,
+            bone: String::new(),
             shape: None,
             model: None,
             broken: None,
@@ -1326,11 +1330,15 @@ impl World {
 
     /// Where `id` stands in a 3D level, its parents' places counted.
     pub fn place3(&self, id: EntityId) -> Option<Place3> {
-        let mut place = self.in3d(id)?.place();
+        let own = |id: EntityId| {
+            let place = self.in3d(id)?.place();
+            Some(self.hook3(id).map_or(place, |hook| hook.then(&place)))
+        };
+        let mut place = own(id)?;
         let mut up = self.get(id)?.parent();
         while let Some(parent) = up {
-            if let Some(is) = self.in3d(parent) {
-                place = is.place().then(&place);
+            if let Some(is) = own(parent) {
+                place = is.then(&place);
             }
             up = self.get(parent)?.parent();
         }
@@ -1343,6 +1351,10 @@ impl World {
             .get(id)
             .and_then(|e| e.parent())
             .and_then(|p| self.place3(p));
+        let parent = match (parent, self.hook3(id)) {
+            (Some(parent), Some(hook)) => Some(parent.then(hook)),
+            (parent, _) => parent,
+        };
         let own = parent.map_or(*place, |p| p.inside(place));
         if let Some(is) = self.get_mut(id).and_then(|e| e.in3d.as_deref_mut()) {
             is.put(&own);

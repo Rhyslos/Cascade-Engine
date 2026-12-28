@@ -270,6 +270,12 @@ const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes in
     method ask(Ask what) { }
     -- Has what's played over a bone ease out.
     method stopOver(Bone bone) { }
+    -- Fastens something to one of its model's bones, such as a sword to a hand: it goes where the
+    -- bone does, and is in nobody's way. At a place from the bone and turned so, as the model's own
+    -- ways are at rest.
+    method fasten(Entity what, Bone bone, Vector3 at: [0, 0, 0], Rotation turn: [0, 0, 0]) { }
+    -- Lets go of something fastened to a bone: it stays where it is, on its own.
+    method unfasten(Entity what) { }
     -- Turns a bone, in degrees about the model's own right, up and forward, from however its
     -- animation has it, and keeps it so: nothing hands it back.
     method turnBone(Bone bone, Rotation turn) { }
@@ -891,6 +897,19 @@ return {
 		end,
 		stopOver = function(e, bone)
 			check(engine.play_over3(ids[e], nil, boned(bone, "entity.stopOver( … )")))
+		end,
+		fasten = function(e, what, bone, at, turn)
+			if what == nil then
+				V.stop("entity.fasten( … ) was given nothing to fasten: give it an entity, like the sword it picks up.")
+			end
+			local x, y, z = three(at)
+			local a, b, c = three(turn)
+			check(engine.fasten3(ids[e], ids[what], boned(bone, "entity.fasten( … )"), x or 0, y or 0, z or 0, a or 0, b or 0, c or 0))
+		end,
+		unfasten = function(_, what)
+			if what ~= nil then
+				engine.unfasten3(ids[what])
+			end
 		end,
 		turnBone = function(e, bone, turn)
 			local path = boned(bone, "entity.turnBone( … )")
@@ -1665,6 +1684,41 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         context(lua, |c| {
             let id = from_number(&c.world, id)?;
             c.world.ask3(id, last_of(&ask)).err()
+        })
+    });
+    call!(lua, engine, "fasten3", |lua,
+                                   (
+        id,
+        what,
+        bone,
+        x,
+        y,
+        z,
+        a,
+        b,
+        c,
+    ): (
+        f64,
+        f64,
+        String,
+        f32,
+        f32,
+        f32,
+        f32,
+        f32,
+        f32
+    )| {
+        context(lua, |context| {
+            let id = from_number(&context.world, id)?;
+            let what = from_number(&context.world, what)?;
+            let own = ([x, y, z], [a, b, c]);
+            let done = context.world.fasten3(id, what, last_of(&bone), own);
+            done.err()
+        })
+    });
+    call!(lua, engine, "unfasten3", |lua, what: f64| {
+        context(lua, |c| {
+            from_number(&c.world, what).is_some_and(|what| c.world.unfasten3(what))
         })
     });
     call!(lua, engine, "turn_bone3", |lua,

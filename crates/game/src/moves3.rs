@@ -1043,6 +1043,7 @@ impl World {
                 playing.swinging = swinging;
             }
         }
+        self.follow_bones3();
         all
     }
 

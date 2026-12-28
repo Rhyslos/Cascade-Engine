@@ -401,6 +401,8 @@ pub struct World {
     pub(crate) gravity: Gravity,
     /// The triangles of the project's models, for what shows one. Never saved.
     pub(crate) shells: std::sync::Arc<crate::in3d::Shells>,
+    /// Where bones have what's fastened to them, each in its model. Never saved.
+    pub(crate) hooks3: std::collections::BTreeMap<EntityId, crate::in3d::Place3>,
     /// The project's pages of states, by their files' keys. Never saved.
     pub(crate) states3: std::sync::Arc<crate::moves3::Pages>,
     /// The project's materials.
@@ -1195,6 +1197,14 @@ impl World {
         }
         if let Some(entity) = self.get_mut(child) {
             entity.parent = parent;
+            // It's on no bone of what it isn't under any more.
+            if let Some(is) = entity
+                .in3d
+                .as_deref_mut()
+                .filter(|_| old.is_some() && old != parent)
+            {
+                is.bone.clear();
+            }
         }
         for id in [Some(child), old, parent].into_iter().flatten() {
             self.relink(id.index as usize);

@@ -361,9 +361,41 @@ impl Editor {
                 let [w, h, d] = [0, 1, 2].map(|n| short(high[n] - low[n]));
                 format!("{w} × {h} × {d} m")
             });
+        // The bones it can be fastened to: those of the model it's right under.
+        let one = (!picked.many()).then_some(picked.ids[0]);
+        let model = one.and_then(|id| self.world.get(id)?.parent());
+        let moves = model.and_then(|model| self.world.moves3(model));
+        let bones: Vec<(String, String)> = moves
+            .iter()
+            .flat_map(|moves| &moves.skeleton.bones)
+            .map(|bone| (bone.name.clone(), bone.name.clone()))
+            .collect();
+        let was_on = now.bone.clone();
+        // Where it is, under its model with no bone between.
+        let there = one.zip(model).and_then(|(id, model)| {
+            let place = self.world.place3(id)?;
+            Some(self.world.place3(model)?.inside(&place))
+        });
         let pending = &mut self.pending;
         let (mut holding, mut dragged) = (false, false);
         fields::card(ui, "Place", |ui| {
+            if !bones.is_empty() || !now.bone.is_empty() {
+                super::materials::file_row_or(ui, "On the bone", &mut now.bone, &bones, "None");
+                if now.bone != was_on {
+                    if was_on.is_empty() {
+                        // At the bone, and straight on the model.
+                        (now.position, now.turn) = ([0.0; 3], [0.0; 3]);
+                    } else if now.bone.is_empty()
+                        && let Some(there) = &there
+                    {
+                        now.put(there);
+                    }
+                    pending.step = Some(picked.change("bone"));
+                }
+                if !now.bone.is_empty() {
+                    fields::tip_line(ui, "It goes where the bone goes, and is in nobody's way.");
+                }
+            }
             for (row, name, what) in [(0, "Position", "position"), (1, "Turned", "turn")] {
                 fields::row(ui, name, |ui| {
                     let width = fields::share_of(ui, 3);

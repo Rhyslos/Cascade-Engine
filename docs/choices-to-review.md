@@ -1498,3 +1498,6 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **A page's own numbers and switches are fields of the game's components,** `Hero.armed`, chosen on an arrow and read each tick. Code only sets its field. *Alternative:* numbers kept on the page, set by a call.
 - **Setting `entity.animation` to nothing hands a model back to its page of states.** Without a page it stands as it's made, as before. *Alternative:* a call to hand it back.
 - **An arrow with nothing asked is never taken,** and says so on it. *Alternative:* taken at once.
+- **Something fastened to a bone lies as the model's own ways are at rest,** not as the bone's happen to be in its file, so a sword put straight is straight. *Alternative:* the bone's own ways.
+- **What's fastened to a bone is in nobody's way** and doesn't fall till it's let go of. *Alternative:* solid as it moves, which has a hero trip over his own sword.
+- **Choosing a bone on the Place card puts it at the bone,** to be moved from there; choosing none leaves it where it is. *Alternative:* it stays where it is both times.

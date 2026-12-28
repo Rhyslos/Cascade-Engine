@@ -1,5 +1,6 @@
 use super::*;
 use crate::ui::test_window::{Window, click};
+use game::in3d::{In3d, Model3};
 
 #[test]
 fn a_material_is_chosen_from_the_project_s_and_a_missing_one_is_said() {
@@ -100,4 +101,31 @@ fn in_3d_materials_are_files_and_an_older_list_becomes_them() {
     let said = made_of_problems(&editor.world, &choices[1..]);
     assert!(said[0].words.contains("whose file is gone"), "{said:?}");
     let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn whats_fastened_to_a_bone_that_isnt_there_is_said() {
+    let mut world = World::default();
+    let sword = world.spawn("Sword", game::world::Transform::default());
+    let is = In3d {
+        bone: "Hand".into(),
+        ..In3d::at([0.0; 3])
+    };
+    world.get_mut(sword).unwrap().in3d = Some(Box::new(is));
+    let found = bone_problems(&world);
+    assert_eq!(found.len(), 1);
+    assert!(
+        found[0].words.contains("the bone Hand"),
+        "{}",
+        found[0].words
+    );
+    // Under a model that's still being read, it may have it.
+    let hero = world.spawn("Hero", game::world::Transform::default());
+    let is = In3d {
+        model: Some(Model3::default()),
+        ..In3d::at([0.0; 3])
+    };
+    world.get_mut(hero).unwrap().in3d = Some(Box::new(is));
+    world.set_parent(sword, Some(hero)).unwrap();
+    assert!(bone_problems(&world).is_empty());
 }
