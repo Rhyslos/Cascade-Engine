@@ -579,6 +579,22 @@ impl Bodies3 {
                     return None;
                 }
                 let own = straight.inside(&stands);
+                if let Some(limb) = &is.limb {
+                    let shape = Shape3 {
+                        is: limb.is,
+                        size: limb.size,
+                        colour: [0.0; 3],
+                        ..Shape3::default()
+                    };
+                    return Some(From3 {
+                        whose: id,
+                        is: As3::Shape(Box::new(shape)),
+                        by: stands.size,
+                        at: own.point(limb.at),
+                        turn: own.turn,
+                        collider: collider.clone(),
+                    });
+                }
                 let is = match &is.shape {
                     _ if is.broken.is_some() => As3::Bit(is.broken.clone()?),
                     Some(shape) => {
@@ -889,7 +905,11 @@ impl Bodies3 {
             self.forget(owner);
             return;
         };
-        if is.character.is_some() {
+        if let Some(character) = &is.character {
+            if character.going.is_some_and(|goes| goes.limp) {
+                self.forget(owner);
+                return;
+            }
             self.tell_walker(world, is, owner, &place);
             return;
         }
@@ -902,6 +922,10 @@ impl Bodies3 {
         }
         let from = Self::made_from(world, owner, &place);
         let mut body = made_body(is.body.as_ref(), &place);
+        if let Some(limb) = &is.limb {
+            let keys = limb.never.iter().filter_map(|id| self.key_of(*id));
+            body.never = keys.collect();
+        }
         body.hollows = Self::hollows_of(world, owner, &place);
         let never = from.iter().flat_map(|f| &f.collider.never);
         body.never_tags = self.tag_bits(never);

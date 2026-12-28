@@ -1206,6 +1206,8 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
     let mut stack: Vec<EntityId> = world
         .iter()
         .filter(|(_, e)| e.parent().is_none())
+        // Limbs in 3D are made again from who's limp.
+        .filter(|(_, e)| e.in3d.as_ref().is_none_or(|is| is.limb.is_none()))
         .map(|(id, _)| id)
         .collect();
     stack.reverse();

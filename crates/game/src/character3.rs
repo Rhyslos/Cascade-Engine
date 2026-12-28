@@ -185,6 +185,9 @@ pub struct Goes3 {
     pub low: bool,
     /// It climbs out of the water.
     pub climbs: bool,
+    /// It's all limp: nothing of it walks, nor is in the way.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub limp: bool,
     /// How fast an animation that moves its body has it go this tick, in place of
     /// what it would do.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -210,6 +213,7 @@ impl Default for Goes3 {
             dived: false,
             low: false,
             climbs: false,
+            limp: false,
             led: None,
         }
     }
@@ -695,7 +699,11 @@ impl World {
                 continue;
             }
             let is = self.in3d(id).and_then(|is| is.character.as_deref());
-            let Some((mut c, place)) = is.filter(|c| c.on).cloned().zip(self.place3(id)) else {
+            let Some((mut c, place)) = is
+                .filter(|c| c.on && !c.going.is_some_and(|goes| goes.limp))
+                .cloned()
+                .zip(self.place3(id))
+            else {
                 continue;
             };
             // What it carries slows it, by how much of what it could push it is.

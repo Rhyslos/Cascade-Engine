@@ -59,6 +59,7 @@ impl World {
         }
         for id in made.values() {
             self.stand_up(*id);
+            self.stand_up3(*id);
             let Some(entity) = self.get_mut(*id) else {
                 continue;
             };

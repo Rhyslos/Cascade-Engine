@@ -1120,3 +1120,59 @@ end
         "{said}"
     );
 }
+
+#[test]
+fn code_has_someone_go_limp_and_get_up() {
+    let (mut world, hero) = crate::reaching3::tests::hero([0.0, 3.0, 0.0]);
+    let names = Names {
+        bones: vec![(
+            "Hero".into(),
+            vec!["Head".into(), "LeftArm".into(), "Neck".into()],
+        )],
+        ..names()
+    };
+    let source = "import Entity, Bone from \"game\";
+
+module Own {
+    int tick: 0;
+    update {
+        tick +: 1;
+        is tick == 1? then {
+            print(entity.isLimp(), entity.limb(Bone.Hero.Head) == nothing);
+            entity.stagger(Bone.Hero.Head, [0, 0, 0.02]);
+            print(entity.isLimp());
+            entity.goLimp();
+        }
+        is tick == 2? then {
+            print(entity.limb(Bone.Hero.Neck) == nothing);
+            entity.limb(Bone.Hero.Head).knock([0, 0, 0.02]);
+        }
+        is tick == 30? then { print(entity.position.y < 2.5, entity.getUp(0.1), entity.isLimp()); }
+        is tick == 40? then { entity.loosen(Bone.Hero.LeftArm, 0.5); print(entity.isLimp()); }
+    }
+}
+end
+";
+    let (no, empty): (&[_], &[_]) = (&[], &[]);
+    let bridge = Bridge::cas_with_tables(
+        source,
+        "own.cas",
+        1,
+        no,
+        Default::default(),
+        &[],
+        &names,
+        empty,
+        &[],
+    );
+    let mut bridge = bridge.unwrap_or_else(|e| panic!("{e}"));
+    bridge.put_on(hero, "Own");
+    let mut devices = Devices::default();
+    for tick in 1..=42 {
+        let frame = devices.sample(&Actions::default());
+        bridge.tick(&mut world, &frame, tick).unwrap();
+    }
+    let said = bridge.take_printed().concat();
+    let wanted = "false truetruefalsetrue true falsetrue";
+    assert_eq!(said, wanted, "{said}");
+}

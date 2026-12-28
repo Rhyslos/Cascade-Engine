@@ -75,7 +75,9 @@ The running game, apart from the editor and from drawing: everything a game need
 | `strikes3.rs` | What a 3D model's animation strikes: a blade from a bone, swept from tick to tick. |
 | `strands.rs` | Ropes, grass and capes for looks alone, bent by the wind and by what passes. |
 | `ripples.rs` | The surface of water, rippling, for looks alone. |
+| `limbs3.rs` | Which bones of a 3D model go limp as one, how big each part is from its skin, and how it bends: elbows, knees, shoulders, necks. |
 | `limp.rs` | Bones gone limp, all of a skeleton's or some, each a body; staggering and getting up. |
+| `limp3.rs` | The same in 3D: a model's limbs given over to the physics, all or some, staggering, and getting up on its back or front once there's room. |
 | `jiggle.rs` | Bones that jiggle by themselves: tails and hair. |
 | `carrying3.rs` | Holding things in a 3D level: carried, tossed and pulled to a place, and who goes through whom. |
 | `fastened3.rs` | Things fastened to a 3D model's bones: a sword in a hand, a camera at the eyes. |

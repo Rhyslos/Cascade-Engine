@@ -6,6 +6,7 @@
 use crate::animation_is::{Facts, MomentAt, Own};
 use crate::in3d::{Known3, Place3, V3, along};
 use crate::kinds::Kind;
+use crate::limp3::Limp3;
 use crate::mixes::{Mix, Number, Plays};
 use crate::reaching3::{Grip3, Limbs, Reaching3, reach_out, turn_by};
 use crate::states3::{Knows, Now, Running, States};
@@ -100,9 +101,11 @@ impl Moves3 {
             animation.name = name;
         }
         let facts = animations.iter().map(|a| Facts::of(&skeleton, a));
+        let mut limbs = Limbs::of(&skeleton);
+        limbs.skin = crate::limbs3::skin_of(model, &skeleton, &limbs.rest);
         Some(Self {
             facts: facts.collect(),
-            limbs: Limbs::of(&skeleton),
+            limbs,
             skeleton,
             animations,
         })
@@ -263,6 +266,9 @@ pub struct Playing3 {
     /// What its limbs reach for.
     #[serde(skip_serializing_if = "is_passing")]
     pub(crate) reaching: Option<Box<Reaching3>>,
+    /// How it's limp, if any of it is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) limp: Option<Box<Limp3>>,
     /// It went on for a tick already.
     #[serde(skip)]
     pub(crate) is_settled: bool,
@@ -291,6 +297,7 @@ impl Default for Playing3 {
             running: None,
             own: BTreeMap::new(),
             reaching: None,
+            limp: None,
             is_settled: false,
         }
     }
@@ -559,11 +566,21 @@ impl Playing3 {
     /// How the skeleton stands, `late` seconds ago, `grips` being what's there for
     /// its hands to hold.
     pub fn pose(&self, known: &Known3, late: f32, grips: &[Grip3]) -> Pose {
+        let mut pose = self.standing(known, late, grips);
+        if let Some((limp, moves)) = self.limp.as_deref().zip(known.moves.as_deref()) {
+            limp.pose(moves, &mut pose, late);
+        }
+        pose
+    }
+
+    /// The same with none of it limp.
+    pub(crate) fn standing(&self, known: &Known3, late: f32, grips: &[Grip3]) -> Pose {
         let mut pose = self.moved(known, late);
         let reaching = self.reaching.as_deref();
         // Nothing's to come of what it's there to hold before its first tick.
         let grips = if self.is_settled { &[] } else { grips };
-        reach_out(known, &mut pose, reaching, grips, late);
+        let ago = reaching.map_or(0.0, |reaching| reaching.ago(late));
+        reach_out(known, &mut pose, reaching, grips, ago);
         pose
     }
 
@@ -1018,7 +1035,10 @@ impl World {
             let Some(known) = self.known3(id).filter(|k| k.moves.is_some()).cloned() else {
                 continue;
             };
-            let Some(mut playing) = self.playing3(id).map(std::mem::take) else {
+            let playing = self.playing3(id);
+            // All limp, it stays as it was.
+            let playing = playing.filter(|p| !p.limp.as_ref().is_some_and(|l| l.is_all()));
+            let Some(mut playing) = playing.map(std::mem::take) else {
                 continue;
             };
             let going = self.going3(id, playing.was, seconds);

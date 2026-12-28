@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 const SAME: f32 = 1.0e-6;
 
 /// How `rows` turns things, their size left out.
-fn turn_of(rows: &Rows) -> Turn3 {
+pub(crate) fn rows_turn(rows: &Rows) -> Turn3 {
     Turn3([0, 1, 2].map(|way| {
         let way = rows.map(|row| row[way]);
         let long = length(way).max(1.0e-12);
@@ -26,7 +26,7 @@ fn turn_of(rows: &Rows) -> Turn3 {
 pub(crate) fn hook(now: &Rows, rest: &Rows) -> Place3 {
     Place3 {
         at: now.map(|row| row[3]),
-        turn: turn_of(now).then(&turn_of(rest).undone()),
+        turn: rows_turn(now).then(&rows_turn(rest).undone()),
         size: 1.0,
     }
 }
