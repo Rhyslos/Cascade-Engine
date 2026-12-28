@@ -133,6 +133,8 @@ pub(super) enum KeysOn {
     FlowLists,
     /// A tile map's page: the picked tile.
     Tiles,
+    /// An animation's timeline on a model's page: what's picked there.
+    Marks,
 }
 
 /// Whether a mouse button was pressed in `area` this frame.

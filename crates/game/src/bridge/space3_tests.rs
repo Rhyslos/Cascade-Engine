@@ -1,6 +1,6 @@
 use super::*;
 use crate::areas3::Area3;
-use crate::bridge::{Bridge, Names, library_tagged};
+use crate::bridge::{Bridge, ClipNames, Names, library_tagged};
 use crate::in3d::{Is3, Shape3};
 use crate::input::{Actions, Devices};
 use crate::joints::{Is, Joint};
@@ -826,19 +826,32 @@ fn code_breaks_and_slices_things_and_goes_on_with_their_bits() {
 #[test]
 fn code_plays_a_models_animations_and_hears_one_end() {
     let (mut world, hero) = crate::moves3::tests::hero("Idle");
+    let is = crate::animation_is::AnimationIs {
+        hears: vec![crate::animation_is::HeardAt {
+            at: 0.1,
+            name: "Step".into(),
+        }],
+        ..Default::default()
+    };
+    crate::moves3::tests::have(&mut world, "Run", is);
     let names = Names {
         bones: vec![(
             "Hero".into(),
             vec!["Hips".into(), "Chest".into(), "Arm".into()],
         )],
-        animations: ["Idle", "Run", "Wave"].map(String::from).to_vec(),
+        models: ClipNames {
+            clips: ["Idle", "Run", "Wave"].map(String::from).to_vec(),
+            events: vec!["Step".into()],
+            ..ClipNames::default()
+        },
         ..names()
     };
-    let source = "import Entity, Animation, Bone from \"game\";
+    let source = "import Entity, Animation, FrameEvent, Bone from \"game\";
 
 module Own {
     int tick: 0;
     link entity.AnimationEnded: ended;
+    link entity.Frame: heard;
     init {
         print(entity.animation);
         entity.animation: Animation.Run;
@@ -861,6 +874,7 @@ module Own {
         }
     }
     method ended(Animation animation) { print(animation == Animation.Wave, tick); }
+    method heard(FrameEvent what) { print(what == FrameEvent.Step, tick); }
 }
 end
 ";
@@ -884,6 +898,10 @@ end
         bridge.tick(&mut world, &frame, tick).unwrap();
     }
     let said = bridge.take_printed().concat();
-    // The wave over the arm took half a second, and stood still for five ticks.
-    assert_eq!(said, "Idle[5.0, 3.0, 0.0]true 6.0-1.0true 35", "{said}");
+    // The step is a tenth of a second into the run, both times. The wave over
+    // the arm took half a second, and stood still for five ticks.
+    assert_eq!(
+        said, "Idle[5.0, 3.0, 0.0]true 7true 6.0-1.0true 31true 35",
+        "{said}"
+    );
 }

@@ -13,6 +13,7 @@ use super::context::{
 use super::library::options;
 use super::sounds::SoundAsk;
 use crate::clips::{Clips, Facing, Ways};
+use crate::moves3::Came3;
 use cas::mlua::{self, Lua};
 use std::collections::BTreeSet;
 
@@ -31,11 +32,19 @@ pub struct ClipNames {
 }
 
 impl ClipNames {
-    /// These and the animations of a 3D game's models, each once.
-    pub fn with(mut self, animations: &[String]) -> Self {
-        self.clips.extend(animations.iter().cloned());
-        self.clips.sort();
-        self.clips.dedup();
+    /// These and those of a 3D game's models, each once.
+    pub fn with(mut self, models: &Self) -> Self {
+        let all = [
+            (&mut self.clips, &models.clips),
+            (&mut self.looks, &models.looks),
+            (&mut self.events, &models.events),
+            (&mut self.hitboxes, &models.hitboxes),
+        ];
+        for (own, more) in all {
+            own.extend(more.iter().cloned());
+            own.sort();
+            own.dedup();
+        }
         self
     }
 
@@ -597,17 +606,24 @@ impl Context {
             }
             self.told.extend(told.into_iter().map(|t| (id, t)));
         }
-        for (id, name) in self.world.step_moves3(self.delta() as f32) {
-            self.told.push((
-                id,
-                Told {
-                    event: "AnimationEnded",
-                    carries: Carried::Option {
-                        state: "Animation",
-                        name,
-                    },
-                },
-            ));
+        for (id, came) in self.world.step_moves3(self.delta() as f32) {
+            let (event, state, name) = match came {
+                Came3::Ended(name) => ("AnimationEnded", "Animation", name),
+                Came3::Heard(name) => ("Frame", "FrameEvent", name),
+                Came3::Moment(moment, strong, at) => {
+                    let play = super::moments::Play {
+                        at: self.world.heard_at3(at),
+                        on: Some(id),
+                        from: None,
+                        away: None,
+                        strong,
+                    };
+                    self.play_moment(&moment, play);
+                    continue;
+                }
+            };
+            let carries = Carried::Option { state, name };
+            self.told.push((id, Told { event, carries }));
         }
         for (id, moment, strong) in felt {
             if let Some(placed) = self.world.world_transform(id) {

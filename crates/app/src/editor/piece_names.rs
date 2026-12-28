@@ -8,6 +8,7 @@
 
 use super::Editor;
 use crate::library::Kind;
+use game::world::World;
 use std::collections::BTreeMap;
 
 /// Old names to new.
@@ -80,25 +81,13 @@ impl Editor {
             "Rename {}'s pieces",
             path.rsplit('/').next().unwrap_or(path)
         );
-        // What's open: changed where it is, and its file left alone.
-        let mut open: Vec<std::path::PathBuf> = Vec::new();
-        if self.world.rename_pieces(&picture, renames) {
-            self.commit(&step);
-        }
-        open.extend(self.path.clone());
-        for (world, file, history) in self.tabs.waiting_mut() {
-            if world.rename_pieces(&picture, renames) {
-                history.commit(world, &step);
-            }
-            open.extend(file.map(std::path::Path::to_path_buf));
-        }
+        let (mut changed, mut trouble) =
+            self.change_levels(&step, &|world| world.rename_pieces(&picture, renames));
         let open_clips = self.rename_pieces_in_clips_page(&picture, renames);
         let open_skeleton = self.rename_pieces_in_skeleton_page(&picture, renames);
         let Some(library) = &mut self.library else {
             return;
         };
-        let mut changed = 0;
-        let mut trouble = Vec::new();
         let entries: Vec<(Kind, String, std::path::PathBuf)> = library
             .entries()
             .iter()
@@ -106,15 +95,6 @@ impl Editor {
             .collect();
         for (kind, at, full) in entries {
             let done = match kind {
-                Kind::Level | Kind::Entity | Kind::Sprite if !open.contains(&full) => {
-                    crate::level_file::read(&full).and_then(|mut world| {
-                        if world.rename_pieces(&picture, renames) {
-                            crate::level_file::save(&full, &world).map(|()| true)
-                        } else {
-                            Ok(false)
-                        }
-                    })
-                }
                 Kind::Clips if open_clips.as_deref() != Some(at.as_str()) => {
                     rewrite(&full, game::clips::read, game::clips::write, |c| {
                         c.rename_pieces(&picture, renames)
@@ -146,6 +126,66 @@ impl Editor {
         } else {
             format!("{step}, but couldn't change {}", trouble.join("; "))
         });
+    }
+}
+
+impl Editor {
+    /// Has `change` done to every level and saved entity of the project: those
+    /// open changed where they are, one step to undo each, called `step`, and
+    /// the others in their files. How many files changed, and those that
+    /// couldn't, each with why.
+    fn change_levels(
+        &mut self,
+        step: &str,
+        change: &dyn Fn(&mut World) -> bool,
+    ) -> (usize, Vec<String>) {
+        let mut open: Vec<std::path::PathBuf> = Vec::new();
+        if change(&mut self.world) {
+            self.commit(step);
+        }
+        open.extend(self.path.clone());
+        for (world, file, history) in self.tabs.waiting_mut() {
+            if change(world) {
+                history.commit(world, step);
+            }
+            open.extend(file.map(std::path::Path::to_path_buf));
+        }
+        let (mut changed, mut trouble) = (0, Vec::new());
+        let entries = self.library.iter().flat_map(|library| {
+            let kinds = [Kind::Level, Kind::Entity, Kind::Sprite];
+            let entries = library.entries().iter();
+            let entries = entries.filter(move |entry| kinds.contains(&entry.kind));
+            entries.map(|entry| (&entry.path, library.full_path(entry)))
+        });
+        for (at, full) in entries.filter(|(_, full)| !open.contains(full)) {
+            let done = crate::level_file::read(&full).and_then(|mut world| {
+                if change(&mut world) {
+                    crate::level_file::save(&full, &world).map(|()| true)
+                } else {
+                    Ok(false)
+                }
+            });
+            match done {
+                Ok(true) => changed += 1,
+                Ok(false) => {}
+                Err(why) => trouble.push(format!("{at}: {why}")),
+            }
+        }
+        (changed, trouble)
+    }
+
+    /// The same, saying on the status bar what couldn't be changed.
+    pub(super) fn change_every_level(&mut self, step: &str, change: &dyn Fn(&mut World) -> bool) {
+        let (changed, trouble) = self.change_levels(step, change);
+        if changed > 0
+            && let Some(library) = &mut self.library
+        {
+            library.rescan();
+        }
+        if !trouble.is_empty() {
+            let trouble = trouble.join("; ");
+            self.message = Some(format!("{step}, but couldn't change {trouble}"));
+        }
     }
 }
 

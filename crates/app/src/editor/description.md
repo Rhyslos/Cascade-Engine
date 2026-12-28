@@ -9,7 +9,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 - **A card's change, held while a field is dragged:** `Pending` and `keep_step` (`properties.rs`)
 - **Undo for a file open on a page:** `Steps` (`steps.rs`)
 - **Whether code is a flow, and its icon:** `is_flow` (`flow_files.rs`), `code_icon` (`code_cards.rs`)
-- **Changing a kind of file wherever it is:** `rewrite` (`piece_names.rs`)
+- **Changing a kind of file wherever it is:** `rewrite`, and every level, `Editor::change_every_level` (`piece_names.rs`)
 - **A new file and its name:** `ask_name` and `NewFile` (`new_files.rs`)
 - **A name code can use:** `code_name`, `usable` and `name_trouble` (`piece_names.rs`); `game::names::free` for one not taken; `free_name` (`commands.rs`) for an entity's
 - **What's picked, and moving, copying or deleting it:** `Selection` and its functions (`selection.rs`)
@@ -76,7 +76,8 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `ends.rs` | A Trace's, a ribbon trail's and a joint's ends, and the point an area pulls to, dragged in the view. |
 | `looking_back.rs` | Looking back at the last ten seconds of play while paused, letting bodies settle in the editor, and who meets whom on the Layers page. |
 | `material_looks.rs` | The material files on the graphics card: read, their pictures made ready beside the frame, kept while something wears them, and drawn as balls for the Library. |
-| `model_motion.rs` | What moves on a model's page: its bones listed and drawn over it, and its animations listed and played on the bar under it. |
+| `model_animation.rs` | The animation picked on a model's page: its timeline with its feet, moments and what code hears, and its cards in Properties. |
+| `model_motion.rs` | What moves on a model's page: its bones listed and drawn over it, its animations listed, renamed and cut, and the bar that plays them. |
 | `model_page.rs` | A model's own page: on the stage, its pieces on the left, and its size, front, materials and how it's solid in Properties, for every one of it. |
 | `open_files.rs` | What a page of files each open on a tab needs of opening, closing, undo and following a moved file (`OpenFiles`): materials' and models'. |
 | `material_page.rs` | A material's own page: on a ball, a cube or a wall in the middle, with its look, how it's laid and how it feels in Properties. |

@@ -10,6 +10,8 @@ use crate::world::{EntityId, World};
 
 /// How far under something it's looked for what it stands on, in metres.
 const UNDER: f32 = 0.3;
+/// And over and under a foot's bone.
+const TREADS: f32 = 0.35;
 
 impl Materials {
     /// `own` with its material's numbers in place of its own; what it carries
@@ -154,6 +156,20 @@ impl World {
         let under = found.next()?;
         let material = self.material_at3(under.id, under.point);
         material.map(str::to_string)
+    }
+
+    /// The moment of a foot coming down at `at`, one of `id`'s: its file's key,
+    /// if what's under it there has one.
+    pub(crate) fn trodden3(&mut self, id: EntityId, at: V3) -> Option<String> {
+        let up = self.place3(id)?.turn.0[1];
+        let (from, to) = (along(at, up, TREADS), along(at, up, -TREADS));
+        let found = self.line_all3(from, to, &[id][..]);
+        let mut found = found.into_iter().filter(|hit| !self.is_family(id, hit.id));
+        let under = found.next()?;
+        let material = self
+            .materials
+            .get(self.material_at3(under.id, under.point)?)?;
+        Some(material.steps.clone()).filter(|key| !key.is_empty())
     }
 
     /// Notes what's heard sliding in a 3D level.

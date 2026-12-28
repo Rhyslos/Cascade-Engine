@@ -1,8 +1,9 @@
 use super::*;
+use crate::animation_is::{AnimationIs, HeardAt};
 use crate::in3d::{In3d, Known3, Model3, Shell3, Shells};
 use crate::model_is::ModelIs;
 use crate::world::Transform;
-use models::{Between, Bone, Moves, STRAIGHT, Track};
+use models::{Between, Bone, Moves, STRAIGHT, Stand, Track};
 
 const TICK: f32 = 1.0 / 60.0;
 
@@ -28,6 +29,10 @@ pub(crate) fn body() -> Moves3 {
             moves: Moves::At(vec![[right, 1.0, 0.0], [end, 1.0, 0.0]]),
         }],
     };
+    let facts = |round| Facts {
+        round,
+        ..Facts::default()
+    };
     Moves3 {
         skeleton: Skeleton {
             bones: vec![
@@ -43,7 +48,7 @@ pub(crate) fn body() -> Moves3 {
             moves("Run", 0, 1.0, 1.0, 1.0),
             moves("Wave", 2, 10.0, 0.5, 10.0),
         ],
-        round: vec![true, true, false],
+        facts: vec![facts(true), facts(true), facts(false)],
     }
 }
 
@@ -79,8 +84,29 @@ fn right(world: &World, id: EntityId, n: usize) -> f32 {
 }
 
 fn go(world: &mut World, ticks: usize) -> Vec<String> {
+    let all = came(world, ticks).into_iter();
+    all.filter_map(|came| match came {
+        Came3::Ended(name) => Some(name),
+        _ => None,
+    })
+    .collect()
+}
+
+/// All it comes to in so many ticks.
+fn came(world: &mut World, ticks: usize) -> Vec<Came3> {
     let all = (0..ticks).flat_map(|_| world.step_moves3(TICK));
-    all.map(|(_, name)| name).collect()
+    all.map(|(_, came)| came).collect()
+}
+
+/// Has the hero's animation `name` be so.
+pub(crate) fn have(world: &mut World, name: &str, is: AnimationIs) {
+    let mut shells = (**world.shells()).clone();
+    let is = ModelIs {
+        animations: [(name.to_string(), is)].into(),
+        ..ModelIs::default()
+    };
+    shells.get_mut("hero").unwrap().is = Arc::new(is);
+    world.set_shells(&Arc::new(shells));
 }
 
 #[test]
@@ -135,14 +161,104 @@ fn once_played_it_ends_and_stays_and_what_goes_round_never_does() {
 #[test]
 fn its_page_says_what_goes_round() {
     let (mut world, _) = hero("Run");
-    let mut shells = (**world.shells()).clone();
-    let is = ModelIs {
-        rounds: [("Run".to_string(), false)].into(),
-        ..ModelIs::default()
+    let once = AnimationIs {
+        round: Some(false),
+        ..AnimationIs::default()
     };
-    shells.get_mut("hero").unwrap().is = Arc::new(is);
-    world.set_shells(&Arc::new(shells));
+    have(&mut world, "Run", once);
     assert_eq!(go(&mut world, 61), ["Run"]);
+}
+
+#[test]
+fn its_page_says_what_part_is_played_how_fast_and_what_its_called() {
+    let (mut world, id) = hero("Sprint");
+    let is = AnimationIs {
+        name: "Sprint".into(),
+        from: 0.25,
+        to: Some(0.75),
+        round: Some(false),
+        speed: 2.0,
+        eases: Some(0.0),
+        ..AnimationIs::default()
+    };
+    have(&mut world, "Run", is);
+    assert_eq!(go(&mut world, 14), Vec::<String>::new());
+    assert_eq!(
+        go(&mut world, 2),
+        ["Sprint"],
+        "half a second, twice as fast"
+    );
+    let why = world.play3(id, Some("Run"), None, false).unwrap_err();
+    assert!(why.contains("Idle, Sprint, Wave"), "{why}");
+    world.play3(id, Some("Idle"), Some(0.0), false).unwrap();
+    go(&mut world, 1);
+    world.play3(id, Some("Sprint"), None, false).unwrap();
+    assert_eq!(right(&world, id, 0), 1.0, "at once, as it says itself");
+}
+
+#[test]
+fn whats_marked_in_it_comes_once_a_round_the_ends_too() {
+    let (mut world, _) = hero("Run");
+    let heard = |at: f32, name: &str| HeardAt {
+        at,
+        name: name.into(),
+    };
+    let moment = MomentAt {
+        at: 0.5,
+        moment: "dust".into(),
+        strength: 0.5,
+        bone: "Chest".into(),
+        ..MomentAt::default()
+    };
+    let is = AnimationIs {
+        hears: vec![heard(0.0, "Start"), heard(0.9, "Late"), heard(3.0, "Never")],
+        moments: vec![moment],
+        ..AnimationIs::default()
+    };
+    have(&mut world, "Run", is.clone());
+    let once = [
+        Came3::Heard("Start".into()),
+        Came3::Moment("dust".into(), 0.5, [6.0, 2.0, 0.0]),
+        Came3::Heard("Late".into()),
+    ];
+    assert_eq!(came(&mut world, 59), once);
+    let three: Vec<Came3> = (0..3).flat_map(|_| once.clone()).collect();
+    assert_eq!(came(&mut world, 180), three);
+    // Played once, what's at its very end is heard, then that it ended.
+    let is = AnimationIs {
+        round: Some(false),
+        hears: vec![heard(1.0, "Late")],
+        ..AnimationIs::default()
+    };
+    let (mut world, _) = hero("Run");
+    have(&mut world, "Run", is);
+    let end = [Came3::Heard("Late".into()), Came3::Ended("Run".into())];
+    assert_eq!(came(&mut world, 200), end);
+}
+
+#[test]
+fn it_keeps_step_with_how_fast_the_model_goes() {
+    let (mut world, id) = hero("Run");
+    let is = AnimationIs {
+        goes: Some(2.0),
+        ..AnimationIs::default()
+    };
+    have(&mut world, "Run", is);
+    let walk = |world: &mut World, speed: f32| {
+        let was = world.animation_at3(id).unwrap();
+        for _ in 0..6 {
+            let place = &mut world.get_mut(id).unwrap().in3d.as_mut().unwrap().position;
+            place[2] += speed * TICK;
+            go(world, 1);
+        }
+        (world.animation_at3(id).unwrap() - was).rem_euclid(1.0) / (6.0 * TICK)
+    };
+    go(&mut world, 1);
+    let near = |a: f32, b: f32| assert!((a - b).abs() < 0.01, "{a} for {b}");
+    near(walk(&mut world, 0.0), 1.0);
+    near(walk(&mut world, 3.0), 1.5);
+    near(walk(&mut world, 1.0), 0.5);
+    near(walk(&mut world, 50.0), 2.0);
 }
 
 #[test]

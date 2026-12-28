@@ -20,6 +20,7 @@ The interface's look and its shared parts. Every window is built from these, nev
 - **Pieces of pictures:** `widgets::fitted_piece`, `paint_piece`, `tile_back`
 - **The game's picture in a window:** `game_picture::GamePicture`
 - **Moving and zooming a drawing:** `look_around::Look`
+- **Things along time, dragged and picked:** `timeline::timeline` with its `Lane`s
 - **A floating bar of tools:** `tool_bar::tool_bar`, or `tool_column` standing up; what the keys do, `tool_bar::key_hints`
 - **Nodes joined by lines:** `graph::graph` with a `Graph`, and `graph_menu::menu` for its menu of nodes; colours in `theme::node` and `theme::value`
 - **Colours, sizes and type:** `theme::colour`, `size`, `text`: never a number of your own
@@ -36,6 +37,7 @@ The interface's look and its shared parts. Every window is built from these, nev
 | `fields.rs` | What panels are filled in with: text, numbers, dropdowns, checkboxes, cards and rows. |
 | `frame.rs` | Where the editor's slots go and their edges dragged, and the rows, tabs and headings of its lists. |
 | `ribbon.rs` | The parts of the bar across the top, and its menu buttons. |
+| `timeline.rs` | Time along a ruler, with lanes of marks and spells dragged on it, and the part of it that's used. |
 | `tool_bar.rs` | A bar of icon buttons floating over a view. |
 | `game_picture.rs`, `game_picture.wgsl` | The game's picture put in a window, as quickly as a computer without a graphics card can; and the bars round it. |
 | `window_painter.rs`, `window_painter.wgsl` | What a game's own window is painted with: the interface's shapes and words, quickly without a graphics card too. |

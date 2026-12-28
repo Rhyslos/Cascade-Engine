@@ -571,11 +571,14 @@ impl Editor {
                     pending.note(&r, || picked.change("shadow"));
                 });
                 let about = models.about(&model.file);
-                if let Some(moves) = about.and_then(|about| about.moves.as_deref())
-                    && !moves.animations.is_empty()
-                {
-                    let own = |a: &models::Animation| (a.name.clone(), a.name.clone());
-                    let all: Vec<(String, String)> = moves.animations.iter().map(own).collect();
+                let known = crate::library::AssetId::parse(&model.file);
+                let known = known.and_then(|id| models.known3(id));
+                let all: Vec<(String, String)> = known
+                    .iter()
+                    .flat_map(|known| known.owns())
+                    .map(|own| (own.name.to_string(), own.name.to_string()))
+                    .collect();
+                if !all.is_empty() {
                     let was = model.animation.clone();
                     let plays = &mut model.animation;
                     super::materials::file_row_or(ui, "Starts in", plays, &all, "Nothing");

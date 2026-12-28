@@ -54,6 +54,10 @@ pub struct Material {
     /// key; empty for none.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub slides: String,
+    /// The moment of a foot coming down on it in a 3D level, by its file's key;
+    /// empty for none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub steps: String,
 }
 
 fn is_nothing(v: &f32) -> bool {
@@ -82,6 +86,7 @@ impl Default for Material {
             hits: Default::default(),
             speeds: HIT_SPEEDS.to_vec(),
             slides: String::new(),
+            steps: String::new(),
         }
     }
 }
@@ -199,6 +204,11 @@ impl Materials {
     /// The key of the file of the one called `name`, if it's a file.
     pub fn key_of(&self, name: &str) -> Option<&str> {
         self.1.keys.get(name).map(String::as_str)
+    }
+
+    /// Whether a foot coming down on any is felt.
+    pub(crate) fn any_steps(&self) -> bool {
+        self.0.values().any(|m| !m.steps.is_empty())
     }
 
     /// Whether any is heard sliding.
