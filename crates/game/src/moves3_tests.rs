@@ -58,6 +58,7 @@ pub(crate) fn body() -> Moves3 {
 pub(crate) fn hero(animation: &str) -> (World, EntityId) {
     let mut world = World::default();
     let known = Known3 {
+        called: "Hero".into(),
         parts: Default::default(),
         shell: Arc::new(Shell3::new(models::Shell::new(vec![[
             [0.0; 3],

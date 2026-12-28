@@ -1516,3 +1516,6 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **A lamp's brightness is 1 as made,** what suits a lantern in a dark room, and fades with the square of how far off it is, to nothing where its reach ends. *Alternative:* real units, as bulbs are sold by.
 - **Ten lamps that shine all round throw shadows at once, or sixty spotlights,** the ones nearest for their reach first; up to 128 light a picture. A shadow's drawn again only when something in its light moves. *Alternative:* fewer, sharper shadows.
 - **Create › Light holds the lamp, the spotlight, and the sun and sky,** in the sun's old place. *Alternative:* a button for each.
+- **A line meets someone where their limbs are, not where the pill they walk as is:** a shot between the legs misses, and `hit.bone` says what one hit, such as `Bone.Hero.Head`. The same limbs they go limp in, so nothing's set up twice. Balls and boxes that are swept still meet the pill. *Alternative:* the pill always, with shapes for shots drawn by hand.
+- **What's fastened to someone, or under them, never shoots them.** *Alternative:* code says so each time.
+- **Someone limp is met as who they are,** `hit.entity` being them and not their arm; `entity.limb(hit.bone)` is the arm, to knock. *Alternative:* the limb itself.

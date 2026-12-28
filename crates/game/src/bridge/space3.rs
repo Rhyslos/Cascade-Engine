@@ -431,6 +431,8 @@ export module Hit {
     float distance: 0;
     -- What it's made of, or nothing.
     Material material: nothing;
+    -- Which bone of its model, for one with limbs that go limp, or nothing: `hit.bone == Bone.Hero.Head`.
+    Bone bone: nothing;
 }
 
 -- What's solid, asked from anywhere in the world. On some layers only, if they're given, and but for a list
@@ -637,6 +639,7 @@ local function met(found)
 		normal = V.vector3(found[5], found[6], found[7]),
 		distance = found[8],
 		material = E.option("Material", engine.material_at3(found[1], found[2], found[3], found[4])),
+		bone = E.option("Bone", engine.bone_hit3(found[1], found[2], found[3], found[4])),
 	})
 end
 local function entities(numbers)
@@ -1574,7 +1577,11 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         let asked = asked(&shape, &size.unwrap_or_default(), &turn)?;
         context(lua, |ctx| {
             let named = Named::new(&ctx.world, &but);
-            numbers_of(ctx.world.sweep3(&asked, [a, b, c], [d, e, f], named.of()))
+            let (from, to) = ([a, b, c], [d, e, f]);
+            numbers_of(match asked {
+                Asked3::Point => ctx.world.shoot3(from, to, named.of()).into_iter().next(),
+                _ => ctx.world.sweep3(&asked, from, to, named.of()),
+            })
         })
     });
     call!(lua, engine, "join_to3", |lua,
@@ -1686,6 +1693,19 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         context(lua, |c| {
             let id = from_number(&c.world, id)?;
             c.world.material3(id).map(str::to_string)
+        })
+    });
+    call!(lua, engine, "bone_hit3", |lua,
+                                     (id, x, y, z): (
+        f64,
+        f64,
+        f64,
+        f64
+    )| {
+        let at = kept("A place", x, y, z)?;
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            c.world.bone_at3(id, at)
         })
     });
     call!(lua, engine, "material_at3", |lua,
@@ -2121,7 +2141,7 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         let [a, b, c, d, e, f] = few("Colliders.lineTraceAll", &ends)?;
         context(lua, |ctx| {
             let named = Named::new(&ctx.world, &but);
-            let all = ctx.world.line_all3([a, b, c], [d, e, f], named.of());
+            let all = ctx.world.shoot3([a, b, c], [d, e, f], named.of());
             let all = all.into_iter().filter_map(|hit| numbers_of(Some(hit)));
             all.collect::<Vec<[f64; 8]>>()
         })

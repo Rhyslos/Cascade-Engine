@@ -66,7 +66,8 @@ impl World {
         let asked = if trace.reach > 0.0 {
             Asked3::Ball(trace.reach * place.size)
         } else {
-            Asked3::Point
+            let all = self.shoot3(place.point(trace.from), place.point(trace.to), of);
+            return all.into_iter().next();
         };
         self.sweep3(&asked, place.point(trace.from), place.point(trace.to), of)
     }
@@ -91,12 +92,8 @@ impl World {
         let (from, way) = self.points3(at)?;
         let whose = self.camera3().and_then(|id| self.get(id)?.parent());
         let but: Vec<EntityId> = whose.into_iter().collect();
-        self.sweep3(
-            &Asked3::Point,
-            from,
-            along(from, way, POINTS),
-            but.as_slice(),
-        )
+        let all = self.shoot3(from, along(from, way, POINTS), but.as_slice());
+        all.into_iter().next()
     }
 }
 
