@@ -1,0 +1,14 @@
+05:30:29.133 exe D:\a\Cascade-Engine\Cascade-Engine\ce\target\release\cascade-engine.exe
+05:31:14.796 window 328170 -8,-8,1448,931 exited False front 328170
+05:31:15.820 a-still wait 0 ms hung False clip 0,0,1920,1080 mouse 604,274 cpu 14156
+05:31:17.341 b-hover wait 52 ms hung False clip 0,0,1920,1080 mouse 660,274 cpu 17734
+05:31:18.210 c-right-held wait 0 ms hung False clip 0,0,1920,1080 mouse 660,274 cpu 18828
+05:31:18.661   clip 0,0,1920,1080 mouse 735,274
+05:31:18.987   clip 0,0,1920,1080 mouse 672,274
+05:31:19.298   clip 0,0,1920,1080 mouse 746,274
+05:31:19.758   clip 0,0,1920,1080 mouse 720,274
+05:31:19.827 d-turned wait 67 ms hung False clip 0,0,1920,1080 mouse 720,274 cpu 24266
+05:31:22.027 e-turned-later wait 0 ms hung False clip 0,0,1920,1080 mouse 720,274 cpu 25312
+05:31:24.140 f-w-held wait 0 ms hung False clip 0,0,1920,1080 mouse 720,274 cpu 32766
+05:31:26.389 g-let-go wait 0 ms hung False clip 0,0,1920,1080 mouse 660,274 cpu 35281
+05:31:29.505 h-later wait 0 ms hung False clip 0,0,1920,1080 mouse 660,274 cpu 35750
