@@ -222,6 +222,7 @@ impl Editor {
         self.sounds.leave_project();
         self.moment_page = super::moment_page::MomentPage::default();
         self.material_page = super::material_page::MaterialPage::default();
+        self.states_page = super::states_page::StatesPage::default();
         self.model_page = super::model_page::ModelPage::default();
         self.in_front = Front::Level;
         self.tables.clear();
@@ -687,6 +688,7 @@ impl Editor {
             Kind::MadeSound => self.open_sound(&entry.path),
             Kind::Moment => self.open_moment(&entry.path),
             Kind::Material => self.open_material_file(&entry.path),
+            Kind::States => self.open_states_file(&entry.path),
             Kind::Model => self.open_model(&entry.path),
             Kind::ModelPart | Kind::Project | Kind::Font | Kind::Lines | Kind::Other => {
                 // Shown in the Library, picked.
@@ -863,6 +865,7 @@ impl Editor {
                 Kind::MadeSound => Some("Open the sound"),
                 Kind::Moment => Some("Open the moment"),
                 Kind::Material => Some("Open the material"),
+                Kind::States => Some("Open the page"),
                 Kind::Model => Some("Open the model"),
                 Kind::ModelPart | Kind::Project | Kind::Font | Kind::Lines | Kind::Other => None,
                 Kind::Conversation => Some("Open the conversation"),
@@ -1191,6 +1194,7 @@ pub(super) fn kind_colour(kind: Kind) -> egui::Color32 {
         Kind::MadeSound => colour::KIND_SOUND,
         Kind::Moment => colour::KIND_MOMENT,
         Kind::Material => colour::KIND_MATERIAL,
+        Kind::States => colour::KIND_STATES,
         Kind::Code => colour::KIND_CODE,
         Kind::Flow => colour::KIND_FLOW,
         Kind::Project => colour::ACCENT,
@@ -1216,6 +1220,7 @@ pub(super) fn kind_icon(kind: Kind) -> Icon {
         Kind::Sound | Kind::MadeSound => Icon::Sound,
         Kind::Moment => Icon::Moment,
         Kind::Material => Icon::Ball,
+        Kind::States => Icon::State,
         Kind::Code => Icon::CodeFile,
         Kind::Flow => Icon::Flow,
         Kind::Project => Icon::Properties,

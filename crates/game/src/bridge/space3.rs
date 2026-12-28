@@ -266,6 +266,8 @@ const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes in
     -- Plays an animation over one bone and all that's on it, the rest going on as it was: a wave as
     -- it walks. One that goes round plays until entity.stopOver.
     method playOver(Animation animation, Bone bone) { }
+    -- Asks its page of states for something, such as a jump: it waits a moment for an arrow it can take.
+    method ask(Ask what) { }
     -- Has what's played over a bone ease out.
     method stopOver(Bone bone) { }
     -- Turns a bone, in degrees about the model's own right, up and forward, from however its
@@ -278,6 +280,12 @@ const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes in
     -- Where a place in the world is as it sees it.
     method Vector3 toOwn(Vector3 place) { return [0, 0, 0]; }
 ";
+
+/// The state of what a game's pages of states can be asked for.
+pub(super) fn ask_state(names: &[String]) -> String {
+    let all = super::library::options(names, "NothingToAskForYet");
+    format!("-- What the game's pages of states can be asked for.\nexport state Ask = [{all}];\n")
+}
 
 /// What `World` in 3D has of its own.
 const OF_WORLD: &str =
@@ -874,6 +882,12 @@ return {
 				V.stop("entity.playOver( … ) was given nothing: give it one of the game's animations, like `Animation.Wave`.")
 			end
 			check(engine.play_over3(ids[e], V.option_path(animation), boned(bone, "entity.playOver( … )")))
+		end,
+		ask = function(e, what)
+			if what == nil then
+				V.stop("entity.ask( … ) was given nothing: give it something its page of states can be asked for, like `Ask.Jump`.")
+			end
+			check(engine.ask3(ids[e], V.option_path(what)))
 		end,
 		stopOver = function(e, bone)
 			check(engine.play_over3(ids[e], nil, boned(bone, "entity.stopOver( … )")))
@@ -1645,6 +1659,12 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 None => c.world.stop_over3(id, bone),
             };
             done.err()
+        })
+    });
+    call!(lua, engine, "ask3", |lua, (id, ask): (f64, String)| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            c.world.ask3(id, last_of(&ask)).err()
         })
     });
     call!(lua, engine, "turn_bone3", |lua,

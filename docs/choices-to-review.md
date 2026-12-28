@@ -1493,3 +1493,8 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **A strike hits everything on every layer but its own family,** each once a swing, and code hears `Struck` and `StruckBy` as in 2D. *Alternative:* only a layer chosen first.
 - **An animation that moves its body** (a climb, a roll) says where its character goes while it's played: walls still stop it, nothing pulls it down as it climbs, and it doesn't turn to face the way it goes. *Alternative:* the keys still count too.
 - **A model has another file's animations if at least half of the bones they move have the same names.** Each bone turns as that file has it, and the whole goes as far as fits how high this model's hips are. *Alternative:* matching bones by hand on a page, for skeletons named otherwise.
+- **A page of states is a file of its own,** made with one model and chosen on a Model card under Moved by, so several entities can share one. *Alternative:* kept with the model, one for each.
+- **What's asked for waits a quarter of a second** for an arrow it can take, then it's forgotten. *Alternative:* a time for each thing that can be asked.
+- **A page's own numbers and switches are fields of the game's components,** `Hero.armed`, chosen on an arrow and read each tick. Code only sets its field. *Alternative:* numbers kept on the page, set by a call.
+- **Setting `entity.animation` to nothing hands a model back to its page of states.** Without a page it stands as it's made, as before. *Alternative:* a call to hand it back.
+- **An arrow with nothing asked is never taken,** and says so on it. *Alternative:* taken at once.

@@ -45,6 +45,8 @@ mod moment_page;
 mod new_files;
 mod open_files;
 mod project_settings;
+mod states_cards;
+mod states_page;
 mod stops;
 mod stops_page;
 #[cfg(test)]
@@ -473,6 +475,7 @@ pub(crate) struct Editor {
     sound_page: sound_page::SoundPage,
     /// The moments open, each on its tab.
     material_page: material_page::MaterialPage,
+    states_page: states_page::StatesPage,
     model_page: model_page::ModelPage,
     material_looks: material_looks::MaterialLooks,
     moment_page: moment_page::MomentPage,
@@ -799,6 +802,7 @@ impl Editor {
             open_sheets: Default::default(),
             sound_page: sound_page::SoundPage::default(),
             material_page: material_page::MaterialPage::default(),
+            states_page: states_page::StatesPage::default(),
             model_page: model_page::ModelPage::default(),
             material_looks: material_looks::MaterialLooks::default(),
             moment_page: moment_page::MomentPage::default(),
@@ -1093,6 +1097,7 @@ impl Editor {
             Front::Sound => self.sounds_list(ui, places.left),
             Front::Moment => self.moments_list(ui, places.left),
             Front::Model => self.model_parts(ui, places.left),
+            Front::States => self.states_list(ui, places.left),
             Front::Screen => self.screen_elements(ui, places.left),
             Front::Settings => self.settings_list(ui, places.left),
             Front::Export => self.exports_list(ui, places.left),
@@ -1132,6 +1137,7 @@ impl Editor {
             Front::Sound => self.sound_centre(&mut inside, view),
             Front::Moment => self.moment_centre(&mut inside, view, Some(gpu)),
             Front::Material => self.material_centre(&mut inside, view, gpu),
+            Front::States => self.states_centre(&mut inside, view, gpu),
             Front::Model => self.model_centre(&mut inside, view, gpu),
         }
         self.finish_frame(ui, &places, command);
@@ -1217,6 +1223,7 @@ impl Editor {
             Front::Sound => self.sound_properties(ui, places.right),
             Front::Moment => self.moment_properties(ui, places.right),
             Front::Material => self.material_properties(ui, places.right),
+            Front::States => self.states_properties(ui, places.right),
             Front::Model => self.model_properties(ui, places.right),
             Front::Conversation | Front::Flow => {}
             Front::Screen => self.screen_properties(ui, places.right),

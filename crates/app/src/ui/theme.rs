@@ -145,6 +145,8 @@ pub(crate) mod colour {
     pub(crate) const SNAP_LINE: Color32 = KIND_MOMENT;
     /// A 3D model's.
     pub(crate) const KIND_MATERIAL: Color32 = Color32::from_rgb(0xd9, 0x8f, 0x5c);
+    /// A page of states'.
+    pub(crate) const KIND_STATES: Color32 = Color32::from_rgb(0x8f, 0x9d, 0xf5);
     pub(crate) const KIND_MODEL: Color32 = Color32::from_rgb(0x8f, 0xa8, 0xc8);
     pub(crate) const KIND_CODE: Color32 = Color32::from_rgb(0xeb, 0x55, 0x5d);
     /// A flow's: a mint, beside code's red.

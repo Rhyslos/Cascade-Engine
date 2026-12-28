@@ -107,6 +107,7 @@ fn load(code: &str, all: &str) -> Result<(), String> {
         bones: pairs("Bone"),
         bone_clips: pairs("BoneAnimation"),
         models: Default::default(),
+        asks: Vec::new(),
         pieces: list("Piece"),
         palettes: list("Palette"),
         materials: list("Material"),

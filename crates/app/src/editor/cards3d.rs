@@ -522,6 +522,7 @@ impl Editor {
         }
         let choices = self.model_choices();
         let worn = self.material_file_choices();
+        let pages = self.states_choices();
         let mut opens = false;
         let mixed = {
             let mut all = picked.ids.iter().map(|id| self.world.in3d(*id));
@@ -579,6 +580,14 @@ impl Editor {
                     .map(|name| (name.to_string(), name.to_string()))
                     .collect();
                 if !all.is_empty() {
+                    let was = model.states.clone();
+                    let by = &mut model.states;
+                    super::materials::file_row_or(ui, "Moved by", by, &pages, "Code");
+                    if model.states != was {
+                        pending.step = Some(picked.change("page of states"));
+                    }
+                }
+                if !all.is_empty() && model.states.is_empty() {
                     let was = model.animation.clone();
                     let plays = &mut model.animation;
                     super::materials::file_row_or(ui, "Starts in", plays, &all, "Nothing");

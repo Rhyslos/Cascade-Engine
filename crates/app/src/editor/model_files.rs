@@ -562,6 +562,22 @@ impl ModelFiles {
         self.revision = None;
     }
 
+    /// All that are known, as a level has them.
+    pub(super) fn shells(&self) -> &Arc<Shells> {
+        &self.shells
+    }
+
+    /// The first of the project's models that has animations of its own.
+    pub(super) fn first_with_animations(&mut self, library: &Library) -> Option<AssetId> {
+        let entries = library.entries().iter();
+        let mut models = entries.filter(|e| e.kind == crate::library::Kind::Model);
+        models.find_map(|entry| {
+            let id = entry.id?;
+            let names = self.own_names(library, entry, id);
+            (!names.1.is_empty()).then_some(id)
+        })
+    }
+
     /// The triangles of the model `id`, and how every one of it is.
     pub(super) fn known3(&self, id: AssetId) -> Option<&Known3> {
         self.shells.get(id.as_str())
@@ -912,8 +928,8 @@ impl Editor {
             return;
         };
         self.models.catch_up(library);
-        let also = self.model_page.seen();
-        let also = also.as_ref().map(AssetId::as_str);
+        let also = [self.model_page.seen(), self.states_page.model()];
+        let also = also.iter().flatten().map(AssetId::as_str);
         let mut shown = shown_in(&self.world);
         shown.extend(also);
         for file in &shown {
@@ -936,6 +952,7 @@ impl Editor {
             ctx.request_repaint_after(AGAIN);
         }
         self.world.set_shells(&self.models.shells);
+        self.keep_pages();
     }
 
     /// Whether the model `id` is on the graphics card as its file is.
@@ -961,6 +978,7 @@ impl Editor {
             self.models.wait_for(library, &shown, whole);
         }
         self.world.set_shells(&self.models.shells);
+        self.keep_pages();
     }
 
     /// Lets go of the models on the graphics card that the level, a new one,

@@ -98,6 +98,8 @@ pub struct Names {
     pub bones: Vec<(String, Vec<String>)>,
     /// What a 3D game's models' animations are called, and what's heard in them.
     pub models: super::looks::ClipNames,
+    /// What a 3D game's pages of states can be asked for, each once.
+    pub asks: Vec<String>,
     /// The project's skeletons: each one's name and its clips' names.
     pub bone_clips: Vec<(String, Vec<String>)>,
     /// The pieces the project's pictures are cut into, by name, each once.
@@ -252,7 +254,11 @@ export module Entity {{
         drawing::library(&names.draw_layers),
     );
     if names.in_3d {
-        space3::library(&flat)
+        format!(
+            "{}{}",
+            space3::ask_state(&names.asks),
+            space3::library(&flat)
+        )
     } else {
         flat
     }
@@ -262,6 +268,7 @@ export module Entity {{
 /// be named (nor its data block).
 const LIBRARY_NAMES: &[&str] = &[
     "Bone",
+    "Ask",
     "BoneAnimation",
     "Hitbox",
     "Animation",

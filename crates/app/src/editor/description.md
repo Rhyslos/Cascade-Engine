@@ -80,7 +80,9 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `model_mix.rs` | The mixes of a model's animations on its page: listed, tried on a line or a square under the stage, and their cards. |
 | `model_motion.rs` | What moves on a model's page: its bones listed and drawn over it, its animations listed, renamed and cut, and the bar that plays them. |
 | `model_page.rs` | A model's own page: on the stage, its pieces on the left, and its size, front, materials and how it's solid in Properties, for every one of it. |
-| `open_files.rs` | What a page of files each open on a tab needs of opening, closing, undo and following a moved file (`OpenFiles`): materials' and models'. |
+| `open_files.rs` | What a page of files each open on a tab needs of opening, closing, undo and following a moved file (`OpenFiles`): materials', models' and pages of states. |
+| `states_page.rs` | A page of states: its parts and arrows, what it knows and can be asked for, tried on the stage beside them; and all the project's, read for the level. |
+| `states_cards.rs` | What Properties shows of an arrow or a state picked on that page. |
 | `material_page.rs` | A material's own page: on a ball, a cube or a wall in the middle, with its look, how it's laid and how it feels in Properties. |
 | `stage3d.rs` | The stage a page shows a thing in 3D on: looking round it, its floor, and light by day, evening or indoors; a ball drawn on its own for the Library. |
 | `materials.rs` | Project settings › Materials, the rows a material is chosen in (`material_row`, in 3D `made_of_row`), what a game's things are made of (`materials_now`), and Problems for one that's gone, or an animation a model hasn't got. |

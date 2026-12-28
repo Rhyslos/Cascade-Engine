@@ -631,6 +631,7 @@ impl Editor {
             let file = id.as_str().to_string();
             let change = |world: &mut game::world::World| world.rename_animations3(&file, &renames);
             self.change_every_level("Rename animations", &change);
+            self.follow_in_pages(&file, &renames);
         }
     }
 }

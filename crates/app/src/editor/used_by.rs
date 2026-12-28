@@ -119,6 +119,7 @@ fn text_files(library: &Library, path: &str) -> Vec<(String, std::path::PathBuf)
                             | Kind::Conversation
                             | Kind::Moment
                             | Kind::Material
+                            | Kind::States
                     ))
         })
         .map(|e| {

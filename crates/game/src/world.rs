@@ -401,6 +401,8 @@ pub struct World {
     pub(crate) gravity: Gravity,
     /// The triangles of the project's models, for what shows one. Never saved.
     pub(crate) shells: std::sync::Arc<crate::in3d::Shells>,
+    /// The project's pages of states, by their files' keys. Never saved.
+    pub(crate) states3: std::sync::Arc<crate::moves3::Pages>,
     /// The project's materials.
     pub(crate) materials: crate::materials::Materials,
     /// The hits of materials being felt.

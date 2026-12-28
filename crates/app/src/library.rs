@@ -123,6 +123,9 @@ pub(crate) enum Kind {
     /// A material (`.cmaterial`): how what's made of it looks, feels and
     /// sounds, worn by its ID and named by code.
     Material,
+    /// A page of states (`.cstates`): what a 3D model plays, and when it goes from
+    /// one to another.
+    States,
     /// A sound file (`.wav` or `.ogg`): one recording.
     Sound,
     /// A sound people make from recordings, or from a few numbers
@@ -170,6 +173,7 @@ impl Kind {
             e if e == game::effects::EXTENSION => Self::Effect,
             e if e == game::moments::EXTENSION => Self::Moment,
             e if e == game::material_files::EXTENSION => Self::Material,
+            e if e == game::states3::EXTENSION => Self::States,
             "cas" => Self::Code,
             e if e == game::flow::EXTENSION => Self::Flow,
             "wav" | "ogg" => Self::Sound,
@@ -200,6 +204,7 @@ impl Kind {
                 | Self::Effect
                 | Self::Moment
                 | Self::Material
+                | Self::States
                 | Self::Sound
                 | Self::MadeSound
                 | Self::Sheet
@@ -244,6 +249,7 @@ impl Kind {
             Self::Effect => "Effect",
             Self::Moment => "Moment",
             Self::Material => "Material",
+            Self::States => "Page of states",
             Self::Sound => "Sound file",
             Self::MadeSound => "Sound",
             Self::Project => "Project",

@@ -7,12 +7,16 @@ use crate::animation_is::{Facts, MomentAt, Own};
 use crate::in3d::{Known3, Place3, V3, along};
 use crate::kinds::Kind;
 use crate::mixes::{Mix, Number, Plays};
+use crate::states3::{Knows, Now, Running, States};
 use crate::strikes3::Swinging;
 use crate::world::{EntityId, World};
 use models::{Animation, Model, Pose, Rows, Skeleton};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+
+/// The project's pages of states, by their files' keys.
+pub type Pages = BTreeMap<String, Arc<States>>;
 
 /// How long one animation eases into the next as made, in seconds.
 pub const EASES: f32 = 0.2;
@@ -143,6 +147,13 @@ pub struct Play {
     /// How fast it went last, all told.
     #[serde(default)]
     pace: f32,
+    /// How fast the state it's of has it go: 1 as made.
+    #[serde(default = "as_made")]
+    speed: f32,
+}
+
+fn as_made() -> f32 {
+    1.0
 }
 
 impl Play {
@@ -153,6 +164,7 @@ impl Play {
             eases,
             share: if eases > 0.0 { 0.0 } else { 1.0 },
             pace: 0.0,
+            speed: 1.0,
         }
     }
 
@@ -235,6 +247,12 @@ pub struct Playing3 {
     /// What it strikes with now.
     #[serde(skip)]
     swinging: Vec<Swinging>,
+    /// What's tried on it on a page of states, in place of what's so.
+    #[serde(skip)]
+    tried: Option<Box<Knows>>,
+    /// Where the page of states it's moved by is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    running: Option<Box<Running>>,
     /// The game's own numbers its mixes go by, by their names.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     own: BTreeMap<String, f32>,
@@ -254,6 +272,8 @@ impl Default for Playing3 {
             was: None,
             moving: [0.0; 3],
             swinging: Vec::new(),
+            tried: None,
+            running: None,
             own: BTreeMap::new(),
         }
     }
@@ -332,6 +352,103 @@ impl Playing3 {
         crate::mixes::numbers(mix, self.moving, &self.own)
     }
 
+    /// How what's played of all of it, or over `bone`, is: `states` having it
+    /// play something, or nothing.
+    fn now(&self, known: &Known3, bone: Option<&str>) -> Now {
+        let play = match bone {
+            None => self.plays.last(),
+            Some(bone) => {
+                let mut over = self.over.iter().rev();
+                over.find(|o| o.bone == bone && !o.leaves).map(|o| &o.play)
+            }
+        };
+        let plays = play.and_then(|play| {
+            let plays = known.plays_for(&play.animation, |mix| self.numbers(mix))?;
+            Some((
+                plays.round(),
+                (plays.long() - play.at) / play.pace.max(1.0e-3),
+            ))
+        });
+        match plays {
+            Some((true, _)) => Now {
+                ended: false,
+                left: f32::MAX,
+            },
+            Some((false, left)) => Now {
+                ended: left <= 0.0,
+                left,
+            },
+            // Over some bones it's gone as it ends.
+            None => Now {
+                ended: bone.is_some(),
+                left: 0.0,
+            },
+        }
+    }
+
+    /// Plays what the page of states `states` says after `seconds` more, for a
+    /// model with what's `known` of it that it `knows` so of. `eases` says how long
+    /// each animation is eased into of itself.
+    fn go_by(
+        &mut self,
+        states: &States,
+        (known, knows): (&Known3, &Knows),
+        eases: &dyn Fn(&str) -> f32,
+        seconds: f32,
+    ) {
+        let mut running = self.running.take().unwrap_or_default();
+        let bone = |n: usize| {
+            let part = states.parts.get(n).filter(|_| n > 0);
+            part.map(|part| part.bone.as_str())
+        };
+        let now = |n: usize| {
+            let part = states.parts.get(n);
+            let state = part.and_then(|part| part.state(running.state(n)));
+            let now = self.now(known, bone(n));
+            // A state that plays nothing has no end.
+            let nothing = state.is_some_and(|state| state.plays.is_empty());
+            Now {
+                ended: now.ended && !(nothing && !running.is_in_hand(n)),
+                ..now
+            }
+        };
+        let mut next = running.clone();
+        let goes = next.step(states, knows, &now, seconds);
+        for goes in goes {
+            let name = goes.state.plays.as_str();
+            let mut play = Play::new(name, goes.eases.unwrap_or_else(|| eases(name)));
+            (play.at, play.speed) = (goes.starts_at, goes.state.speed);
+            match bone(goes.part) {
+                None => self.start(play),
+                Some(bone) => self.start_over(bone, (!name.is_empty()).then_some(play)),
+            }
+        }
+        running = next;
+        self.running = Some(running);
+    }
+
+    /// Has code play something itself, over `bone` or all of it, in place of what a
+    /// page of states does there; or hands that back.
+    fn hand(&mut self, states: Option<&States>, bone: Option<&str>, to_code: bool) -> bool {
+        let Some(states) = states else {
+            return false;
+        };
+        let part = match bone {
+            None => Some(0),
+            Some(bone) => {
+                let parts = states.parts.iter().skip(1);
+                parts
+                    .into_iter()
+                    .position(|p| p.bone == bone)
+                    .map(|n| n + 1)
+            }
+        };
+        if let Some(n) = part {
+            self.running.get_or_insert_default().hand(n, to_code);
+        }
+        part.is_some()
+    }
+
     /// Notes how fast its model goes, of itself: all the way after a moment.
     fn goes(&mut self, moving: V3, seconds: f32) {
         let share = (seconds / EVENS).min(1.0);
@@ -345,7 +462,26 @@ impl Playing3 {
 
     /// Eases into `animation` over `eases` seconds.
     fn ease_into(&mut self, animation: &str, eases: f32) {
-        self.plays.push(Play::new(animation, eases));
+        self.start(Play::new(animation, eases));
+    }
+
+    /// Has `play` be played over the bone `bone` in place of what is, or nothing.
+    fn start_over(&mut self, bone: &str, play: Option<Play>) {
+        for over in self.over.iter_mut().filter(|o| o.bone == bone) {
+            over.leaves = true;
+        }
+        self.over.extend(play.map(|play| Over {
+            bone: bone.to_string(),
+            play,
+            leaves: false,
+        }));
+        let past = self.over.len().saturating_sub(MOST_OVER);
+        self.over.drain(..past);
+    }
+
+    /// Eases into `play`.
+    fn start(&mut self, play: Play) {
+        self.plays.push(play);
         let past = self.plays.len().saturating_sub(MOST_AT_ONCE);
         self.plays.drain(..past);
     }
@@ -364,7 +500,7 @@ impl Playing3 {
             let Some(plays) = plays_now(&play.animation) else {
                 continue;
             };
-            let pace = plays.pace(going) * speed;
+            let pace = plays.pace(going) * speed * play.speed;
             let by = play.go_on(seconds, pace, plays.long(), plays.round());
             if n == last {
                 went.extend(Went::of(&plays, play.at, by, true));
@@ -381,9 +517,10 @@ impl Playing3 {
             let eases = over.play.eases.max(1.0e-3);
             // What's over some bones keeps step with nothing.
             let pace = match &plays {
-                Plays::One(own) => own.is.speed * speed,
-                Plays::Mix(_) => plays.pace(going) * speed,
+                Plays::One(own) => own.is.speed,
+                Plays::Mix(_) => plays.pace(going),
             };
+            let pace = pace * speed * over.play.speed;
             let (spells, ended) = over.play.go_on(seconds, pace, plays.long(), plays.round());
             if over.leaves {
                 over.play.share -= seconds / eases;
@@ -583,12 +720,96 @@ impl World {
         self.check_animation3(id, name)?;
         let eases = eases.unwrap_or_else(|| self.eases3(id, name));
         let eases = eases.clamp(0.0, MOST_EASE);
-        if let Some(playing) = self.playing3(id)
-            && (again || playing.animation() != name)
-        {
+        let states = self.page3(id).cloned();
+        let Some(playing) = self.playing3(id) else {
+            return Ok(());
+        };
+        if name.is_empty() && playing.hand(states.as_deref(), None, false) {
+            return Ok(());
+        }
+        if again || playing.animation() != name {
             playing.ease_into(name, eases);
+            playing.hand(states.as_deref(), None, true);
         }
         Ok(())
+    }
+
+    /// The project's pages of states, as the world knows them.
+    pub fn pages3(&self) -> &Arc<Pages> {
+        &self.states3
+    }
+
+    /// Lets the world know the project's pages of states.
+    pub fn set_pages3(&mut self, pages: Arc<Pages>) {
+        self.states3 = pages;
+    }
+
+    /// The page of states the model `id` is moved by, if there's one.
+    pub fn page3(&self, id: EntityId) -> Option<&Arc<States>> {
+        self.states3.get(&self.in3d(id)?.model.as_ref()?.states)
+    }
+
+    /// Where the page of states the model `id` is moved by is.
+    pub fn running3(&self, id: EntityId) -> Option<&Running> {
+        let model = self.in3d(id)?.model.as_ref()?;
+        model.playing.as_deref()?.running.as_deref()
+    }
+
+    /// Asks the page of states the model `id` is moved by for `ask`: it waits a
+    /// moment for an arrow it can take.
+    pub fn ask3(&mut self, id: EntityId, ask: &str) -> Result<(), String> {
+        let name = self.get(id).map_or("It", |e| e.name.as_str());
+        let Some(page) = self.page3(id) else {
+            return Err(format!(
+                "{name} isn't moved by a page of states, so {ask} can't be asked of it. Choose one on its Model card, under Moved by."
+            ));
+        };
+        if !page.asks.iter().any(|own| own == ask) {
+            let own = match page.asks.join(", ") {
+                own if own.is_empty() => "Nothing can be asked for there yet".to_string(),
+                own => format!("It has {own}"),
+            };
+            return Err(format!(
+                "The page of states {name} is moved by has no {ask} to ask for. {own}."
+            ));
+        }
+        if let Some(playing) = self.playing3(id) {
+            playing.running.get_or_insert_default().ask(ask);
+        }
+        Ok(())
+    }
+
+    /// Has the page of states the model `id` is moved by know what `knows` says,
+    /// whatever's so: to try it.
+    pub fn try_page3(&mut self, id: EntityId, knows: &Knows) {
+        if let Some(playing) = self.playing3(id) {
+            playing.tried = Some(Box::new(knows.clone()));
+        }
+    }
+
+    /// Has what models play go on by `seconds`, and nothing else: to try it.
+    pub fn step_tried3(&mut self, seconds: f32) {
+        self.step_moves3(seconds);
+    }
+
+    /// What the page of states the model `id` is moved by knows of it, `own` being
+    /// the game's own numbers.
+    fn knows3(&self, id: EntityId, moving: V3, own: &BTreeMap<String, f32>) -> Knows {
+        let mut on = Some(id);
+        let mut going = None;
+        while let Some(at) = on.filter(|_| going.is_none()) {
+            let character = self.in3d(at).and_then(|is| is.character.as_ref());
+            going = character.and_then(|c| c.going);
+            on = self.get(at).and_then(|entity| entity.parent());
+        }
+        Knows {
+            moving,
+            // What isn't a character stands where it is.
+            ground: going.is_none_or(|goes| goes.ground),
+            swims: going.is_some_and(|goes| goes.swims),
+            crouches: going.is_some_and(|goes| goes.low),
+            own: own.clone(),
+        }
     }
 
     /// How long `id` eases into the animation `name`: as that says, or its Model
@@ -642,6 +863,7 @@ impl World {
         self.check_animation3(id, name)?;
         self.check_bone3(id, bone)?;
         let eases = self.eases3(id, name);
+        let states = self.page3(id).cloned();
         let Some(playing) = self.playing3(id) else {
             return Ok(());
         };
@@ -649,26 +871,18 @@ impl World {
         if playing.over.iter_mut().find(there).is_some() {
             return Ok(());
         }
-        for over in playing.over.iter_mut().filter(|o| o.bone == bone) {
-            over.leaves = true;
-        }
-        playing.over.push(Over {
-            bone: bone.to_string(),
-            play: Play::new(name, eases),
-            leaves: false,
-        });
-        let past = playing.over.len().saturating_sub(MOST_OVER);
-        playing.over.drain(..past);
+        playing.start_over(bone, Some(Play::new(name, eases)));
+        playing.hand(states.as_deref(), Some(bone), true);
         Ok(())
     }
 
     /// Has what `id` plays over the bone `bone` ease out.
     pub fn stop_over3(&mut self, id: EntityId, bone: &str) -> Result<(), String> {
         self.check_bone3(id, bone)?;
+        let states = self.page3(id).cloned();
         if let Some(playing) = self.playing3(id) {
-            for over in playing.over.iter_mut().filter(|o| o.bone == bone) {
-                over.leaves = true;
-            }
+            playing.start_over(bone, None);
+            playing.hand(states.as_deref(), Some(bone), false);
         }
         Ok(())
     }
@@ -741,9 +955,15 @@ impl World {
     pub(crate) fn wanted_numbers3(&self) -> Vec<(EntityId, String)> {
         let mut wanted = Vec::new();
         for id in self.having(Kind::Model3) {
-            let Some(known) = self.known3(id).filter(|k| !k.is.mixes.is_empty()) else {
+            let Some(known) = self.known3(id) else {
                 continue;
             };
+            let page = self.page3(id).filter(|_| self.runs(id));
+            let of_page = page.iter().flat_map(|page| page.own_numbers());
+            wanted.extend(of_page.map(|name| (id, name.to_string())));
+            if known.is.mixes.is_empty() {
+                continue;
+            }
             let playing = self
                 .in3d(id)
                 .and_then(|is| is.model.as_ref()?.playing.as_deref());
@@ -776,7 +996,9 @@ impl World {
         let mut all = Vec::new();
         for id in self.having(Kind::Model3) {
             let model = self.in3d(id).and_then(|is| is.model.as_ref());
-            let plays = model.is_some_and(|m| m.playing.is_some() || !m.animation.is_empty());
+            let plays = model.is_some_and(|m| {
+                m.playing.is_some() || !m.animation.is_empty() || !m.states.is_empty()
+            });
             if !plays || !self.runs(id) {
                 continue;
             }
@@ -789,6 +1011,17 @@ impl World {
             let going = self.going3(id, playing.was, seconds);
             playing.was = self.place3(id).map(|place| place.at);
             playing.goes(going, seconds);
+            if let Some(tried) = &playing.tried {
+                (playing.moving, playing.own) = (tried.moving, tried.own.clone());
+            }
+            if let Some(states) = self.page3(id).cloned() {
+                let knows = match playing.tried.as_deref() {
+                    Some(tried) => tried.clone(),
+                    None => self.knows3(id, playing.moving, &playing.own),
+                };
+                let eases = |name: &str| self.eases3(id, name);
+                playing.go_by(&states, (&known, &knows), &eases, seconds);
+            }
             let went = playing.go_on(&known, seconds);
             let share = playing.plays.last().map_or(1.0, Play::seen);
             let mut swinging = std::mem::take(&mut playing.swinging);
