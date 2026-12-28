@@ -4,6 +4,7 @@
 
 use crate::animation_is::AnimationIs;
 use crate::mixes::Mix;
+use crate::reaching3::Reaches;
 use models::Model;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -68,6 +69,9 @@ pub struct ModelIs {
     /// The mixes of them, by name.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub mixes: BTreeMap<String, Mix>,
+    /// Which of its bones reach, and whether its feet follow the ground.
+    #[serde(skip_serializing_if = "Reaches::is_as_made")]
+    pub reaches: Reaches,
 }
 
 impl Default for ModelIs {
@@ -81,6 +85,7 @@ impl Default for ModelIs {
             animations: BTreeMap::new(),
             others: Vec::new(),
             mixes: BTreeMap::new(),
+            reaches: Reaches::default(),
         }
     }
 }

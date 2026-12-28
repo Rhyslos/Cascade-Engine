@@ -1066,3 +1066,57 @@ end
     let said = bridge.take_printed().concat();
     assert_eq!(said, "true 1.0true [5.0, 4.0, 0.0]", "{said}");
 }
+
+#[test]
+fn code_has_a_head_watch_and_says_what_cant_reach() {
+    let (mut world, hero) = crate::moves3::tests::hero("Idle");
+    let names = Names {
+        bones: vec![(
+            "Hero".into(),
+            vec!["Hips".into(), "Chest".into(), "Arm".into()],
+        )],
+        ..names()
+    };
+    let source = "import Entity, Bone from \"game\";
+
+module Own {
+    int tick: 0;
+    update {
+        tick +: 1;
+        is tick == 1? then { entity.stopReaching(Bone.Hero.Arm); entity.stopWatching(); }
+        is tick == 2? then { entity.watch([0, 1, 5]); }
+        is tick == 3? then { entity.reachFor(Bone.Hero.Hips, [0, 1, 5], [0, 90, 0]); }
+    }
+}
+end
+";
+    let (no, empty): (&[_], &[_]) = (&[], &[]);
+    let bridge = Bridge::cas_with_tables(
+        source,
+        "own.cas",
+        1,
+        no,
+        Default::default(),
+        &[],
+        &names,
+        empty,
+        &[],
+    );
+    let mut bridge = bridge.unwrap_or_else(|e| panic!("{e}"));
+    bridge.put_on(hero, "Own");
+    let mut devices = Devices::default();
+    for tick in 1..=3 {
+        let frame = devices.sample(&Actions::default());
+        bridge.tick(&mut world, &frame, tick).unwrap();
+    }
+    let said = bridge.take_printed().concat();
+    assert!(
+        !said.contains("own.cas:7"),
+        "there's nothing to stop: {said}"
+    );
+    assert!(said.contains("own.cas:8: Hero's model has no head that's found"));
+    assert!(
+        said.contains("own.cas:9: Hero's Hips can't reach"),
+        "{said}"
+    );
+}

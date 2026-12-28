@@ -23,7 +23,7 @@ fn turn_of(rows: &Rows) -> Turn3 {
 
 /// Where what's fastened to a bone is, in the model: the bone being at `now`, and
 /// at `rest` as the model's made.
-fn hook(now: &Rows, rest: &Rows) -> Place3 {
+pub(crate) fn hook(now: &Rows, rest: &Rows) -> Place3 {
     Place3 {
         at: now.map(|row| row[3]),
         turn: turn_of(now).then(&turn_of(rest).undone()),
@@ -58,9 +58,15 @@ impl World {
         self.hooks3.get(&id)
     }
 
-    /// Puts all that's fastened to bones where those are now: after models were
-    /// moved, and as a level's worked on.
+    /// Puts all that's fastened to bones where those are now, and finds what's
+    /// there to hold: after models were moved, and as a level's worked on.
     pub fn follow_bones3(&mut self) {
+        self.find_grips3();
+        self.hang3();
+    }
+
+    /// Puts all that's fastened to bones where those are now.
+    pub(crate) fn hang3(&mut self) {
         let fastened = self.having(Kind::OnBone3);
         if fastened.is_empty() && self.hooks3.is_empty() {
             return;

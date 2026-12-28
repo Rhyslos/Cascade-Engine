@@ -33,16 +33,18 @@ pub(crate) fn body() -> Moves3 {
         round,
         ..Facts::default()
     };
+    let skeleton = Skeleton {
+        bones: vec![
+            bone("Hips", None),
+            bone("Chest", Some(0)),
+            bone("Arm", Some(1)),
+        ],
+        hooks: Vec::new(),
+        root: STRAIGHT,
+    };
     Moves3 {
-        skeleton: Skeleton {
-            bones: vec![
-                bone("Hips", None),
-                bone("Chest", Some(0)),
-                bone("Arm", Some(1)),
-            ],
-            hooks: Vec::new(),
-            root: STRAIGHT,
-        },
+        limbs: Limbs::of(&skeleton),
+        skeleton,
         animations: vec![
             moves("Idle", 0, 0.0, 2.0, 0.0),
             moves("Run", 0, 1.0, 1.0, 1.0),

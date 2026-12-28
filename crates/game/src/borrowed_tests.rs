@@ -59,6 +59,7 @@ fn moves(skeleton: Skeleton, mut animations: Vec<Animation>) -> Moves3 {
     let facts = animations.iter().map(|a| Facts::of(&skeleton, a));
     Moves3 {
         facts: facts.collect(),
+        limbs: crate::reaching3::Limbs::of(&skeleton),
         skeleton,
         animations,
     }

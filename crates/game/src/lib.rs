@@ -80,6 +80,7 @@ pub mod pointing3;
 pub mod projectiles;
 pub mod random;
 pub mod rays;
+pub mod reaching3;
 pub mod recorder;
 pub mod ripples;
 pub mod routes;

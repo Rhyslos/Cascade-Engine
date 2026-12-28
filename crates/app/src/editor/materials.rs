@@ -268,6 +268,30 @@ pub(super) fn bone_problems(world: &World) -> Vec<Problem> {
         .collect()
 }
 
+/// What in a 3D level is to be held by a bone that can't: it's gone, or nothing it's
+/// on is fastened to a bone.
+pub(super) fn held_problems(world: &World) -> Vec<Problem> {
+    let all = world.iter().filter_map(|(id, entity)| {
+        let by = &entity.in3d.as_ref()?.held_by;
+        let is_wrong = !by.is_empty() && !world.hands_for3(id).contains(by);
+        is_wrong.then(|| (id, entity.name.clone(), by.clone()))
+    });
+    let reading = world.having(game::kinds::Kind::Model3).into_iter();
+    // Those still being read may have it.
+    if reading.into_iter().any(|id| world.known3(id).is_none()) {
+        return Vec::new();
+    }
+    all.map(|(id, name, by)| Problem {
+        weight: Weight::Warning,
+        words: format!(
+            "{name} is held by {by}, which can't reach it: put it on something that's on a bone of the same model, or choose another on its Place card."
+        ),
+        place: name,
+        cause: Cause::Entity(id),
+    })
+    .collect()
+}
+
 /// The models in a 3D level that start in an animation theirs hasn't got.
 pub(super) fn animation_problems(world: &World) -> Vec<Problem> {
     let shown = world.having(game::kinds::Kind::Model3).into_iter();
@@ -712,12 +736,32 @@ pub(super) fn file_row_or(
     files: &[(String, String)],
     none: &str,
 ) {
+    named_row(ui, label, key, files, (none, "A missing file"));
+}
+
+/// A row to choose one of `bones` in, by its name, `none` being the word for none
+/// of them.
+pub(super) fn bone_row(ui: &mut Ui, label: &str, name: &mut String, bones: &[String], none: &str) {
+    let named: Vec<(String, String)> = bones.iter().map(|b| (b.clone(), b.clone())).collect();
+    let gone = format!("{name}, which is gone");
+    named_row(ui, label, name, &named, (none, &gone));
+}
+
+/// A row to choose one of `files` in, by its key, with the words for none of them
+/// and for one that isn't there.
+fn named_row(
+    ui: &mut Ui,
+    label: &str,
+    key: &mut String,
+    files: &[(String, String)],
+    (none, gone): (&str, &str),
+) {
     let mut rows: Vec<&str> = vec![none];
     rows.extend(files.iter().map(|(_, name)| name.as_str()));
     let place = files.iter().position(|(k, _)| k == key);
     let mut chosen = place.map_or(0, |n| n + 1);
     if place.is_none() && !key.is_empty() {
-        rows.push("A missing file");
+        rows.push(gone);
         chosen = rows.len() - 1;
     }
     let was = chosen;

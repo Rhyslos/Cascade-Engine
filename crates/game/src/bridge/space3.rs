@@ -124,6 +124,18 @@ const KEPT_OF_ENTITY: &[&str] = &[
     "remove",
 ];
 
+/// What `reachFor` is given: whose, which bone, where, and how it's turned there.
+type Reached = (
+    f64,
+    String,
+    f32,
+    f32,
+    f32,
+    Option<f32>,
+    Option<f32>,
+    Option<f32>,
+);
+
 /// What of `World` a 3D game hasn't, though nothing about it is flat.
 const NOT_OF_WORLD: &[&str] = &["tileMap", "setLight", "light", "setLook", "look", "visit"];
 
@@ -276,6 +288,16 @@ const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes in
     method fasten(Entity what, Bone bone, Vector3 at: [0, 0, 0], Rotation turn: [0, 0, 0]) { }
     -- Lets go of something fastened to a bone: it stays where it is, on its own.
     method unfasten(Entity what) { }
+    -- Has its head turn to look at a place in the level, as far as a neck goes: called again as that
+    -- moves. What's behind it isn't looked at.
+    method watch(Vector3 place) { }
+    -- Has its head look where its animation has it again.
+    method stopWatching() { }
+    -- Has a hand, a foot, or another bone with two over it that bend, reach for a place in the
+    -- level, turned so there from how it is at rest: called again as that moves.
+    method reachFor(Bone bone, Vector3 place, Rotation turn: nothing) { }
+    -- Has it go back to how it's played.
+    method stopReaching(Bone bone) { }
     -- Turns a bone, in degrees about the model's own right, up and forward, from however its
     -- animation has it, and keeps it so: nothing hands it back.
     method turnBone(Bone bone, Rotation turn) { }
@@ -910,6 +932,21 @@ return {
 			if what ~= nil then
 				engine.unfasten3(ids[what])
 			end
+		end,
+		watch = function(e, place)
+			local x, y, z = needs(place, "entity.watch( … )", "a place, like `[0, 2, 5]`")
+			check(engine.watch3(ids[e], x, y, z))
+		end,
+		stopWatching = function(e)
+			check(engine.watch3(ids[e]))
+		end,
+		reachFor = function(e, bone, place, turn)
+			local x, y, z = needs(place, "entity.reachFor( … )", "a place, like `[0, 2, 5]`")
+			local a, b, c = three(turn)
+			check(engine.reach_for3(ids[e], boned(bone, "entity.reachFor( … )"), x, y, z, a, b, c))
+		end,
+		stopReaching = function(e, bone)
+			check(engine.stop_reaching3(ids[e], boned(bone, "entity.stopReaching( … )")))
 		end,
 		turnBone = function(e, bone, turn)
 			local path = boned(bone, "entity.turnBone( … )")
@@ -1719,6 +1756,44 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     call!(lua, engine, "unfasten3", |lua, what: f64| {
         context(lua, |c| {
             from_number(&c.world, what).is_some_and(|what| c.world.unfasten3(what))
+        })
+    });
+    call!(lua, engine, "watch3", |lua,
+                                  (id, x, y, z): (
+        f64,
+        Option<f32>,
+        Option<f32>,
+        Option<f32>
+    )| {
+        context(lua, |context| {
+            let id = from_number(&context.world, id)?;
+            let at = x.zip(y).zip(z).map(|((x, y), z)| [x, y, z]);
+            context.world.watch_place3(id, at).err()
+        })
+    });
+    call!(
+        lua,
+        engine,
+        "reach_for3",
+        |lua, (id, bone, x, y, z, a, b, c): Reached| {
+            context(lua, |context| {
+                let id = from_number(&context.world, id)?;
+                let turn = a.zip(b).zip(c).map(|((a, b), c)| [a, b, c]);
+                let done = context
+                    .world
+                    .reach_for3(id, last_of(&bone), [x, y, z], turn);
+                done.err()
+            })
+        }
+    );
+    call!(lua, engine, "stop_reaching3", |lua,
+                                          (id, bone): (
+        f64,
+        String
+    )| {
+        context(lua, |context| {
+            let id = from_number(&context.world, id)?;
+            context.world.stop_reaching3(id, last_of(&bone)).err()
         })
     });
     call!(lua, engine, "turn_bone3", |lua,

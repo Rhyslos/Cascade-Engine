@@ -4,6 +4,7 @@
 
 use super::Editor;
 use super::component_menu::{Adding, ask_for_code, named};
+use super::materials::bone_row;
 use super::properties::{Picked, RENAME_ASKED};
 use super::view3d::kind_of;
 use crate::ui::fields::{self, Axis, Number};
@@ -365,11 +366,9 @@ impl Editor {
         let one = (!picked.many()).then_some(picked.ids[0]);
         let model = one.and_then(|id| self.world.get(id)?.parent());
         let moves = model.and_then(|model| self.world.moves3(model));
-        let bones: Vec<(String, String)> = moves
-            .iter()
-            .flat_map(|moves| &moves.skeleton.bones)
-            .map(|bone| (bone.name.clone(), bone.name.clone()))
-            .collect();
+        let bones = moves.iter().flat_map(|moves| &moves.skeleton.bones);
+        let bones: Vec<String> = bones.map(|bone| bone.name.clone()).collect();
+        let hands = one.map_or(Vec::new(), |id| self.world.hands_for3(id));
         let was_on = now.bone.clone();
         // Where it is, under its model with no bone between.
         let there = one.zip(model).and_then(|(id, model)| {
@@ -380,7 +379,7 @@ impl Editor {
         let (mut holding, mut dragged) = (false, false);
         fields::card(ui, "Place", |ui| {
             if !bones.is_empty() || !now.bone.is_empty() {
-                super::materials::file_row_or(ui, "On the bone", &mut now.bone, &bones, "None");
+                bone_row(ui, "On the bone", &mut now.bone, &bones, "None");
                 if now.bone != was_on {
                     if was_on.is_empty() {
                         // At the bone, and straight on the model.
@@ -394,6 +393,16 @@ impl Editor {
                 }
                 if !now.bone.is_empty() {
                     fields::tip_line(ui, "It goes where the bone goes, and is in nobody's way.");
+                }
+            }
+            if !hands.is_empty() || !now.held_by.is_empty() {
+                let was = now.held_by.clone();
+                bone_row(ui, "Held by", &mut now.held_by, &hands, "None");
+                if now.held_by != was {
+                    pending.step = Some(picked.change("held by"));
+                }
+                if !now.held_by.is_empty() {
+                    fields::tip_line(ui, "That hand reaches for here, turned as this is.");
                 }
             }
             for (row, name, what) in [(0, "Position", "position"), (1, "Turned", "turn")] {
