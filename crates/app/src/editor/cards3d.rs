@@ -575,8 +575,8 @@ impl Editor {
                 let known = known.and_then(|id| models.known3(id));
                 let all: Vec<(String, String)> = known
                     .iter()
-                    .flat_map(|known| known.owns())
-                    .map(|own| (own.name.to_string(), own.name.to_string()))
+                    .flat_map(|known| known.all_names())
+                    .map(|name| (name.to_string(), name.to_string()))
                     .collect();
                 if !all.is_empty() {
                     let was = model.animation.clone();

@@ -195,7 +195,7 @@ impl Editor {
         let mut picked = self.model_page.picked;
         let mut motion = std::mem::take(&mut self.model_page.motion);
         let known = id.and_then(|id| self.models.known3(id)).cloned();
-        let (mut dropped, mut asked) = (None, None);
+        let (mut dropped, mut asked, mut mixes) = (None, None, None);
         egui::ScrollArea::vertical()
             .id_salt("model's parts")
             .auto_shrink([false, false])
@@ -220,16 +220,26 @@ impl Editor {
                     return;
                 };
                 if let Some(known) = known.as_ref().filter(|_| !moves.animations.is_empty()) {
-                    section(ui, "Animations", known.owns().count());
+                    section(ui, "Animations", known.owns().count(), None);
                     asked = motion.animation_rows(ui, known);
+                    let adds = Some("Add a mix of animations");
+                    let added = section(ui, "Mixes", known.is.mixes.len(), adds);
+                    let added = added.then_some(super::model_mix::Asked::Adds);
+                    let done = motion.mix_rows(ui, known);
+                    mixes = done.or(added);
                 }
-                section(ui, "Bones", moves.skeleton.bones.len());
+                section(ui, "Bones", moves.skeleton.bones.len(), None);
                 motion.bone_rows(ui, &moves.skeleton);
             });
         self.model_page.picked = picked;
         self.model_page.motion = motion;
-        if let Some(((key, asked), known)) = asked.zip(known) {
-            self.change_animation(&known, &key, asked);
+        if let Some(known) = &known {
+            if let Some((key, asked)) = asked {
+                self.change_animation(known, &key, asked);
+            }
+            if let Some(asked) = mixes {
+                self.change_mixes(known, asked);
+            }
         }
         if let Some((own, dragged)) = dropped {
             self.model_wears(&own, &dragged);
@@ -249,6 +259,7 @@ impl Editor {
             let went = self.model_page.motion.go_on(known, seconds);
             self.hear_moments(known, &went);
             area = self.animation_foot(ui, area, known);
+            area = self.mix_foot(ui, area, known);
         }
         let drawn = self.drawn3.get_or_insert_with(|| Drawn3::new(gpu));
         if drawn.put_models_of(&mut self.models, (&self.world, Some(id)), gpu) {
@@ -369,10 +380,18 @@ impl Editor {
         };
         let known = id.and_then(|id| self.models.known3(id)).cloned();
         let own = known.as_ref().and_then(|k| self.model_page.motion.own(k));
-        let title = own.map_or(name.clone(), |own| format!("{name} · {}", own.name));
+        let tried = self.model_page.motion.tried.as_ref();
+        let shown = tried.map(|tried| tried.name.as_str());
+        let shown = shown.or(own.as_ref().map(|own| own.name));
+        let is_mix = tried.is_some();
+        let title = shown.map_or(name.clone(), |shown| format!("{name} · {shown}"));
         let head = frame::column_head(ui, area, "Properties", &title, "");
         if let Some((own, known)) = own.zip(known.as_ref()) {
             self.animation_properties(ui, head, (&own, known));
+            return;
+        }
+        if let Some(known) = known.as_ref().filter(|_| is_mix) {
+            self.mix_properties(ui, head, known);
             return;
         }
         let materials = self.material_file_choices();
@@ -500,8 +519,9 @@ impl Drawn3 {
     }
 }
 
-/// The heading of a part of the left column, with how many there are.
-fn section(ui: &mut Ui, title: &str, count: usize) {
+/// The heading of a part of the left column, with how many there are, and a +
+/// that `adds` one: whether that was clicked.
+fn section(ui: &mut Ui, title: &str, count: usize, adds: Option<&str>) -> bool {
     ui.add_space(size::GAP);
     let room = vec2(ui.available_width(), size::COLUMN_HEADER_H);
     let (row, _) = ui.allocate_exact_size(room, egui::Sense::hover());
@@ -511,14 +531,15 @@ fn section(ui: &mut Ui, title: &str, count: usize) {
     let words = row.shrink2(vec2(size::GAP, 0.0));
     widgets::words(ui, words, egui::Align2::LEFT_CENTER, title, font, ink);
     let (count, ink) = (count.to_string(), colour::TEXT_META);
-    widgets::words(
-        ui,
-        words,
-        egui::Align2::RIGHT_CENTER,
-        &count,
-        text::row(),
-        ink,
-    );
+    let right = egui::Align2::RIGHT_CENTER;
+    widgets::words(ui, words, right, &count, text::row(), ink);
+    let Some(adds) = adds else {
+        return false;
+    };
+    let side = vec2(size::FIELD_H, size::FIELD_H);
+    let spot = egui::pos2(words.right() - 28.0, row.center().y);
+    let mut at = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_center_size(spot, side)));
+    fields::icon_button(&mut at, Icon::Plus, adds).clicked()
 }
 
 /// The stage for a model: its middle, how far it reaches, and its floor, where

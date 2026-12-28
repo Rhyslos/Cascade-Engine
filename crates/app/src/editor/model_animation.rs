@@ -293,7 +293,8 @@ fn name_trouble(known: &Known3, key: &str, name: &str) -> Option<String> {
             "Game code can't use {name}: use letters and digits, starting with a letter, like Run2"
         ));
     }
-    let taken = known.owns().any(|own| own.key != key && own.name == name);
+    let taken = known.owns().any(|own| own.key != key && own.name == name)
+        || known.is.mixes.contains_key(name);
     taken.then(|| format!("Another of its animations is called {name} already"))
 }
 
@@ -318,7 +319,9 @@ fn change_whole(
         Wanted::Cut => {
             let taken = |name: &str| {
                 let named = |own: Own<'_>| own.name == name || own.key == name;
-                known.owns().any(named) || is.animations.contains_key(name)
+                known.owns().any(named)
+                    || is.animations.contains_key(name)
+                    || is.mixes.contains_key(name)
             };
             let name = game::names::free(game::names::stem(own.name), taken);
             let cut = AnimationIs {
@@ -505,18 +508,7 @@ pub(super) fn animation_cards(
     let mut called = None;
     let mut now = own.is.clone();
     fields::card(ui, "Animation", |ui| {
-        fields::row(ui, "Name", |ui| {
-            let id = ui.id().with(("animation's name", own.key));
-            let kept = ui.data(|d| d.get_temp::<String>(id));
-            let mut name = kept.unwrap_or_else(|| own.name.to_string());
-            let field = fields::text_box(ui, "Name", &mut name, "", f32::INFINITY);
-            if field.lost_focus() {
-                ui.data_mut(|d| d.remove::<String>(id));
-                called = Some(name.trim().to_string()).filter(|n| !n.is_empty() && n != own.name);
-            } else if field.has_focus() {
-                ui.data_mut(|d| d.insert_temp(id, name));
-            }
-        });
+        called = kept_name_row(ui, own.key, own.name);
         fields::row(ui, "From", |ui| {
             let words = format!("{file}, {}", own.animation.name);
             widgets::shortened(ui, &words, crate::ui::theme::text::row(), colour::TEXT_META);
@@ -639,8 +631,28 @@ fn seconds(ui: &mut Ui, label: &str, value: &mut f32, most: f32) {
     });
 }
 
+/// A row for the name of what's kept by `key`, called `name`: another, once it's
+/// typed and left.
+pub(super) fn kept_name_row(ui: &mut Ui, key: &str, name: &str) -> Option<String> {
+    fields::row(ui, "Name", |ui| {
+        let id = ui.id().with(("a name", key));
+        let kept = ui.data(|d| d.get_temp::<String>(id));
+        let mut typed = kept.unwrap_or_else(|| name.to_string());
+        let field = fields::text_box(ui, "Name", &mut typed, "", f32::INFINITY);
+        if field.lost_focus() {
+            ui.data_mut(|d| d.remove::<String>(id));
+            let typed = typed.trim().to_string();
+            return Some(typed).filter(|typed| !typed.is_empty() && typed != name);
+        }
+        if field.has_focus() {
+            ui.data_mut(|d| d.insert_temp(id, typed));
+        }
+        None
+    })
+}
+
 /// How game code says something: a click copies it.
-fn code_line(ui: &mut Ui, code: &str) {
+pub(super) fn code_line(ui: &mut Ui, code: &str) {
     let hint = "How game code plays it: a click copies it";
     if widgets::clickable_words(ui, code, colour::TEXT_META)
         .on_hover_text(hint)
@@ -736,4 +748,4 @@ fn name_row(ui: &mut Ui, name: &mut String, hint: &str) {
 
 #[cfg(test)]
 #[path = "model_animation_tests.rs"]
-mod tests;
+pub(super) mod tests;

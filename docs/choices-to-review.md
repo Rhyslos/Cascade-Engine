@@ -1485,3 +1485,7 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **A 3D material can have a footstep, a moment,** heard wherever a foot comes down on it, with nothing to set up on the model. A moment put on a foot gives way to it. *Alternative:* only where a moment's put.
 - **One animation can be cut into several,** as many files have all of theirs in one long one: a right-click, Another cut from it. *Alternative:* cutting before it's brought in.
 - **Renaming an animation changes the levels that start in it,** once the model's page is saved. Code says the old name's gone. *Alternative:* code's changed too.
+- **A mix is played by its name as an animation is,** `entity.animation: Animation.Moving`, and can be what a model starts in. *Alternative:* a call of its own.
+- **A new mix starts with the animations that stand, walk and run,** each at the speed its feet say. *Alternative:* empty.
+- **A mix can go by a field of the game's own,** `Hero.aims`, read each tick, so code only sets its field. *Alternative:* a call for each number.
+- **Moments and what code hears in a mix are of the one most is seen of.** *Alternative:* of all of them, which doubles every step.

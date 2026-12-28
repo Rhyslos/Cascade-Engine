@@ -2045,6 +2045,39 @@ impl Bridge {
             .collect()
     }
 
+    /// Reads the game's own numbers that models' animations go by, each a field
+    /// of a component, `Hero.aims`, on the model's entity or one it's on.
+    fn read_numbers(&self, world: &mut World) {
+        let wanted = world.wanted_numbers3();
+        let Some(cas) = self.cas.as_ref().filter(|_| !wanted.is_empty()) else {
+            return;
+        };
+        let fields = cas.game.fields();
+        let read = |id: EntityId, component: &str, field: &str| {
+            let on: Vec<mlua::Table> = cas.owned.call(to_number(id)).ok()?;
+            let mut on = on.into_iter().map(cas::host::Module);
+            let own = on.find(|own| own.name().as_deref() == Some(component))?;
+            match fields.get(&own, field).ok()? {
+                cas::host::Value::Int(n) => Some(n as f32),
+                cas::host::Value::Float(n) => Some(n as f32),
+                cas::host::Value::Bool(on) => Some(f32::from(u8::from(on))),
+                _ => None,
+            }
+        };
+        for (id, name) in wanted {
+            let Some((component, field)) = name.split_once('.') else {
+                continue;
+            };
+            let mut on = Some(id);
+            let mut value = None;
+            while let Some(at) = on.filter(|_| value.is_none()) {
+                value = read(at, component, field);
+                on = world.get(at).and_then(|entity| entity.parent());
+            }
+            world.set_number3(id, name, value.unwrap_or(0.0));
+        }
+    }
+
     /// Runs one tick of game code on `world`, with the input's `frame`,
     /// the tick being number `tick` (the first is 1). Runs `start()` first
     /// if it hasn't run. Gives the entities game code changed, in order.
@@ -2055,6 +2088,7 @@ impl Bridge {
         frame: &Frame,
         tick: u64,
     ) -> Result<Vec<EntityId>, ScriptError> {
+        self.read_numbers(world);
         if let Some(mut context) = self.lua.app_data_mut::<Context>() {
             context.world = std::mem::take(world);
             context.frame = frame.clone();

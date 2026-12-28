@@ -2,6 +2,7 @@
 //! animations, listed and played on the bar under it. What one of them has is
 //! `model_animation.rs`'s.
 
+use super::model_mix::Tried;
 use super::stage3d::Sight;
 use crate::ui::fields::{self, Renamed};
 use crate::ui::frame::{self, TreeRow};
@@ -44,7 +45,9 @@ pub(super) struct Motion {
     folded: BTreeSet<usize>,
     /// What's picked on the timeline.
     pub(super) marked: Option<Marked>,
-    /// The animation being renamed, what's typed, and whether it started now.
+    /// The mix that's tried, in place of an animation.
+    pub(super) tried: Option<Tried>,
+    /// What's being renamed, what's typed, and whether it started now.
     renaming: Option<(String, String, bool)>,
 }
 
@@ -59,6 +62,7 @@ impl Default for Motion {
             bone: None,
             folded: BTreeSet::new(),
             marked: None,
+            tried: None,
             renaming: None,
         }
     }
@@ -87,6 +91,13 @@ impl Motion {
     /// Goes on by `seconds`: the times of its file that went by, each from one
     /// to another.
     pub(super) fn go_on(&mut self, known: &Known3, seconds: f32) -> Vec<[f32; 2]> {
+        if let Some(tried) = &mut self.tried {
+            let by = if self.going { seconds } else { 0.0 };
+            if !tried.go_on(known, by * self.speed) {
+                self.tried = None;
+            }
+            return Vec::new();
+        }
         let Some(own) = self.own(known) else {
             self.shown = None;
             return Vec::new();
@@ -112,7 +123,41 @@ impl Motion {
     pub(super) fn show(&mut self, known: &Known3, key: &str) {
         self.shown = Some(key.to_string());
         self.time = self.own(known).map_or(0.0, |own| own.part()[0]);
-        (self.going, self.marked) = (true, None);
+        (self.going, self.marked, self.tried) = (true, None, None);
+    }
+
+    /// Whether what's kept by `key` is being renamed.
+    pub(super) fn renames(&self, key: &str) -> bool {
+        self.renaming.as_ref().is_some_and(|(at, ..)| at == key)
+    }
+
+    /// Has what's kept by `key`, called `name`, be renamed in its row.
+    pub(super) fn rename(&mut self, key: &str, name: &str) {
+        self.renaming = Some((key.to_string(), name.to_string(), true));
+    }
+
+    /// The field over `row` that what's called `name` is renamed in: another
+    /// name, once it's kept.
+    pub(super) fn rename_row(&mut self, ui: &mut Ui, row: Rect, name: &str) -> Option<String> {
+        let (key, typed, first) = self.renaming.as_mut()?;
+        let words = row.shrink2(vec2(size::ROW_PAD, 0.0));
+        let field = Rect::from_min_max(
+            words.min + vec2(size::ROW_ICON + size::GAP, 1.0),
+            words.max - vec2(0.0, 1.0),
+        );
+        let id = ui.id().with(("rename", key));
+        let answer = fields::rename_in(ui, field, id, name, typed, *first);
+        *first = false;
+        match answer {
+            Renamed::Typing => return None,
+            Renamed::Leave => {}
+            Renamed::Keep(now) => {
+                self.renaming = None;
+                return Some(now);
+            }
+        }
+        self.renaming = None;
+        None
     }
 
     /// Shows the time `at` of it, and stays there.
@@ -132,6 +177,9 @@ impl Motion {
     /// How its skeleton stands now.
     pub(super) fn pose(&self, known: &Known3) -> Pose {
         let moves = known.moves.as_deref();
+        if let Some(pose) = self.tried.as_ref().and_then(|tried| tried.pose(known)) {
+            return pose;
+        }
         let mut pose = moves.map_or_else(Pose::new, |moves| moves.skeleton.rest());
         if let Some(own) = self.own(known) {
             own.put(self.time - own.part()[0], &mut pose);
@@ -210,7 +258,7 @@ impl Motion {
             let icon = Some((icon, colour::KIND_SKELETON));
             let once = if own.round() { "" } else { "once · " };
             let long = format!("{once}{:.1} s", own.long() / own.is.speed);
-            let renamed = self.renaming.as_ref().is_some_and(|(at, ..)| at == key);
+            let renamed = self.renames(key);
             // While it's renamed, the field is drawn over the row.
             let (name, quiet) = if renamed {
                 ("", "")
@@ -218,26 +266,11 @@ impl Motion {
                 (own.name, long.as_str())
             };
             let (row, response) = frame::list_row(ui, icon, name, quiet, 0, is_shown);
-            if renamed && let Some((_, typed, first)) = &mut self.renaming {
-                let words = row.shrink2(vec2(size::ROW_PAD, 0.0));
-                let field = Rect::from_min_max(
-                    words.min + vec2(size::ROW_ICON + size::GAP, 1.0),
-                    words.max - vec2(0.0, 1.0),
-                );
-                let id = ui.id().with(("rename animation", key));
-                let answer = fields::rename_in(ui, field, id, own.name, typed, *first);
-                *first = false;
-                match answer {
-                    Renamed::Typing => {}
-                    Renamed::Leave => self.renaming = None,
-                    Renamed::Keep(name) => {
-                        self.renaming = None;
-                        asked = Some((key.to_string(), Asked::Called(name)));
-                    }
-                }
+            if renamed && let Some(name) = self.rename_row(ui, row, own.name) {
+                asked = Some((key.to_string(), Asked::Called(name)));
             }
             if response.double_clicked() {
-                self.renaming = Some((key.to_string(), own.name.to_string(), true));
+                self.rename(key, own.name);
             } else if response.clicked() {
                 if is_shown {
                     (self.shown, self.marked) = (None, None);
@@ -249,7 +282,7 @@ impl Motion {
             response.context_menu(|ui| {
                 ui.set_width(size::FILE_MENU_W);
                 if widgets::menu_row(ui, "Rename", "").clicked() {
-                    self.renaming = Some((key.to_string(), own.name.to_string(), true));
+                    self.rename(key, own.name);
                     ui.close();
                 }
                 if widgets::menu_row(ui, "Another cut from it", "").clicked() {
