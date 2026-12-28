@@ -96,6 +96,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `mixes.rs` | Mixes of a model's animations by a number or two: how much is seen of each, feet in step, and how fast it's played. |
 | `model_is.rs` | How a model is for every one of it, kept beside its file: its size, front and footing, what it wears in place of its file's materials, and how it's solid. |
 | `animation_is.rs` | How one of a model's animations is, for every one of it: its part, speed, moments and what code hears; and what it says by itself, its feet and how fast it goes. |
+| `borrowed.rs` | Animations from other models' files, fitted to a model whose bones have the same names. |
 | `moves3.rs` | How models with bones stand and move in a 3D level: what each plays, eased from one to the next, what's played over some bones, and the bones code turns. |
 | `materials.rs` | The project's materials: how what's made of them grips, bounces and weighs, which hits are felt, and what's heard sliding. |
 | `traces.rs` | The Trace part: a line from an entity that says what's first in its way. |

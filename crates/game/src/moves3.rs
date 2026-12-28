@@ -447,7 +447,7 @@ impl Playing3 {
 }
 
 /// The turn `b`, then `a`.
-fn after(a: models::Spin, b: models::Spin) -> models::Spin {
+pub(crate) fn after(a: models::Spin, b: models::Spin) -> models::Spin {
     let [ax, ay, az, aw] = a;
     let [bx, by, bz, bw] = b;
     [
@@ -459,7 +459,7 @@ fn after(a: models::Spin, b: models::Spin) -> models::Spin {
 }
 
 /// The turn that takes `spin` back.
-fn back([x, y, z, w]: models::Spin) -> models::Spin {
+pub(crate) fn back([x, y, z, w]: models::Spin) -> models::Spin {
     [-x, -y, -z, w]
 }
 
@@ -491,7 +491,7 @@ fn spin(ways: [V3; 3]) -> models::Spin {
 }
 
 /// How a whole model is turned in the project, its size left out.
-fn root_spin(root: &Rows) -> models::Spin {
+pub(crate) fn root_spin(root: &Rows) -> models::Spin {
     let ways = [0, 1, 2].map(|way| {
         let way = root.map(|row| row[way]);
         let long = crate::in3d::length(way).max(1.0e-12);

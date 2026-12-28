@@ -533,7 +533,29 @@ fn a_model_goes_in_with_what_it_needs_and_nothing_it_doesn_t() {
             .save(folder.join("looks/planks.png"))
             .unwrap();
     }
-    let library = crate::library::Library::open(&root);
+    // One it has animations from, and a moment played in one of them.
+    std::fs::write(
+        root.join("moves.obj"),
+        "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n",
+    )
+    .unwrap();
+    let dust = game::moments::write(&game::moments::Moment::default());
+    std::fs::write(root.join("Dust.cmoment"), dust).unwrap();
+    let mut library = crate::library::Library::open(&root);
+    let key = |path: &str| library.at(path).unwrap().id.unwrap().as_str().to_string();
+    let walk = game::animation_is::AnimationIs {
+        moments: vec![game::animation_is::MomentAt {
+            moment: key("Dust.cmoment"),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let is = game::model_is::ModelIs {
+        others: vec![key("moves.obj")],
+        animations: [("Walk".to_string(), walk)].into(),
+        ..Default::default()
+    };
+    library.set_model("used/crate.obj", &is).unwrap();
     let file = library.at("used/crate.obj").unwrap().id.unwrap();
     let main = root.join("main.clevel");
     let mut world = crate::level_file::read(&main).unwrap();
@@ -556,6 +578,7 @@ fn a_model_goes_in_with_what_it_needs_and_nothing_it_doesn_t() {
         assert!(!pack.has(&format!("not/{name}")), "{name}");
     }
     assert!(!pack.has("not/barrel.obj"));
+    assert!(pack.has("moves.obj") && pack.has("Dust.cmoment"));
     assert!(written.unused.contains(&"not/barrel.obj".to_string()));
     let _ = std::fs::remove_dir_all(inside);
 }

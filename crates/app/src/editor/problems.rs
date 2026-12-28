@@ -759,6 +759,37 @@ pub(crate) fn file_problems(
                     }
                 }
             }
+            // Models are read apart (`model_files.rs`), and say there what's wrong
+            // with them: this is what's kept beside one.
+            Kind::Model => {
+                let is_gone = |key: &str| {
+                    crate::library::AssetId::parse(key).is_none_or(|id| library.get(&id).is_none())
+                };
+                let is = entry.model.as_deref();
+                let marks = is.into_iter().flat_map(|is| &is.animations);
+                for (key, own) in marks {
+                    let mut moments = own.moments.iter().filter(|m| !m.moment.is_empty());
+                    if moments.any(|moment| is_gone(&moment.moment)) {
+                        problem(
+                            Weight::Warning,
+                            format!(
+                                "{}'s animation {} plays a moment that's gone from the project: open the model, click the animation and choose another.",
+                                entry.name(),
+                                own.called(key)
+                            ),
+                        );
+                    }
+                }
+                if is.is_some_and(|is| is.others.iter().any(|key| is_gone(key))) {
+                    problem(
+                        Weight::Warning,
+                        format!(
+                            "{} has animations from a file that's gone from the project: open it and take that away, under From other files.",
+                            entry.name()
+                        ),
+                    );
+                }
+            }
             // Game code's mistakes are found with the whole program
             // (`code_cards.rs`), not file by file.
             Kind::Code
@@ -768,8 +799,6 @@ pub(crate) fn file_problems(
             | Kind::Project
             | Kind::Font
             | Kind::Lines
-            // Models are read apart (`model_files.rs`), and say so there.
-            | Kind::Model
             | Kind::ModelPart
             | Kind::Other => {}
         }
