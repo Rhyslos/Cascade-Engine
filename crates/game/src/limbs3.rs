@@ -337,9 +337,15 @@ fn parts_of(moves: &Moves3, is: &LimpIs) -> Vec<Part3> {
         let along_it = along_it.or_else(|| kids(n).find(|k| leads_to(*k, &kids, &has_more)));
         let to = match along_it.or(next.filter(|_| !is_trunk)) {
             Some(k) => joint(k),
-            None => middle(&skin).map_or(along(place, [0.0, 1.0, 0.0], LONG * high), |m| {
-                along(m, along(m, place, -1.0), 1.0)
-            }),
+            None => match middle(&skin) {
+                Some(middle) => along(middle, along(middle, place, -1.0), 1.0),
+                // With no skin to go by, the same way as what it's on.
+                None => {
+                    let up = on(n).map(|up| along(place, joint(up), -1.0));
+                    let way = unit(up.unwrap_or_default(), [0.0, 1.0, 0.0]);
+                    along(place, way, LONG * high)
+                }
+            },
         };
         let up = unit(along(to, place, -1.0), [0.0, 1.0, 0.0]);
         let limb = where_on_limb(n, &on, &kids);

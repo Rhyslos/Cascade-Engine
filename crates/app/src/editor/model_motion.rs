@@ -419,6 +419,7 @@ mod tests {
             ..ModelIs::default()
         };
         Known3 {
+            called: "Hero".into(),
             parts: Default::default(),
             shell: Arc::new(game::in3d::Shell3::new(shell)),
             is: Arc::new(is),
@@ -453,6 +454,7 @@ mod tests {
         assert_eq!(motion.time, 1.8, "past its end too, when it's put there");
         // Its file changed, and it's gone.
         let gone = Known3 {
+            called: "Hero".into(),
             parts: Default::default(),
             moves: None,
             ..once

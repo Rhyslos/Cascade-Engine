@@ -335,7 +335,10 @@ impl ModelFiles {
                 known.texture = None;
                 let shell = read.shell.clone();
                 let moves = read.about.moves.clone();
+                let stem = path.rsplit('/').next().unwrap_or(&path);
+                let stem = stem.rsplit_once('.').map_or(stem, |(stem, _)| stem);
                 let one = Known3 {
+                    called: super::code_cards::game_name(stem).unwrap_or_default(),
                     parts: Default::default(),
                     shell,
                     is,
@@ -489,7 +492,7 @@ impl ModelFiles {
             if there.is_some_and(|there| *there.is != *is)
                 && let Some(there) = Arc::make_mut(&mut self.shells).get_mut(id.as_str())
             {
-                there.is = is;
+                (there.is, there.parts) = (is, Default::default());
             }
         }
         self.join_others();
@@ -540,7 +543,7 @@ impl ModelFiles {
                 continue;
             }
             if let Some(there) = Arc::make_mut(&mut self.shells).get_mut(id.as_str()) {
-                there.moves = moves;
+                (there.moves, there.parts) = (moves, Default::default());
             }
         }
     }

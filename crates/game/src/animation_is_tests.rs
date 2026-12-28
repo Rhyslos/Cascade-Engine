@@ -105,6 +105,7 @@ pub(crate) fn known(is: AnimationIs, travels: bool) -> Known3 {
         ..Default::default()
     };
     Known3 {
+        called: "Hero".into(),
         parts: Default::default(),
         shell: std::sync::Arc::new(crate::in3d::Shell3::new(shell)),
         is: std::sync::Arc::new(is),
