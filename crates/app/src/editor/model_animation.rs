@@ -7,25 +7,29 @@ use super::Editor;
 use super::commands::KeysOn;
 use super::materials::file_row_or;
 use super::model_motion::{Asked as Wanted, BAR, Marked, Motion};
+use super::stage3d::Sight;
 use crate::library::AssetId;
-use crate::ui::fields::{self, Number};
+use crate::ui::fields::{self, Axis, Number};
 use crate::ui::theme::{colour, size};
 use crate::ui::timeline::{self, Asked, Lane, Mark, Timeline};
 use crate::ui::widgets;
-use eframe::egui::{self, Rect, Ui, pos2};
+use eframe::egui::{self, Rect, Sense, Stroke, Ui, pos2, vec2};
 use game::animation_is::{
     AnimationIs, Down, HeardAt, MOST_GOES, MOST_MARKS, MomentAt, Own, PACES, feet_of, side_of,
 };
 use game::in3d::Known3;
 use game::model_is::ModelIs;
 use game::moments::{Does, STRONGEST};
+use game::strikes3::{FURTHEST, StrikeAt, THINNEST, reach_of, reach_to};
+use models::Rows;
 use std::collections::BTreeMap;
 
 /// The lanes of its timeline.
 const FEET: usize = 0;
 const MOMENTS: usize = 1;
 const HEARD: usize = 2;
-const LANES: usize = 4;
+const STRIKES: usize = 3;
+const LANES: usize = 5;
 /// The most rows its feet are on.
 const MOST_FEET: usize = 4;
 /// How long a foot's put down for, in seconds.
@@ -89,6 +93,15 @@ fn lanes_of(
         let is_picked = marked == Some(Marked::Moment(n));
         at(moment.at, moment.hears.clone(), ink, is_picked)
     });
+    let strikes = own.is.strikes.iter().enumerate().map(|(n, strike)| Mark {
+        to: Some(strike.to),
+        ..at(
+            strike.from,
+            strike.name.clone(),
+            colour::TOOL_TAKE,
+            marked == Some(Marked::Strike(n)),
+        )
+    });
     let mut keys: Vec<f32> = own
         .animation
         .tracks
@@ -125,6 +138,13 @@ fn lanes_of(
             rows: 1,
         },
         Lane {
+            name: "Strikes",
+            adds: Some("Have something strike here"),
+            marks: strikes.collect(),
+            empty: "+ in a swing: from when to when the sword strikes, and what of it.",
+            rows: 1,
+        },
+        Lane {
             name: "Bones",
             marks: keys.collect(),
             ..Lane::default()
@@ -146,6 +166,7 @@ fn marked(is: &AnimationIs, lane: usize, n: usize) -> Option<Marked> {
         MOMENTS => Some(Marked::Moment(n)),
         HEARD if n < is.hears.len() => Some(Marked::Heard(n)),
         HEARD => with_moments(is).nth(n - is.hears.len()).map(Marked::Moment),
+        STRIKES => Some(Marked::Strike(n)),
         _ => None,
     }
 }
@@ -194,6 +215,19 @@ fn change(is: &mut ModelIs, motion: &mut Motion, own: &Own<'_>, asked: Asked, mo
                     });
                     Some(Marked::Moment(one.moments.len() - 1))
                 }
+                STRIKES => {
+                    let bone = hand_of(own.skeleton());
+                    let is_free = |name: &str| one.strikes.iter().any(|s| s.name == name);
+                    one.strikes.push(StrikeAt {
+                        name: game::names::free("Swing", is_free),
+                        from: motion.time,
+                        to: (motion.time + A_STEP).min(own.animation.long),
+                        bone: own.skeleton().bones[bone].name.clone(),
+                        reach: reach_of(own.skeleton(), bone),
+                        ..StrikeAt::default()
+                    });
+                    Some(Marked::Strike(one.strikes.len() - 1))
+                }
                 _ => {
                     let name = if bone.is_empty() { "Hit" } else { "Step" };
                     one.hears.push(HeardAt {
@@ -216,15 +250,26 @@ fn change(is: &mut ModelIs, motion: &mut Motion, own: &Own<'_>, asked: Asked, mo
                 }
                 Some(Marked::Moment(n)) => one.moments[n].at = to,
                 Some(Marked::Heard(n)) => one.hears[n].at = to,
+                Some(Marked::Strike(n)) => {
+                    let strike = &mut one.strikes[n];
+                    (strike.from, strike.to) = (to, to + strike.to - strike.from);
+                }
                 None => {}
             }
             motion.stay_at(to);
         }
-        Asked::Stretches(_, n, [from, to]) => {
-            let feet = said(is, key).feet.iter_mut().flatten();
-            if let Some(down) = feet.into_iter().nth(n) {
-                motion.stay_at(if down.from == from { to } else { from });
-                (down.from, down.to) = (from, to);
+        Asked::Stretches(lane, n, [from, to]) => {
+            let one = said(is, key);
+            let spell = if lane == STRIKES {
+                let strike = one.strikes.get_mut(n);
+                strike.map(|strike| (&mut strike.from, &mut strike.to))
+            } else {
+                let down = one.feet.iter_mut().flatten().nth(n);
+                down.map(|down| (&mut down.from, &mut down.to))
+            };
+            if let Some((was, end)) = spell {
+                motion.stay_at(if *was == from { to } else { from });
+                (*was, *end) = (from, to);
             }
         }
         Asked::Copies(lane, n) => {
@@ -246,6 +291,13 @@ fn change(is: &mut ModelIs, motion: &mut Motion, own: &Own<'_>, asked: Asked, mo
                     copy.at = (copy.at + A_STEP).min(own.animation.long);
                     one.hears.push(copy);
                     Some(Marked::Heard(one.hears.len() - 1))
+                }
+                Some(Marked::Strike(n)) => {
+                    let mut copy = one.strikes[n].clone();
+                    let taken = |name: &str| one.strikes.iter().any(|s| s.name == name);
+                    copy.name = game::names::free(game::names::stem(&copy.name), taken);
+                    one.strikes.push(copy);
+                    Some(Marked::Strike(one.strikes.len() - 1))
                 }
                 None => None,
             };
@@ -274,8 +326,25 @@ fn take_away(is: &mut AnimationIs, marked: Marked) {
         Marked::Heard(n) if n < is.hears.len() => {
             is.hears.remove(n);
         }
+        Marked::Strike(n) if n < is.strikes.len() => {
+            is.strikes.remove(n);
+        }
         _ => {}
     }
+}
+
+/// The bone a new strike's on: the hand that would hold a sword, if one's named
+/// so.
+fn hand_of(skeleton: &models::Skeleton) -> usize {
+    let named = |words: [&str; 2]| {
+        let mut bones = skeleton.bones.iter();
+        bones.position(|bone| {
+            let name = bone.name.to_ascii_lowercase();
+            words.iter().all(|word| name.contains(word))
+        })
+    };
+    let first = named(["right", "hand"]).or_else(|| named(["hand", ""]));
+    first.unwrap_or(skeleton.bones.len().saturating_sub(1))
 }
 
 /// The first of the feet of `own`'s model.
@@ -422,6 +491,7 @@ impl Editor {
         (own, known): (&Own<'_>, &Known3),
     ) {
         let moments = self.moment_choices();
+        let layers = self.layer_names();
         let page = &mut self.model_page;
         let Some(open) = page.files.front_mut() else {
             return;
@@ -434,7 +504,7 @@ impl Editor {
             .auto_shrink([false, false])
             .show(&mut side, |ui| {
                 let (is, motion) = (&mut open.file, &mut page.motion);
-                animation_cards(ui, is, motion, own, &file, &moments)
+                animation_cards(ui, is, motion, own, &file, (&moments, &layers))
             })
             .inner;
         if page.files.watch(ui, before) {
@@ -442,6 +512,76 @@ impl Editor {
         }
         if let Some(name) = called {
             self.change_animation(known, own.key, Wanted::Called(name));
+        }
+    }
+
+    /// Draws what strikes in the animation shown over the model, its bones being at
+    /// `places`, while it's on or picked, and has the end of the picked one be
+    /// dragged.
+    pub(super) fn strikes_over(
+        &mut self,
+        ui: &Ui,
+        (painter, sight): (&egui::Painter, &Sight),
+        known: &Known3,
+        places: &[Rows],
+    ) {
+        let page = &mut self.model_page;
+        let (Some(open), Some(own)) = (page.files.front_mut(), page.motion.own(known)) else {
+            return;
+        };
+        let before = open.file.clone();
+        let time = page.motion.time;
+        for (n, strike) in own.is.strikes.iter().enumerate() {
+            let is_on = (strike.from..strike.to).contains(&time);
+            let is_picked = page.motion.marked == Some(Marked::Strike(n));
+            let Some([from, to]) = strike.ends(own.skeleton(), places) else {
+                continue;
+            };
+            let Some((a, b)) = sight.spot(from).zip(sight.spot(to)) else {
+                continue;
+            };
+            if !is_on && !is_picked {
+                continue;
+            }
+            // As thick as it's seen from here.
+            let wide = (0..3).filter_map(|axis| {
+                let mut beside = from;
+                beside[axis] += strike.thick;
+                Some((sight.spot(beside)? - a).length())
+            });
+            let wide = wide.fold(1.5, f32::max);
+            let ink = colour::TOOL_TAKE;
+            let glow = ink.gamma_multiply(if is_on { 0.45 } else { 0.18 });
+            painter.line_segment([a, b], Stroke::new(2.0 * wide, glow));
+            painter.line_segment([a, b], Stroke::new(1.5, ink));
+            if !is_picked {
+                continue;
+            }
+            painter.circle_filled(b, 5.0, ink);
+            let hold = Rect::from_center_size(b, vec2(18.0, 18.0));
+            let response = ui
+                .interact(hold, ui.id().with("strike's end"), Sense::drag())
+                .on_hover_cursor(egui::CursorIcon::Move)
+                .on_hover_text("Drag to how far it reaches");
+            #[cfg(test)]
+            crate::ui::test_window::note(&response, "Strike's end");
+            if response.dragged()
+                && let Some(at) = response.interact_pointer_pos()
+            {
+                let bones = &own.skeleton().bones;
+                let bone = bones.iter().position(|b| b.name == strike.bone);
+                let to = sight.dragged(to, at);
+                let reach = bone.and_then(|bone| reach_to(places, bone, to));
+                if let Some((there, reach)) =
+                    said(&mut open.file, own.key).strikes.get_mut(n).zip(reach)
+                {
+                    there.reach = reach.map(|v| (v * 1_000.0).round() / 1_000.0);
+                }
+                page.motion.going = false;
+            }
+        }
+        if self.model_page.files.watch(ui, before) {
+            self.see_model();
         }
     }
 
@@ -503,7 +643,7 @@ pub(super) fn animation_cards(
     motion: &mut Motion,
     own: &Own<'_>,
     file: &str,
-    moments: &[(String, String)],
+    (moments, layers): (&[(String, String)], &[String]),
 ) -> Option<String> {
     let mut called = None;
     let mut now = own.is.clone();
@@ -540,13 +680,22 @@ pub(super) fn animation_cards(
     });
     ui.add_space(size::CARD_GAP);
     if let Some(marked) = motion.marked {
-        if mark_card(ui, &mut now, marked, own, moments) {
+        if mark_card(ui, &mut now, marked, own, (moments, layers)) {
             take_away(&mut now, marked);
             motion.marked = None;
         }
         ui.add_space(size::CARD_GAP);
     }
     fields::card(ui, "Moving along", |ui| {
+        if own.facts.travels.is_some() {
+            let ways = [(false, "On the spot"), (true, "Moves its body")];
+            widgets::segmented(ui, "Moving along", &mut now.moves_body, &ways);
+        }
+        if now.moves_body {
+            let tip = "A climb or a roll: its character goes where the animation goes, past nothing solid. Nothing else moves it meanwhile.";
+            fields::tip_line(ui, tip);
+            return;
+        }
         let mut goes = own.goes();
         fields::row(ui, "Goes", |ui| {
             let number = Number {
@@ -674,13 +823,14 @@ fn mark_card(
     now: &mut AnimationIs,
     marked: Marked,
     own: &Own<'_>,
-    moments: &[(String, String)],
+    (moments, layers): (&[(String, String)], &[String]),
 ) -> bool {
     let long = own.animation.long;
     let title = match marked {
         Marked::Foot(_) => "A foot down",
         Marked::Moment(_) => "A moment",
         Marked::Heard(_) => "Code hears",
+        Marked::Strike(_) => "A strike",
     };
     let mut gone = false;
     fields::card(ui, title, |ui| {
@@ -724,6 +874,50 @@ fn mark_card(
                 name_row(ui, &mut heard.name, "Step");
                 seconds(ui, "At", &mut heard.at, long);
                 code_line(ui, "link entity.Frame: heard;");
+            }
+            Marked::Strike(n) => {
+                let Some(strike) = now.strikes.get_mut(n) else {
+                    return;
+                };
+                name_row(ui, &mut strike.name, "Swing");
+                seconds(ui, "From", &mut strike.from, long);
+                seconds(ui, "Until", &mut strike.to, long);
+                let was = strike.bone.clone();
+                file_row_or(ui, "On", &mut strike.bone, &bones_of(own), "Nothing");
+                if strike.bone != was {
+                    let bones = &own.skeleton().bones;
+                    if let Some(bone) = bones.iter().position(|b| b.name == strike.bone) {
+                        strike.reach = reach_of(own.skeleton(), bone);
+                    }
+                }
+                fields::row(ui, "Reaches", |ui| {
+                    let wide = fields::share_of(ui, 3);
+                    for (value, axis) in strike.reach.iter_mut().zip([Axis::X, Axis::Y, Axis::Z]) {
+                        let number = Number {
+                            speed: 0.01,
+                            ..Number::default()
+                        }
+                        .on(axis);
+                        fields::number_box(ui, axis.letter(), value, &number, wide);
+                    }
+                });
+                fields::row(ui, "Thick", |ui| {
+                    let number = Number {
+                        range: f64::from(THINNEST)..=f64::from(FURTHEST),
+                        speed: 0.005,
+                        decimals: 3,
+                        ..Number::default()
+                    }
+                    .unit(" m");
+                    let thick = &mut strike.thick;
+                    fields::number_box(ui, "Thick", thick, &number, f32::INFINITY);
+                });
+                fields::tall_row(ui, "Strikes", |ui| {
+                    fields::layers(ui, &mut strike.layers, layers);
+                });
+                let tip = "Drag its end over the model. Each thing's struck once a swing.";
+                fields::tip_line(ui, tip);
+                code_line(ui, "link entity.Struck: struck;");
             }
         }
         gone = widgets::plain(ui, "Take it away").clicked();

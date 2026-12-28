@@ -5,6 +5,7 @@
 
 use crate::in3d::{Known3, V3};
 use crate::moves3::Moves3;
+use crate::strikes3::StrikeAt;
 use models::{Animation, Moves, Pose, Rows, Skeleton, Stand};
 use serde::{Deserialize, Serialize};
 
@@ -133,6 +134,12 @@ pub struct AnimationIs {
     /// What code hears on the way.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hears: Vec<HeardAt>,
+    /// What strikes on the way.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub strikes: Vec<StrikeAt>,
+    /// It moves its model's whole body along, as a climb or a roll does.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub moves_body: bool,
 }
 
 fn is_nothing(v: &f32) -> bool {
@@ -156,6 +163,8 @@ static AS_MADE: AnimationIs = AnimationIs {
     feet: None,
     moments: Vec::new(),
     hears: Vec::new(),
+    strikes: Vec::new(),
+    moves_body: false,
 };
 
 impl Default for AnimationIs {
@@ -216,6 +225,8 @@ impl AnimationIs {
             heard.at = within(heard.at, EVER, 0.0);
         }
         self.feet.iter_mut().for_each(|f| f.truncate(MOST_MARKS));
+        self.strikes.iter_mut().for_each(StrikeAt::tidy);
+        self.strikes.truncate(MOST_MARKS);
         self.moments.truncate(MOST_MARKS);
         self.hears.truncate(MOST_MARKS);
     }
@@ -599,23 +610,44 @@ impl<'a> Own<'a> {
     }
 
     /// Puts `pose`, a whole skeleton at rest, as it has it `at` seconds into the
-    /// part that's played. One that goes round is kept on its spot.
+    /// part that's played. One that goes round is kept on its spot, and so is one
+    /// that moves its body, which is moved in its place.
     pub fn put(&self, at: f32, pose: &mut Pose) {
         let [from, to] = self.part();
-        let time = from + at.clamp(0.0, to - from);
-        self.animation.put(time, pose);
-        if let Some(travels) = self.facts.travels.as_ref().filter(|_| self.round()) {
+        let at = at.clamp(0.0, to - from);
+        self.animation.put(from + at, pose);
+        let Some(travels) = &self.facts.travels else {
+            return;
+        };
+        if self.is.moves_body {
+            travels.less(pose, self.carries([0.0, at]));
+        } else if self.round() {
             let [x, _, z] = travels.between(self.skeleton, self.animation, [from, to]);
             let share = at / (to - from).max(1.0e-6);
             travels.less(pose, [x * share, 0.0, z * share]);
         }
     }
 
+    /// How far it carries the model from one time in its part to another, in the
+    /// model: all of the way across, and up as far as it rises on the whole, not
+    /// each bob.
+    pub fn carries(&self, times: [f32; 2]) -> V3 {
+        let Some(travels) = &self.facts.travels else {
+            return [0.0; 3];
+        };
+        let part = self.part();
+        let of = |times| travels.between(self.skeleton, self.animation, times);
+        let [x, _, z] = of(times.map(|at| part[0] + at));
+        let share = (times[1] - times[0]) / (part[1] - part[0]).max(1.0e-6);
+        [x, of(part)[1] * share, z]
+    }
+
     /// How fast it's played for its feet not to slide on someone who goes
     /// `speed` metres a second: as it's made for someone who stands.
     pub fn pace(&self, speed: f32) -> f32 {
         let goes = self.goes();
-        if is_still(goes, speed) {
+        // One that moves its body goes as fast as it says itself.
+        if self.is.moves_body || is_still(goes, speed) {
             return self.is.speed;
         }
         in_pace(goes, speed)

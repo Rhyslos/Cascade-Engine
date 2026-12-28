@@ -14,6 +14,7 @@ use super::library::options;
 use super::sounds::SoundAsk;
 use crate::clips::{Clips, Facing, Ways};
 use crate::moves3::Came3;
+use crate::world::EntityId;
 use cas::mlua::{self, Lua};
 use std::collections::BTreeSet;
 
@@ -610,6 +611,10 @@ impl Context {
             let (event, state, name) = match came {
                 Came3::Ended(name) => ("AnimationEnded", "Animation", name),
                 Came3::Heard(name) => ("Frame", "FrameEvent", name),
+                Came3::Struck(what, with) => {
+                    self.tell_struck(id, what, &with);
+                    continue;
+                }
                 Came3::Moment(moment, strong, at) => {
                     let play = super::moments::Play {
                         at: self.world.heard_at3(at),
@@ -699,28 +704,19 @@ impl Context {
             if !swing.insert(strike.what) {
                 continue;
             }
-            self.told.push((
-                strike.by,
-                Told {
-                    event: "Struck",
-                    carries: Carried::EntityAnd {
-                        entity: strike.what,
-                        state: "Hitbox",
-                        name: strike.hitbox.clone(),
-                    },
-                },
-            ));
-            self.told.push((
-                strike.what,
-                Told {
-                    event: "StruckBy",
-                    carries: Carried::EntityAnd {
-                        entity: strike.by,
-                        state: "Hitbox",
-                        name: strike.hitbox,
-                    },
-                },
-            ));
+            self.tell_struck(strike.by, strike.what, &strike.hitbox);
+        }
+    }
+
+    /// Tells `by` and `what` that one struck the other with its hitbox `with`.
+    fn tell_struck(&mut self, by: EntityId, what: EntityId, with: &str) {
+        for (event, whose, entity) in [("Struck", by, what), ("StruckBy", what, by)] {
+            let carries = Carried::EntityAnd {
+                entity,
+                state: "Hitbox",
+                name: with.to_string(),
+            };
+            self.told.push((whose, Told { event, carries }));
         }
     }
 }

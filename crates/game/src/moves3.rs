@@ -3,10 +3,11 @@
 //! code turns. One place says how a skeleton stands at any moment, in layers,
 //! each free to change what the one before it said.
 
-use crate::animation_is::{Facts, MomentAt};
-use crate::in3d::{Known3, V3};
+use crate::animation_is::{Facts, MomentAt, Own};
+use crate::in3d::{Known3, Place3, V3, along};
 use crate::kinds::Kind;
 use crate::mixes::{Mix, Number, Plays};
+use crate::strikes3::Swinging;
 use crate::world::{EntityId, World};
 use models::{Animation, Model, Pose, Rows, Skeleton};
 use serde::{Deserialize, Serialize};
@@ -123,6 +124,8 @@ pub enum Came3 {
     Heard(String),
     /// A moment, by its file's key, how strong and where in the level.
     Moment(String, f32, V3),
+    /// Something struck, and what with.
+    Struck(EntityId, String),
 }
 
 /// An animation being played.
@@ -229,6 +232,9 @@ pub struct Playing3 {
     /// How fast it goes, to its right, up and ahead, evened out a little.
     #[serde(skip_serializing_if = "is_still")]
     moving: V3,
+    /// What it strikes with now.
+    #[serde(skip)]
+    swinging: Vec<Swinging>,
     /// The game's own numbers its mixes go by, by their names.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     own: BTreeMap<String, f32>,
@@ -247,6 +253,7 @@ impl Default for Playing3 {
             speed: 1.0,
             was: None,
             moving: [0.0; 3],
+            swinging: Vec::new(),
             own: BTreeMap::new(),
         }
     }
@@ -258,15 +265,19 @@ struct Went {
     animation: String,
     spells: [[f32; 2]; 2],
     ended: bool,
+    /// Where it is now, in seconds of its file.
+    time: f32,
     /// All of the model plays it, not some bones.
     whole: bool,
 }
 
 impl Went {
     /// What `went` by of what `plays`, of the animation most is seen of in a mix.
-    fn of(plays: &Plays<'_>, went: ([[f32; 2]; 2], bool), whole: bool) -> Option<Self> {
+    fn of(plays: &Plays<'_>, at: f32, went: ([[f32; 2]; 2], bool), whole: bool) -> Option<Self> {
         let own = plays.most()?;
         let (spells, ended) = went;
+        let from = own.part()[0];
+        let time = from + plays.time(at);
         let spells = match plays {
             Plays::One(_) => spells,
             Plays::Mix(_) => {
@@ -287,6 +298,7 @@ impl Went {
             animation: own.name.to_string(),
             spells,
             ended,
+            time,
             whole,
         })
     }
@@ -355,7 +367,7 @@ impl Playing3 {
             let pace = plays.pace(going) * speed;
             let by = play.go_on(seconds, pace, plays.long(), plays.round());
             if n == last {
-                went.extend(Went::of(&plays, by, true));
+                went.extend(Went::of(&plays, play.at, by, true));
             }
         }
         // Nothing's seen of those under one that's all the way in.
@@ -378,7 +390,7 @@ impl Playing3 {
                 return over.play.share > 0.0;
             }
             over.play.ease_on(seconds);
-            went.extend(Went::of(&plays, (spells, ended), false));
+            went.extend(Went::of(&plays, over.play.at, (spells, ended), false));
             if !ended && !plays.round() {
                 // Played once, it has eased out as it ends.
                 let left = (plays.long() - over.play.at) / pace.max(1.0e-3);
@@ -778,14 +790,59 @@ impl World {
             playing.was = self.place3(id).map(|place| place.at);
             playing.goes(going, seconds);
             let went = playing.go_on(&known, seconds);
+            let share = playing.plays.last().map_or(1.0, Play::seen);
+            let mut swinging = std::mem::take(&mut playing.swinging);
             if let Some(there) = self.playing3(id) {
                 *there = playing;
             }
+            let own = went
+                .iter()
+                .filter_map(|w| Some((known.own(&w.animation)?, w.time)));
+            let own: Vec<(Own<'_>, f32)> = own.collect();
+            for (what, with) in self.strikes3(id, &known, &own, &mut swinging) {
+                all.push((id, Came3::Struck(what, with)));
+            }
             for went in went {
+                self.lead3(id, &known, &went, share, seconds);
                 self.came_to(id, &known, &went, &mut all);
+            }
+            if let Some(playing) = self.playing3(id).filter(|_| !swinging.is_empty()) {
+                playing.swinging = swinging;
             }
         }
         all
+    }
+
+    /// Moves the body of the model `id` along as far as what `went` by of an
+    /// animation that does so carries it, by the `share` that's seen of it: its
+    /// character, or itself.
+    fn lead3(&mut self, id: EntityId, known: &Known3, went: &Went, share: f32, seconds: f32) {
+        let own = known.own(&went.animation);
+        let own = own.filter(|own| went.whole && own.is.moves_body && own.facts.travels.is_some());
+        let Some((own, place)) = own.zip(self.place3(id)) else {
+            return;
+        };
+        let long = own.long();
+        let by = went.spells.iter().fold([0.0; 3], |all, spell| {
+            let by = own.carries(spell.map(|at| at.min(long)));
+            along(all, by, share)
+        });
+        let by = place.turn.turn(by.map(|v| v * place.size));
+        let mut on = Some(id);
+        while let Some(at) = on {
+            let character = self.get_mut(at).and_then(|e| e.in3d.as_mut());
+            if let Some(character) = character.and_then(|is| is.character.as_mut()) {
+                let goes = character.going.get_or_insert_default();
+                goes.led = Some(by.map(|v| v / seconds.max(1.0e-6)));
+                return;
+            }
+            on = self.get(at).and_then(|entity| entity.parent());
+        }
+        let to = Place3 {
+            at: along(place.at, by, 1.0),
+            ..place
+        };
+        self.put3(id, &to);
     }
 
     /// Adds what `id` came to in what `went` by of an animation.

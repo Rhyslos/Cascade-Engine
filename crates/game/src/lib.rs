@@ -91,6 +91,7 @@ pub mod skeletons;
 pub mod solid3;
 pub mod starting;
 pub mod strands;
+pub mod strikes3;
 pub mod tables;
 pub mod tables_text;
 pub mod tanks3;

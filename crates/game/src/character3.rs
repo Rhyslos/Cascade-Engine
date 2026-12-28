@@ -185,6 +185,10 @@ pub struct Goes3 {
     pub low: bool,
     /// It climbs out of the water.
     pub climbs: bool,
+    /// How fast an animation that moves its body has it go this tick, in place of
+    /// what it would do.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub led: Option<V3>,
 }
 
 impl Default for Goes3 {
@@ -206,6 +210,7 @@ impl Default for Goes3 {
             dived: false,
             low: false,
             climbs: false,
+            led: None,
         }
     }
 }
@@ -223,9 +228,12 @@ impl Goes3 {
         for speed in [&mut self.moving, &mut self.drift, &mut self.pushed] {
             *speed = by(Way::of(*speed)).three();
         }
+        self.led = self.led.map(|led| by(Way::of(led)).three());
     }
 }
 
+/// An animation that takes its body up or down faster than this carries it.
+const RISES: f32 = 0.05;
 /// Seconds long enough ago to count for nothing.
 const LONG_AGO: f32 = 1.0e6;
 /// How deep it's in water, of its height, before it swims, and how deep before
@@ -447,6 +455,23 @@ impl Character3 {
         }
         let pushed = Way::of(now.pushed);
         let moving = Way::of(now.moving);
+        let led = now.led.take().map(Way::of);
+        if let Some(led) = led.filter(|led| led.y.abs() > RISES) {
+            // Up a ladder or over a wall: nothing pulls it down meanwhile.
+            now.moving = led.three();
+            (now.drift, now.pushed) = ([0.0; 3], [0.0; 3]);
+            (now.rising, now.since_press) = (false, LONG_AGO);
+            self.going = Some(now);
+            return Steps {
+                speed: led,
+                wants: Way::ZERO,
+                swims: false,
+                flies: true,
+                low: now.low,
+                leaves: true,
+                jumped: false,
+            };
+        }
         if self.flies {
             let level = v3(asks.looks.x, 0.0, asks.looks.z);
             let side = asks.across - level * (asks.ahead / level.length().max(1.0e-6));
@@ -546,6 +571,9 @@ impl Character3 {
             change = change.min(quickest) * (grip / SLIPPERY).max(0.02);
         }
         let level = toward(v3(moving.x, 0.0, moving.z), wants, change);
+        // An animation that moves its body says where it goes, and which way it
+        // faces.
+        let (level, wants) = led.map_or((level, wants), |led| (v3(led.x, 0.0, led.z), Way::ZERO));
         // What it was pushed by fades, whatever it does itself.
         now.pushed = toward(pushed, Way::ZERO, PUSH_FADE * seconds).three();
         let mut up = if grounded && !now.rising {

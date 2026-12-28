@@ -674,3 +674,40 @@ fn it_sprints_while_the_keys_held_and_a_load_slows_it() {
     let heavy = pace_of(&["W"], Some(1.5));
     assert!(light > 4.8 && (heavy - 2.0).abs() < 0.1, "{light} {heavy}");
 }
+
+#[test]
+fn an_animation_leads_it_across_and_up_and_no_wall_lets_it_through() {
+    let led = |by: V3, wall: bool| {
+        let mut game = Game::new([0.0; 3]);
+        if wall {
+            let wall = solid(Is3::Box, [4.0, 3.0, 0.5], [0.0, 0.0, 1.5]);
+            add(&mut game.world, "Wall", wall);
+        }
+        game.ticks(10);
+        for _ in 0..60 {
+            let is = game
+                .world
+                .get_mut(game.hero)
+                .unwrap()
+                .in3d
+                .as_mut()
+                .unwrap();
+            let going = &mut is.character.as_mut().unwrap().going;
+            going.get_or_insert_default().led = Some(by);
+            game.tick();
+        }
+        let place = game.world.place3(game.hero).unwrap();
+        assert!(place.turn.0[2][2] > 0.999, "it faces as it did");
+        place.at
+    };
+    let at = led([0.0, 0.0, 2.0], false);
+    assert!((at[2] - 2.0).abs() < 0.02 && at[1].abs() < 0.02, "{at:?}");
+    assert!((led([0.0, 0.0, -2.0], false)[2] + 2.0).abs() < 0.02);
+    let at = led([0.0, 0.0, 2.0], true);
+    assert!(at[2] < 1.0, "{at:?}");
+    let at = led([0.0, 1.5, 0.2], false);
+    assert!(
+        (at[1] - 1.5).abs() < 0.03,
+        "up, with nothing pulling: {at:?}"
+    );
+}

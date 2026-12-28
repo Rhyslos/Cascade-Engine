@@ -350,6 +350,7 @@ impl ModelFiles {
     pub(super) fn names(&mut self, library: &Library) -> (Vec<(String, Vec<String>)>, ClipNames) {
         let mut bones: Vec<(String, Vec<String>)> = Vec::new();
         let (mut animations, mut events) = (BTreeSet::new(), BTreeSet::new());
+        let mut hitboxes = BTreeSet::new();
         let entries = library.entries().iter();
         for entry in entries.filter(|e| e.kind == crate::library::Kind::Model) {
             let Some(id) = entry.id else {
@@ -383,6 +384,7 @@ impl ModelFiles {
                 if own.1.contains(in_file) {
                     animations.insert(is.called(key).to_string());
                     events.extend(is.heard().map(str::to_string));
+                    hitboxes.extend(is.strikes.iter().map(|strike| strike.name.clone()));
                 }
             }
             let name = super::code_cards::game_name(entry.stem());
@@ -394,6 +396,7 @@ impl ModelFiles {
         let all = ClipNames {
             clips: animations.into_iter().collect(),
             events: events.into_iter().collect(),
+            hitboxes: hitboxes.into_iter().collect(),
             ..ClipNames::default()
         };
         (bones, all)

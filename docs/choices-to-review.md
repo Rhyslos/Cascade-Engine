@@ -1489,3 +1489,6 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **A new mix starts with the animations that stand, walk and run,** each at the speed its feet say. *Alternative:* empty.
 - **A mix can go by a field of the game's own,** `Hero.aims`, read each tick, so code only sets its field. *Alternative:* a call for each number.
 - **Moments and what code hears in a mix are of the one most is seen of.** *Alternative:* of all of them, which doubles every step.
+- **What a swing strikes with is a straight blade from a bone,** as thick as said, dragged by its end on the stage, and swept between two ticks so a quick one misses nothing. *Alternative:* shapes of any kind on a bone.
+- **A strike hits everything on every layer but its own family,** each once a swing, and code hears `Struck` and `StruckBy` as in 2D. *Alternative:* only a layer chosen first.
+- **An animation that moves its body** (a climb, a roll) says where its character goes while it's played: walls still stop it, nothing pulls it down as it climbs, and it doesn't turn to face the way it goes. *Alternative:* the keys still count too.
