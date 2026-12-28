@@ -1016,3 +1016,53 @@ end
     assert_eq!(states[6], ["Running", "Waving"]);
     assert_eq!(states[22][0], "Standing");
 }
+
+#[test]
+fn code_fastens_a_thing_to_a_bone_and_lets_go_of_it() {
+    let (mut world, hero) = crate::moves3::tests::hero("Idle");
+    let sword = add(&mut world, "Sword", In3d::at([40.0, 0.0, 0.0]));
+    world.set_parent(sword, Some(hero)).unwrap();
+    let names = Names {
+        bones: vec![(
+            "Hero".into(),
+            vec!["Hips".into(), "Chest".into(), "Arm".into()],
+        )],
+        ..names()
+    };
+    let source = "import Entity, Bone from \"game\";
+
+module Own {
+    int tick: 0;
+    Entity sword: nothing;
+    init { sword: entity.children()[0]; }
+    update {
+        tick +: 1;
+        is tick == 1? then { entity.fasten(sword, Bone.Hero.Arm, [0, 1, 0]); }
+        is tick == 3? then { print(sword.parent == entity, sword.position.y); entity.unfasten(sword); }
+        is tick == 5? then { print(sword.parent == nothing, sword.position); }
+    }
+}
+end
+";
+    let (no, empty): (&[_], &[_]) = (&[], &[]);
+    let bridge = Bridge::cas_with_tables(
+        source,
+        "own.cas",
+        1,
+        no,
+        Default::default(),
+        &[],
+        &names,
+        empty,
+        &[],
+    );
+    let mut bridge = bridge.unwrap_or_else(|e| panic!("{e}"));
+    bridge.put_on(hero, "Own");
+    let mut devices = Devices::default();
+    for tick in 1..=6 {
+        let frame = devices.sample(&Actions::default());
+        bridge.tick(&mut world, &frame, tick).unwrap();
+    }
+    let said = bridge.take_printed().concat();
+    assert_eq!(said, "true 1.0true [5.0, 4.0, 0.0]", "{said}");
+}

@@ -953,6 +953,7 @@ impl Editor {
         }
         self.world.set_shells(&self.models.shells);
         self.keep_pages();
+        self.world.follow_bones3();
     }
 
     /// Whether the model `id` is on the graphics card as its file is.
@@ -979,6 +980,7 @@ impl Editor {
         }
         self.world.set_shells(&self.models.shells);
         self.keep_pages();
+        self.world.follow_bones3();
     }
 
     /// Lets go of the models on the graphics card that the level, a new one,

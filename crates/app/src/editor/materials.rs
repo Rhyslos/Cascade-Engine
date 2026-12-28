@@ -240,6 +240,34 @@ pub(super) fn made_of_problems(world: &World, choices: &[(String, String)]) -> V
     found
 }
 
+/// What in a 3D level is fastened to a bone that isn't there.
+pub(super) fn bone_problems(world: &World) -> Vec<Problem> {
+    let fastened = world.having(game::kinds::Kind::OnBone3).into_iter();
+    fastened
+        .filter_map(|id| {
+            let bone = &world.in3d(id)?.bone;
+            let model = world.get(id)?.parent();
+            let known = model.and_then(|model| world.known3(model));
+            // One whose model's still being read may have it.
+            let shows = model.and_then(|model| world.in3d(model)?.model.as_ref());
+            let is_read = known.is_some() || shows.is_none();
+            let moves = known.and_then(|known| known.moves.as_ref());
+            if !is_read || moves.is_some_and(|moves| moves.bone(bone).is_some()) {
+                return None;
+            }
+            let name = world.get(id)?.name.clone();
+            Some(Problem {
+                weight: Weight::Warning,
+                words: format!(
+                    "{name} is fastened to the bone {bone}, which what it's under doesn't have: choose another on its Place card."
+                ),
+                place: name,
+                cause: Cause::Entity(id),
+            })
+        })
+        .collect()
+}
+
 /// The models in a 3D level that start in an animation theirs hasn't got.
 pub(super) fn animation_problems(world: &World) -> Vec<Problem> {
     let shown = world.having(game::kinds::Kind::Model3).into_iter();

@@ -117,6 +117,7 @@ use std::time::Duration;
 pub const CALLS: &[&str] = &[
     // Entities.
     "entities",
+    "fasten3",
     "find",
     "exists",
     "name",
@@ -281,6 +282,7 @@ pub const CALLS: &[&str] = &[
     "joined_to",
     "join_again",
     "join_to",
+    "unfasten3",
     "unjoin",
     "joint_now",
     "carry",

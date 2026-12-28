@@ -63,6 +63,8 @@ pub enum Kind {
     Shape3,
     /// A model in a 3D level.
     Model3,
+    /// Something fastened to a bone of a 3D model.
+    OnBone3,
     /// Ground of hills in a 3D level.
     Ground3,
     /// An area in a 3D level.
@@ -81,7 +83,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in order.
-    const ALL: [Kind; 30] = [
+    const ALL: [Kind; 31] = [
         Kind::Clips,
         Kind::Zone,
         Kind::Projectile,
@@ -105,6 +107,7 @@ impl Kind {
         Kind::Breaks,
         Kind::Shape3,
         Kind::Model3,
+        Kind::OnBone3,
         Kind::Ground3,
         Kind::Area3,
         Kind::Collider3,
@@ -139,6 +142,7 @@ impl Kind {
             Kind::Area => entity.zone.as_ref().is_some_and(|z| z.area.is_some()),
             Kind::Trace => entity.trace.is_some(),
             Kind::Shape3 => entity.in3d.as_ref().is_some_and(|i| i.shape.is_some()),
+            Kind::OnBone3 => entity.in3d.as_ref().is_some_and(|i| !i.bone.is_empty()),
             Kind::Model3 => entity.in3d.as_ref().is_some_and(|i| i.model.is_some()),
             Kind::Ground3 => entity.in3d.as_ref().is_some_and(|i| i.ground.is_some()),
             Kind::Area3 => entity.in3d.as_ref().is_some_and(|i| i.area.is_some()),

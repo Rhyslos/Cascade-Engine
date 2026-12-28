@@ -575,6 +575,9 @@ impl Bodies3 {
             .filter_map(|id| {
                 let (is, stands) = world.in3d(id).zip(world.place3(id))?;
                 let collider = is.collider.as_ref().filter(|c| !c.off)?;
+                if world.is_fastened3(id) {
+                    return None;
+                }
                 let own = straight.inside(&stands);
                 let is = match &is.shape {
                     _ if is.broken.is_some() => As3::Bit(is.broken.clone()?),
@@ -893,7 +896,7 @@ impl Bodies3 {
         if self.known.get(&owner).is_some_and(|k| k.walks.is_some()) {
             self.forget(owner);
         }
-        if is.body.as_ref().is_some_and(|b| b.off) {
+        if is.body.as_ref().is_some_and(|b| b.off) || world.is_fastened3(owner) {
             self.forget(owner);
             return;
         }
