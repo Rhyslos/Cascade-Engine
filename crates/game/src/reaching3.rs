@@ -81,6 +81,8 @@ pub struct Limbs {
     pub head: Option<usize>,
     /// Where each bone is with nothing done to it.
     pub rest: Vec<Rows>,
+    /// Some of its skin's corners, each by the bone it's on and where it is then.
+    pub skin: Vec<(u16, V3)>,
 }
 
 impl Limbs {
@@ -95,6 +97,7 @@ impl Limbs {
             feet: crate::animation_is::feet_of(skeleton),
             head: head.or(neck),
             rest: skeleton.places(&skeleton.rest()),
+            skin: Vec::new(),
         }
     }
 
@@ -182,7 +185,7 @@ enum End {
 }
 
 /// `v` turned by `by`.
-fn turned(by: Spin, v: V3) -> V3 {
+pub(crate) fn turned(by: Spin, v: V3) -> V3 {
     let [x, y, z, w] = by;
     let axis = [x, y, z];
     let once = cross(axis, v);
@@ -191,7 +194,7 @@ fn turned(by: Spin, v: V3) -> V3 {
 }
 
 /// `v` one unit long, or `or` for one with no length.
-fn unit(v: V3, or: V3) -> V3 {
+pub(crate) fn unit(v: V3, or: V3) -> V3 {
     let long = length(v);
     if long > 1.0e-6 {
         v.map(|n| n / long)
@@ -201,12 +204,12 @@ fn unit(v: V3, or: V3) -> V3 {
 }
 
 /// `v` without what of it goes along `way`, which is one unit long.
-fn across(v: V3, way: V3) -> V3 {
+pub(crate) fn across(v: V3, way: V3) -> V3 {
     along(v, way, -dot(v, way))
 }
 
 /// The shortest turn from the way `a` to the way `b`, each one unit long.
-fn swing(a: V3, b: V3) -> Spin {
+pub(crate) fn swing(a: V3, b: V3) -> Spin {
     let alike = dot(a, b);
     if alike < -0.9999 {
         // Right round, about anything square to it.
@@ -399,6 +402,11 @@ impl Reaching3 {
     /// Whether there's nothing of it to keep in a saved game.
     pub(crate) fn is_passing(&self) -> bool {
         self.reaches.is_empty() && self.watch.is_none()
+    }
+
+    /// What share of the last tick ago `late` seconds ago is.
+    pub(crate) fn ago(&self, late: f32) -> f32 {
+        (late / self.seconds.max(1.0e-6)).clamp(0.0, 1.0)
     }
 
     /// Whether nothing of it's seen, and nothing's to come.
@@ -811,6 +819,7 @@ impl World {
                 playing.reaching = Some(reaching);
             }
         }
+        self.see_all_limbs3();
         self.hang3();
     }
 
@@ -976,4 +985,4 @@ fn needs(leg: Limb, places: &[Rows], high: f32) -> f32 {
 
 #[cfg(test)]
 #[path = "reaching3_tests.rs"]
-mod tests;
+pub(crate) mod tests;

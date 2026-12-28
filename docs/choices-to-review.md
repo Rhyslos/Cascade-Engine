@@ -1506,3 +1506,8 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **`entity.watch(place)` turns the head and not the body,** 70° to each side and 45° up and down; what's behind isn't looked at. It's not called `lookAt`, which sounds as if all of it turned. *Alternative:* limits of its own on each model's page.
 - **What a hand holds is a place on the thing,** a child entity that says Held by, so each rifle knows where it's held and nothing's set on each soldier. *Alternative:* a list on the model.
 - **`entity.reachFor(bone, place)` works for any bone with two over it that bend,** hands, feet and tails alike, and stretches towards what's too far. *Alternative:* hands only.
+- **Any model with bones can go limp with nothing set up:** where it's cut, how thick each limb is and how it bends are worked out from its skin and its bones' names. Knees fold back and elbows ahead. *Alternative:* limbs drawn by hand for each model first.
+- **Limbs that are into each other as the model's made never meet,** and the rest do, so an arm rests on a chest and nothing flies apart. *Alternative:* none of them meet, which has legs go through each other.
+- **All of someone's limbs weigh what their character does.** *Alternative:* what so much water would.
+- **`entity.getUp( … )` says no where there's no room to stand,** and they lie on, so code can ask again. It takes two animations, for lying on the back and on the front. *Alternative:* standing up into the table.
+- **Someone all limp keeps the pose of their animation in what has no limb of its own,** such as fingers, as it was when they fell. *Alternative:* fingers that go limp too, for four times the work.

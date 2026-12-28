@@ -147,7 +147,7 @@ What fails gets one more try, four hours at most. The project lead chose our own
 
 These two wait for the pose, and come after 27 to 29 ([3d-tools-plan.md](3d-tools-plan.md), part three).
 
-25. **Limp,** and back on their feet.
+25. ✅ **Limp,** and back on their feet.
 26. **From a skeleton in one press;** hair and tails.
 
 ### Milestone 9: finished (11 to 16 h)

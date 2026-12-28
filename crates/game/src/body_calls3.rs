@@ -41,7 +41,7 @@ impl World {
     }
 
     /// Whether `id` is moved by a ready-made character.
-    fn is_character3(&self, id: EntityId) -> bool {
+    pub(crate) fn is_character3(&self, id: EntityId) -> bool {
         self.in3d(id).is_some_and(|is| is.character.is_some())
     }
 

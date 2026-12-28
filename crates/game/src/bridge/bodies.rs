@@ -1069,7 +1069,9 @@ impl Context {
         let skeletons = &self.skeletons;
         let of = |file: &str| skeletons.get(file).map(|(_, skeleton)| skeleton);
         self.world.hold_limbs(&of, time, self.per_unit);
+        self.world.hold_limbs3(seconds);
         let (moved, happened) = self.world.step_bodies(seconds, self.per_unit);
+        self.world.follow_limbs3(seconds);
         self.changed.extend(moved);
         let limp = self.world.follow_limbs(&of, time, seconds, self.per_unit);
         self.changed.extend(limp);

@@ -118,6 +118,11 @@ pub const CALLS: &[&str] = &[
     // Entities.
     "entities",
     "fasten3",
+    "go_limp3",
+    "stagger3",
+    "get_up3",
+    "is_limp3",
+    "limb3",
     "find",
     "watch3",
     "reach_for3",

@@ -13,6 +13,7 @@ use crate::hills::Brush;
 use crate::in3d::{In3d, Place3, Turn3, V3, along, length};
 use crate::joints::{Is, Joint};
 use crate::joints3::About;
+use crate::limp::Which;
 use crate::solid3::Going3;
 use crate::world::{EntityId, World};
 use cas::mlua::{self, Lua};
@@ -298,6 +299,22 @@ const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes in
     method reachFor(Bone bone, Vector3 place, Rotation turn: nothing) { }
     -- Has it go back to how it's played.
     method stopReaching(Bone bone) { }
+    -- Gives all its bones over to the physics: it falls down limp, from the pose and speed it has.
+    -- Stiff, from 0 to 1, is how much it pulls back towards its animation.
+    method goLimp(float stiff: 0) { }
+    -- Has one bone, and what hangs from it, go limp while the rest goes on: an arm, a tail.
+    method loosen(Bone bone, float stiff: 0) { }
+    -- Knocks a bone back, as a hit does: it and those round it bend with the blow, and go back to
+    -- the animation in so many seconds.
+    method stagger(Bone bone, Vector3 blow, float seconds: 0.6) { }
+    -- Has its limp bones go back to its animation over so many seconds, on its feet where it lies:
+    -- with the first animation if it lies on its back, and the second on its front. It says no, and
+    -- lies on, where there's no room to stand.
+    method bool getUp(float seconds: 0.5, Animation onBack: nothing, Animation onFront: nothing) { return false; }
+    -- Whether any of its bones are limp.
+    method bool isLimp() { return false; }
+    -- A limp bone's body, to knock or hold it by, or nothing while it isn't limp.
+    method Entity limb(Bone bone) { return nothing; }
     -- Turns a bone, in degrees about the model's own right, up and forward, from however its
     -- animation has it, and keeps it so: nothing hands it back.
     method turnBone(Bone bone, Rotation turn) { }
@@ -947,6 +964,28 @@ return {
 		end,
 		stopReaching = function(e, bone)
 			check(engine.stop_reaching3(ids[e], boned(bone, "entity.stopReaching( … )")))
+		end,
+		goLimp = function(e, stiff)
+			check(engine.go_limp3(ids[e], nil, stiff or 0))
+		end,
+		loosen = function(e, bone, stiff)
+			check(engine.go_limp3(ids[e], boned(bone, "entity.loosen( … )"), stiff or 0))
+		end,
+		stagger = function(e, bone, blow, seconds)
+			local x, y, z = needs(blow, "entity.stagger( … )", STRENGTH)
+			check(engine.stagger3(ids[e], boned(bone, "entity.stagger( … )"), x, y, z, seconds or 0.6))
+		end,
+		getUp = function(e, seconds, onBack, onFront)
+			local back = if onBack == nil then nil else V.option_path(onBack)
+			local front = if onFront == nil then nil else V.option_path(onFront)
+			return engine.get_up3(ids[e], seconds or 0.5, back, front)
+		end,
+		isLimp = function(e)
+			return engine.is_limp3(ids[e])
+		end,
+		limb = function(e, bone)
+			local id = engine.limb3(ids[e], boned(bone, "entity.limb( … )"))
+			return if id == nil then nil else E.entity(id)
 		end,
 		turnBone = function(e, bone, turn)
 			local path = boned(bone, "entity.turnBone( … )")
@@ -1794,6 +1833,56 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         context(lua, |context| {
             let id = from_number(&context.world, id)?;
             context.world.stop_reaching3(id, last_of(&bone)).err()
+        })
+    });
+    call!(lua, engine, "go_limp3", |lua,
+                                    (id, bone, stiff): (
+        f64,
+        Option<String>,
+        f32
+    )| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            let which = bone.as_deref().map(last_of);
+            let which = which.map_or(Which::All, Which::From);
+            c.world.go_limp3(id, which, stiff, None).err()
+        })
+    });
+    call!(lua, engine, "stagger3", |lua,
+                                    (id, bone, x, y, z, over): (
+        f64,
+        String,
+        f32,
+        f32,
+        f32,
+        f32
+    )| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            c.world.stagger3(id, last_of(&bone), [x, y, z], over).err()
+        })
+    });
+    call!(lua, engine, "get_up3", |lua,
+                                   (id, over, back, front): (
+        f64,
+        f32,
+        Option<String>,
+        Option<String>
+    )| {
+        context(lua, |c| {
+            let animations = [&back, &front].map(|name| name.as_deref().map(last_of));
+            from_number(&c.world, id).is_some_and(|id| c.world.get_up3(id, over, animations))
+        })
+    });
+    call!(lua, engine, "is_limp3", |lua, id: f64| {
+        context(lua, |c| {
+            from_number(&c.world, id).is_some_and(|id| c.world.is_limp3(id))
+        })
+    });
+    call!(lua, engine, "limb3", |lua, (id, bone): (f64, String)| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            c.world.limb3(id, last_of(&bone)).map(to_number)
         })
     });
     call!(lua, engine, "turn_bone3", |lua,

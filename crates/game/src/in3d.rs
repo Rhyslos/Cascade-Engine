@@ -1010,6 +1010,10 @@ pub struct In3d {
     /// fastened to another: empty for none.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub held_by: String,
+    /// What it's solid as, for a limb of someone limp: made and let go as they
+    /// are, and never kept.
+    #[serde(skip)]
+    pub limb: Option<Box<crate::limp3::Limb3>>,
     /// Its shape, if it has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shape: Option<Shape3>,
@@ -1071,6 +1075,7 @@ impl In3d {
             size: 1.0,
             bone: String::new(),
             held_by: String::new(),
+            limb: None,
             shape: None,
             model: None,
             broken: None,

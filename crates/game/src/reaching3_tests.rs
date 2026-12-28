@@ -13,7 +13,7 @@ const TICK: f32 = 1.0 / 60.0;
 
 /// Someone two metres tall with straight legs and arms: hips one up, knees half
 /// of that, feet a tenth.
-fn body() -> Moves3 {
+pub(crate) fn body() -> Moves3 {
     let bone = |name: &str, on: Option<usize>, at: V3| Bone {
         name: name.into(),
         on,
@@ -63,7 +63,7 @@ fn body() -> Moves3 {
 }
 
 /// A level with them in it.
-fn hero(place: V3) -> (World, EntityId) {
+pub(crate) fn hero(place: V3) -> (World, EntityId) {
     let mut world = World::default();
     let floor = [[0.0; 3], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]];
     let known = Known3 {
@@ -87,17 +87,17 @@ fn hero(place: V3) -> (World, EntityId) {
     (world, id)
 }
 
-fn add(world: &mut World, is: In3d) -> EntityId {
+pub(crate) fn add(world: &mut World, is: In3d) -> EntityId {
     let id = world.spawn("One", Transform::default());
     world.get_mut(id).unwrap().in3d = Some(Box::new(is));
     id
 }
 
-fn near(a: V3, b: V3, by: f32) -> bool {
+pub(crate) fn near(a: V3, b: V3, by: f32) -> bool {
     length(along(a, b, -1.0)) < by
 }
 
-fn bone(world: &World, id: EntityId, name: &str) -> V3 {
+pub(crate) fn bone(world: &World, id: EntityId, name: &str) -> V3 {
     world.bone_place3(id, name).unwrap()
 }
 
