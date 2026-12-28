@@ -2,6 +2,7 @@
 //! sky, fog, a grid lying in the level and a line round what's picked.
 
 use crate::eye::{Eye, V3, Width, along, cross, dot, unit};
+use crate::lamps::{self, Lamp};
 use crate::{FORMAT, Target};
 use bytemuck::{Pod, Zeroable};
 
@@ -269,7 +270,7 @@ pub struct Scene {
 }
 
 /// A colour as it's written, as light.
-fn light([r, g, b]: [f32; 3], bright: f32) -> [f32; 4] {
+pub(crate) fn light([r, g, b]: [f32; 3], bright: f32) -> [f32; 4] {
     let one = |c: f32| {
         let c = c.clamp(0.0, 1.0);
         bright
@@ -385,6 +386,8 @@ struct Hooks {
     picture: wgpu::Texture,
     /// The world, and them.
     group: wgpu::BindGroup,
+    /// The same for each picture a lamp has, of the world as that sees it.
+    of_lamps: Vec<wgpu::BindGroup>,
 }
 
 /// What the card needs to draw in 3D, made once.
@@ -409,6 +412,19 @@ pub struct Solids {
     shadow_group: wgpu::BindGroup,
     /// How many dots the sun's picture is, each way.
     shadow_dots: u32,
+    /// The lamps, and which light which part of the picture.
+    lamps: [wgpu::Buffer; 2],
+    /// Those what's drawn is lit by.
+    lit: Vec<Lamp>,
+    /// Their pictures of what's round them, all on one; how wide each is, and what
+    /// they're of.
+    lamp_view: wgpu::TextureView,
+    lamp_dots: u32,
+    kept: lamps::Kept,
+    /// The world as each of those sees it.
+    lamp_worlds: Vec<wgpu::Buffer>,
+    /// Has a picture be of nothing again.
+    wipe: wgpu::RenderPipeline,
     meshes: Vec<Option<Loaded>>,
     skin_layout: wgpu::BindGroupLayout,
     /// The first is plain, for what has none.
@@ -603,11 +619,12 @@ fn instance_room(device: &wgpu::Device, count: usize) -> wgpu::Buffer {
     })
 }
 
-/// Room for `rows` rows of hooks on the card, in the group with the `world`.
+/// Room for `rows` rows of hooks on the card, in the group with the `world`, and
+/// with each of those `of_lamps`.
 fn hooks_room(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
-    world: &wgpu::Buffer,
+    (world, of_lamps): (&wgpu::Buffer, &[wgpu::Buffer]),
     rows: u32,
 ) -> Hooks {
     let picture = device.create_texture(&wgpu::TextureDescriptor {
@@ -625,21 +642,28 @@ fn hooks_room(
         view_formats: &[],
     });
     let view = picture.create_view(&wgpu::TextureViewDescriptor::default());
-    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("3D world"),
-        layout,
-        entries: &[
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: world.as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::TextureView(&view),
-            },
-        ],
-    });
-    Hooks { picture, group }
+    let group = |world: &wgpu::Buffer| {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("3D world"),
+            layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: world.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&view),
+                },
+            ],
+        })
+    };
+    let of_lamps = of_lamps.iter().map(&group).collect();
+    Hooks {
+        group: group(world),
+        of_lamps,
+        picture,
+    }
 }
 
 /// The ball round a box, and that of balls, each in the ways of `rows` as they
@@ -702,6 +726,9 @@ impl Solids {
                     1,
                     wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
                 ),
+                entry(2, UNIFORM),
+                entry(3, UNIFORM),
+                entry(4, read_as(wgpu::TextureSampleType::Depth)),
             ],
         );
         let mask = read_as(wgpu::TextureSampleType::Float { filterable: false });
@@ -812,6 +839,17 @@ impl Solids {
         };
         let world = buffer("3D world", std::mem::size_of::<Uniforms>() as u64);
         let shadow_view = texture(device, "shadows", [shadow_dots; 2], 1, DEPTH);
+        let lamp_dots = if without_a_card { 128 } else { 512 };
+        let lamp_wide = lamps::Kept::wide(lamp_dots);
+        let lamp_view = texture(device, "lamps' shadows", [lamp_wide; 2], 1, DEPTH);
+        let [lamps_size, cells_size] = lamps::Lighting::SIZES;
+        let lamp_buffers = [
+            buffer("lamps", lamps_size),
+            buffer("lamps' cells", cells_size),
+        ];
+        let lamp_worlds: Vec<wgpu::Buffer> = (0..lamps::MOST_TILES)
+            .map(|_| buffer("a lamp's world", std::mem::size_of::<Uniforms>() as u64))
+            .collect();
         let compares = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("shadows"),
             mag_filter: wgpu::FilterMode::Linear,
@@ -904,7 +942,8 @@ impl Solids {
                 None,
                 1,
             ),
-            hooks: hooks_room(device, &world_layout, &world, 1),
+            wipe: program("wipe", &[], "vs_all", None, &[], Some((true, Always)), 1),
+            hooks: hooks_room(device, &world_layout, (&world, &lamp_worlds), 1),
             world_layout,
             world,
             outline_colour: buffer("outline", 16),
@@ -921,8 +960,26 @@ impl Solids {
                         binding: 1,
                         resource: wgpu::BindingResource::Sampler(&compares),
                     },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: lamp_buffers[0].as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: lamp_buffers[1].as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: wgpu::BindingResource::TextureView(&lamp_view),
+                    },
                 ],
             }),
+            lamps: lamp_buffers,
+            lit: Vec::new(),
+            lamp_view,
+            lamp_dots,
+            kept: lamps::Kept::default(),
+            lamp_worlds,
             shadow_view,
             shadow_dots,
             meshes: Vec::new(),
@@ -1096,6 +1153,16 @@ impl Solids {
         }
     }
 
+    /// Has what's drawn from now on be lit by `lamps`, besides the sun.
+    pub fn light(&mut self, lamps: Vec<Lamp>) {
+        self.lit = lamps;
+    }
+
+    /// Whether what's drawn is lit by `lamps` already.
+    pub fn is_lit_by(&self, lamps: &[Lamp]) -> bool {
+        self.lit == lamps
+    }
+
     /// How long getting the last picture ready took, before the graphics
     /// card, in milliseconds.
     pub fn ready_ms(&self) -> f64 {
@@ -1134,7 +1201,12 @@ impl Solids {
         let most = device.limits().max_texture_dimension_2d;
         if self.hooks.picture.height() < rows {
             let room = rows.next_power_of_two().min(most);
-            self.hooks = hooks_room(device, &self.world_layout, &self.world, room);
+            self.hooks = hooks_room(
+                device,
+                &self.world_layout,
+                (&self.world, &self.lamp_worlds),
+                room,
+            );
         }
         // Whole rows, the last one's end with nothing in it.
         let mut wide = std::borrow::Cow::Borrowed(hooks);
@@ -1158,8 +1230,8 @@ impl Solids {
         );
     }
 
-    /// Draws `solids` as `scene` has them seen, into `target`, those that bend
-    /// as `hooks` have them.
+    /// Draws `solids` as `scene` has them seen, in the light of the lamps last
+    /// [lit](Self::light), into `target`, those that bend as `hooks` have them.
     pub fn draw(
         &mut self,
         device: &wgpu::Device,
@@ -1171,6 +1243,7 @@ impl Solids {
     ) {
         let start = std::time::Instant::now();
         self.plain = scene.plain;
+        let mut kept = std::mem::take(&mut self.kept);
         let size = target.size();
         let sun = Sun::over(scene, self.shadow_dots);
         let sides = sides(&scene.eye, size);
@@ -1217,6 +1290,76 @@ impl Solids {
                 (look(solid), n..n + 1)
             })
             .collect();
+
+        // What each lamp sees, drawn again only where that's changed.
+        let dots = self.lamp_dots;
+        let lighting = lamps::Lighting::over(&self.lit, &scene.eye, &sides, size, dots, &mut kept);
+        let mut round_lamps: Vec<(usize, Vec<Run>)> = Vec::new();
+        for (lamp, tiles) in &lighting.tiles {
+            let near = |at: V3, round: f32| {
+                let by = along(at, lamp.at, -1.0);
+                let far = lamp.reach + round;
+                dot(by, by) < far * far
+            };
+            let near: Vec<&(&Solid, V3, f32)> = all
+                .iter()
+                .filter(|(s, at, round)| s.shades && near(*at, *round) && !is_clear(s))
+                .collect();
+            for tile in tiles {
+                let from = list.len();
+                let mut runs: Vec<Run> = Vec::new();
+                let mut bent: Vec<&[Rows]> = Vec::new();
+                for (solid, at, round) in &near {
+                    if !tile
+                        .sides
+                        .iter()
+                        .all(|(way, off)| dot(*way, *at) + off >= -round)
+                    {
+                        continue;
+                    }
+                    let n = list.len() as u32;
+                    list.push(Instance::of(solid));
+                    match runs.last_mut() {
+                        Some((is, range)) if *is == look(solid) => range.end = n + 1,
+                        _ => runs.push((look(solid), n..n + 1)),
+                    }
+                    bent.extend(self.hooks_of(solid, hooks));
+                }
+                let looks: Vec<[usize; 4]> = runs
+                    .iter()
+                    .map(|((mesh, wears, _), range)| {
+                        [mesh.0, wears.map_or(0, |w| w.0 + 1), range.len(), 0]
+                    })
+                    .collect();
+                // Which hooks they start at makes no difference, what those say does.
+                let stand: Vec<Instance> = list[from..]
+                    .iter()
+                    .map(|own| Instance { hooks: 0, ..*own })
+                    .collect();
+                let mut what: Vec<&[u8]> = vec![
+                    bytemuck::bytes_of(&tile.clip),
+                    bytemuck::cast_slice(&looks),
+                    bytemuck::cast_slice(&stand),
+                ];
+                what.extend(
+                    bent.iter()
+                        .map(|rows| bytemuck::cast_slice::<Rows, u8>(rows)),
+                );
+                if kept.is_old(tile.n, &what) {
+                    let world = Uniforms {
+                        sun_clip: tile.clip,
+                        ..Uniforms::zeroed()
+                    };
+                    queue.write_buffer(&self.lamp_worlds[tile.n], 0, bytemuck::bytes_of(&world));
+                    round_lamps.push((tile.n, runs));
+                } else {
+                    list.truncate(from);
+                }
+            }
+        }
+        self.kept = kept;
+        queue.write_buffer(&self.lamps[0], 0, lighting.lamps());
+        queue.write_buffer(&self.lamps[1], 0, lighting.cells());
 
         let bytes: &[u8] = bytemuck::cast_slice(&list);
         if self.instances.size() < bytes.len() as u64 {
@@ -1287,6 +1430,24 @@ impl Solids {
                 });
             },
         );
+        if !round_lamps.is_empty() {
+            let mut attachment = depth(&self.lamp_view, wgpu::StoreOp::Store);
+            attachment.depth_ops = Some(wgpu::Operations {
+                load: wgpu::LoadOp::Load,
+                store: wgpu::StoreOp::Store,
+            });
+            pass_over("lamps' shadows", &[], Some(attachment), &|pass| {
+                for (n, runs) in &round_lamps {
+                    let [x, y] = lamps::Kept::corner(*n, dots);
+                    pass.set_viewport(x as f32, y as f32, dots as f32, dots as f32, 0.0, 1.0);
+                    pass.set_scissor_rect(x, y, dots, dots);
+                    pass.set_pipeline(&self.wipe);
+                    pass.draw(0..3, 0..1);
+                    pass.set_bind_group(0, &self.hooks.of_lamps[*n], &[]);
+                    self.draw_worn(pass, runs, 1, |worn| &self.shadow[usize::from(worn.is_cut)]);
+                }
+            });
+        }
         let (into, then) = match &pictures.many {
             Some(many) => (many, Some(target.view())),
             None => (target.view(), None),
@@ -1369,6 +1530,14 @@ impl Solids {
             last = Some((n, std::ptr::from_ref(program)));
             self.draw_runs(pass, std::slice::from_ref(run));
         }
+    }
+
+    /// How the hooks `solid` hangs on stand, of all `hooks`.
+    fn hooks_of<'a>(&self, solid: &Solid, hooks: &'a [Rows]) -> Option<&'a [Rows]> {
+        let loaded = self.meshes.get(solid.mesh.0)?.as_ref()?;
+        let first = solid.hooks? as usize;
+        let count = loaded.hung.iter().map(|(hook, ..)| *hook + 1).max()?;
+        hooks.get(first..first + count as usize)
     }
 
     /// Whether what's in `run` bends.
@@ -1582,4 +1751,4 @@ fn rows_of(rooms: &[Option<Stands>; MOST_DRY]) -> [[f32; 4]; 3 * MOST_DRY] {
 
 #[cfg(test)]
 #[path = "solid_tests.rs"]
-mod tests;
+pub(crate) mod tests;

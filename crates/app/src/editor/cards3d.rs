@@ -13,6 +13,7 @@ use crate::ui::widgets;
 use eframe::egui;
 use game::in3d::{self, Camera3, In3d, Is3, Model3, Shape3, Sun3, V3};
 use game::kinds::Kind;
+use game::lamps3::Light3;
 use game::solid3::{Body3, Collider3};
 use game::world::{EntityId, Transform, World};
 
@@ -131,6 +132,13 @@ pub(super) fn carried3(own: &In3d, before: &In3d, after: &In3d, dragged: bool) -
     if after.sun != before.sun {
         now.sun.clone_from(&after.sun);
     }
+    match (&mut now.light, &before.light, &after.light) {
+        (Some(own), Some(before), Some(after)) => {
+            super::light_card3d::carry(own, before, after);
+        }
+        (own, was, now) if was != now => *own = *now,
+        _ => {}
+    }
     if after.camera != before.camera {
         now.camera.clone_from(&after.camera);
     }
@@ -199,6 +207,7 @@ impl Editor {
         holding |= self.character_card3(ui, &picked, &mut after);
         holding |= self.area_card3(ui, &picked, &mut after);
         holding |= self.solid_cards3(ui, &picked, &mut after);
+        holding |= self.lamp_card3(ui, &picked, &mut after);
         if !picked.many() {
             holding |= self.sun_card3(ui, &picked, &mut after);
             holding |= self.camera_card3(ui, id, &picked, &mut after);
@@ -268,6 +277,7 @@ impl Editor {
                 "Sun and sky",
                 !picked.many() && after.sun.is_none() && sun_of(&self.world).is_none(),
             ),
+            ("Light", after.light.is_none()),
             ("Camera", !picked.many() && after.camera.is_none()),
             ("Breaks", !picked.many() && entity.breaks.is_none()),
             ("Sound", !picked.many() && entity.sound.is_none()),
@@ -315,6 +325,7 @@ impl Editor {
                             }
                             "Character" => after.character = Some(Box::default()),
                             "Sun and sky" => after.sun = Some(Sun3::default()),
+                            "Light" => after.light = Some(Light3::default()),
                             "Camera" => after.camera = Some(Camera3::default()),
                             "Joint" => {
                                 adding.joint = true;
@@ -1001,6 +1012,25 @@ impl Editor {
             ..In3d::at([x, y + 5.0, z])
         };
         self.add3("Sun", "Add a sun", made);
+    }
+
+    /// Adds a lamp where the view looks, or a spotlight shining down there.
+    pub(super) fn add_light3(&mut self, is_spot: bool) {
+        let [x, y, z] = self.new_place3();
+        let (name, high, turn, cone) = match is_spot {
+            true => ("Spotlight", 4.0, [90.0, 0.0, 0.0], Some(50.0)),
+            false => ("Lamp", 2.0, [0.0; 3], None),
+        };
+        let light = Light3 {
+            cone,
+            ..Light3::default()
+        };
+        let made = In3d {
+            turn,
+            light: Some(light),
+            ..In3d::at([x, y + high, z])
+        };
+        self.add3(name, &format!("Add a {}", name.to_lowercase()), made);
     }
 
     /// Adds a camera seeing what the view sees.

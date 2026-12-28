@@ -1178,6 +1178,35 @@ end
 }
 
 #[test]
+fn code_lights_a_lamp_dims_it_and_turns_it_to_a_cone() {
+    let (mut world, id) = yard([0.0; 3]);
+    let is = world.get_mut(id).unwrap().in3d.as_deref_mut().unwrap();
+    is.light = Some(Default::default());
+    let said = run(
+        &mut world,
+        id,
+        "    init {
+        entity.lightReach: 5;
+        entity.lightColour: [0, 1, 0];
+        print(entity.lightOn, entity.lightReach, entity.lightCone == nothing, entity.lightColour.g);
+        entity.lightCone: 40;
+        entity.lightBright: 0.5;
+        entity.lightOn: false;
+        print(entity.lightCone, entity.lightBright, entity.lightOn);
+        entity.lightCone: nothing;
+        entity.lightCone: 300;
+    }",
+        1,
+    );
+    assert!(said.contains("true 5.0 true 1.0"), "{said}");
+    assert!(said.contains("40.0 0.5 false"), "{said}");
+    let why = "entity.lightCone takes 2 to 160, and was given 300";
+    assert!(said.contains(why), "{said}");
+    let light = world.in3d(id).unwrap().light.unwrap();
+    assert_eq!((light.cone, light.off), (None, true));
+}
+
+#[test]
 fn a_line_says_which_bone_it_met() {
     let (mut world, hero) = crate::reaching3::tests::hero([0.0; 3]);
     world

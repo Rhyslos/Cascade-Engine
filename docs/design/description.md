@@ -13,3 +13,4 @@ Mock-ups the project lead signed off, one folder each, kept so what's built foll
 | `3d-view/` | The 3D view, and choosing 2D or 3D for a new project (2026-12-27). |
 | `model-page/` | The model page and the material page (2026-12-27). |
 | `animations/` | An animation of a 3D model, mixes of them, and a page of states (2026-12-27). |
+| `limbs/` | A 3D model's limbs for going limp, and its hair and tails (2026-12-28). |

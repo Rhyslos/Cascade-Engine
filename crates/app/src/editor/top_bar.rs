@@ -500,11 +500,31 @@ impl Editor {
         hero.on_hover_text(
             "Add someone the player walks, runs, jumps and swims with, and a camera that goes round them",
         );
-        let sun = ribbon::row(row, Icon::Sun, "Sun");
-        if sun.clicked() {
-            *command = Some(Command::AddSun);
-        }
-        sun.on_hover_text("Add the sun and sky, or pick them if the level has them");
+        let light = ribbon::row(row, Icon::Bulb, "Light");
+        egui::Popup::menu(&light).show(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.set_width(size::FILE_MENU_W);
+            let kinds = [
+                (
+                    "Lamp",
+                    "shines all round",
+                    Command::AddLight { is_spot: false },
+                ),
+                (
+                    "Spotlight",
+                    "a cone of light",
+                    Command::AddLight { is_spot: true },
+                ),
+                ("Sun and sky", "one for the level", Command::AddSun),
+            ];
+            for (name, quiet, add) in kinds {
+                if widgets::menu_row(ui, name, quiet).clicked() {
+                    *command = Some(add);
+                    ui.close();
+                }
+            }
+        });
+        light.on_hover_text("Add a lamp, a spotlight, or the sun and sky");
         let camera = ribbon::row(row, Icon::Camera, "Camera");
         if camera.clicked() {
             *command = Some(Command::AddCamera);

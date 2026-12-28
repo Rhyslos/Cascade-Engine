@@ -248,7 +248,7 @@ fn part_name(part: Part, in_3d: bool) -> &'static str {
     match part {
         Part::Look if in_3d => "Shape or model",
         Part::Zone if in_3d => "Area",
-        Part::Light if in_3d => "Sun",
+        Part::Light if in_3d => "Light",
         Part::Look => "Look",
         Part::Tiles => "Tile map",
         Part::Collider => "Collider",

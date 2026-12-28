@@ -178,6 +178,16 @@ const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes in
     float cameraAngle: 50;
     -- How far off what it goes round its camera is: 0 sees with its eyes.
     float cameraFar: 4.5;
+    -- Whether its light is lit.
+    bool lightOn: true;
+    -- How bright its light is a metre away: 1 as made.
+    float lightBright: 1;
+    -- How far its light reaches, in metres.
+    float lightReach: 8;
+    -- How wide its light's cone is, in degrees all across, forward from it: nothing for all round.
+    float lightCone: nothing;
+    -- Its light's colour.
+    Colour lightColour: [1, 1, 1];
     -- Whether its Trace looks.
     bool traceOn: true;
     -- Where its Trace ends, from its own place: it goes along as the entity turns.
@@ -657,7 +667,7 @@ local function boned(bone, tool)
 end
 
 local get, set = {}, {}
-for _, name in { "weight", "gravity", "grip", "bounce", "cameraAngle", "cameraFar", "waves", "howFull" } do
+for _, name in { "weight", "gravity", "grip", "bounce", "cameraAngle", "cameraFar", "waves", "howFull", "lightBright", "lightReach" } do
 	get[name] = function(id)
 		local value, problem = engine.number3(id, name)
 		check(problem)
@@ -667,15 +677,18 @@ for _, name in { "weight", "gravity", "grip", "bounce", "cameraAngle", "cameraFa
 		check(engine.set_number3(id, name, value))
 	end
 end
-get.pushStrength = function(id)
-	local value, problem = engine.number3(id, "pushStrength")
-	check(problem)
-	return if value == nil or value < 0 then nil else value
+-- Those that may be nothing.
+for _, name in { "pushStrength", "lightCone" } do
+	get[name] = function(id)
+		local value, problem = engine.number3(id, name)
+		check(problem)
+		return if value == nil or value < 0 then nil else value
+	end
+	set[name] = function(id, value)
+		check(engine.set_number3(id, name, value))
+	end
 end
-set.pushStrength = function(id, value)
-	check(engine.set_number3(id, "pushStrength", value))
-end
-for _, name in { "characterOn", "characterFlies", "areaOn", "bodyOn", "colliderOn", "frozen", "traceOn", "cameraOn" } do
+for _, name in { "characterOn", "characterFlies", "areaOn", "bodyOn", "colliderOn", "frozen", "traceOn", "cameraOn", "lightOn" } do
 	get[name] = function(id)
 		local value, problem = engine.switch3(id, name)
 		check(problem)
@@ -737,16 +750,18 @@ set.size = function(id, value)
 	end
 	engine.set_place3(id, "size", value, 0, 0)
 end
-get.colour = function(id)
-	local r, g, b, problem = engine.colour3(id)
-	check(problem)
-	return if r == nil then nil else V.colour(r, g, b)
-end
-set.colour = function(id, value)
-	if value == nil then
-		V.stop("entity.colour was given nothing: give it a colour, like `[1, 0.5, 0]`.")
+for name, of in { colour = "Shape", lightColour = "Light" } do
+	get[name] = function(id)
+		local r, g, b, problem = engine.colour3(id, of)
+		check(problem)
+		return if r == nil then nil else V.colour(r, g, b)
 	end
-	check(engine.set_colour3(id, value.r, value.g, value.b))
+	set[name] = function(id, value)
+		if value == nil then
+			V.stop("entity." .. name .. " was given nothing: give it a colour, like `[1, 0.5, 0]`.")
+		end
+		check(engine.set_colour3(id, of, value.r, value.g, value.b))
+	end
 end
 for _, name in { "moving", "spinning" } do
 	get[name] = function(id)
@@ -1211,6 +1226,16 @@ fn read_number(c: &Context, id: f64, name: &str) -> Result<f64, String> {
             let camera = c.world.in3d(id).and_then(|is| is.camera.as_ref());
             camera.map(|c| c.angle)
         }
+        "lightBright" | "lightReach" | "lightCone" => {
+            let id = with(c, id, (&tool, "Light"), |is| is.light.is_some())?;
+            let light = c.world.in3d(id).and_then(|is| is.light);
+            light.map(|light| match name {
+                "lightBright" => light.bright,
+                "lightReach" => light.reach,
+                // Under 0 for one that shines all round.
+                _ => light.cone.unwrap_or(-1.0),
+            })
+        }
         "cameraFar" => {
             let id = goes_round(c, id)?;
             let camera = c.world.in3d(id).and_then(|is| is.camera.as_ref());
@@ -1296,6 +1321,9 @@ fn set_number(c: &mut Context, id: f64, name: &str, value: Option<f64>) -> Resul
         "grip" | "bounce" => with(c, id, (&tool, "Collider"), |is| is.collider.is_some())?,
         "cameraAngle" => with(c, id, (&tool, "Camera"), |is| is.camera.is_some())?,
         "cameraFar" => goes_round(c, id)?,
+        "lightBright" | "lightReach" | "lightCone" => {
+            with(c, id, (&tool, "Light"), |is| is.light.is_some())?
+        }
         "waves" => with(c, id, (&tool, "Area"), |is| is.area.is_some())?,
         "howFull" => holds_so_much(c, id)?,
         _ => with(c, id, (&tool, "Body"), has_body)?,
@@ -1307,17 +1335,21 @@ fn set_number(c: &mut Context, id: f64, name: &str, value: Option<f64>) -> Resul
         "cameraAngle" => (1.0, 170.0),
         "cameraFar" => (0.0, 1000.0),
         "waves" => (0.0, crate::areas3::HIGHEST_WAVES),
+        "lightBright" => (0.0, crate::lamps3::BRIGHTEST),
+        "lightReach" => (0.0, crate::lamps3::FURTHEST3),
+        "lightCone" => (crate::lamps3::CONES[0], crate::lamps3::CONES[1]),
         _ => (0.0, 1.0),
     };
-    // None is a weight from its shapes, and a push as hard as it takes.
-    let may_be_none = matches!(name, "weight" | "pushStrength");
+    // None is a weight from its shapes, a push as hard as it takes, and light all
+    // round.
+    let may_be_none = matches!(name, "weight" | "pushStrength" | "lightCone");
     if value.is_none() && !may_be_none {
         return Err(format!("{tool} was given nothing: give it a number."));
     }
     let fits =
         |v: f64| (f64::from(low)..=f64::from(high)).contains(&v) && !(may_be_none && v == 0.0);
     if let Some(value) = value.filter(|v| !fits(*v)) {
-        let low = if may_be_none {
+        let low = if may_be_none && low == 0.0 {
             "more than 0".to_string()
         } else {
             low.to_string()
@@ -1334,6 +1366,14 @@ fn set_number(c: &mut Context, id: f64, name: &str, value: Option<f64>) -> Resul
         match (name, &mut camera.round) {
             ("cameraAngle", _) => camera.angle = value,
             ("cameraFar", Some(round)) => round.far = value,
+            _ => {}
+        }
+    }
+    if let Some(light) = &mut is.light {
+        match (name, value) {
+            ("lightBright", Some(value)) => light.bright = value,
+            ("lightReach", Some(value)) => light.reach = value,
+            ("lightCone", value) => light.cone = value,
             _ => {}
         }
     }
@@ -1357,6 +1397,14 @@ fn set_number(c: &mut Context, id: f64, name: &str, value: Option<f64>) -> Resul
     Ok(())
 }
 
+/// The entity `id` if it has what's coloured, its Shape or its Light.
+fn coloured(c: &Context, id: f64, of: &str) -> Result<EntityId, String> {
+    if of == "Light" {
+        return with(c, id, ("entity.lightColour", of), |is| is.light.is_some());
+    }
+    with(c, id, ("entity.colour", of), |is| is.shape.is_some())
+}
+
 /// The switch `name` of the entity `id`, read, and set to `on` if it's given.
 fn switch(c: &mut Context, id: f64, name: &str, on: Option<bool>) -> Result<bool, String> {
     let tool = format!("entity.{name}");
@@ -1365,6 +1413,7 @@ fn switch(c: &mut Context, id: f64, name: &str, on: Option<bool>) -> Result<bool
         "bodyOn" | "frozen" => "Body",
         "colliderOn" => "Collider",
         "traceOn" => "Trace",
+        "lightOn" => "Light",
         "cameraOn" => "Camera",
         _ => "Character",
     };
@@ -1398,6 +1447,7 @@ fn read_switch(is: &In3d, name: &str) -> Option<bool> {
     match name {
         "areaOn" => is.area.as_ref().map(|a| !a.off),
         "traceOn" => is.trace.as_ref().map(|t| !t.off),
+        "lightOn" => is.light.map(|light| !light.off),
         "cameraOn" => is.camera.as_ref().map(|c| !c.off),
         "bodyOn" => body.map(|b| !b.off),
         "frozen" => body.map(|b| b.going.is_some_and(|g| g.frozen)),
@@ -1413,6 +1463,9 @@ fn set_switch(is: &mut In3d, name: &str, on: bool) {
     }
     if let Some(trace) = is.trace.as_mut().filter(|_| name == "traceOn") {
         trace.off = !on;
+    }
+    if let Some(light) = is.light.as_mut().filter(|_| name == "lightOn") {
+        light.off = !on;
     }
     if let Some(collider) = is.collider.as_mut().filter(|_| name == "colliderOn") {
         collider.off = !on;
@@ -2230,31 +2283,39 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             }
         })
     });
-    call!(lua, engine, "colour3", |lua, id: f64| {
+    call!(lua, engine, "colour3", |lua, (id, of): (f64, String)| {
         context(lua, |c| {
-            let has = |is: &In3d| is.shape.is_some();
-            let id = with(c, id, ("entity.colour", "Shape"), has);
-            let shape = |id| Some(c.world.in3d(id)?.shape.as_ref()?.colour);
-            told(id.map(|id| shape(id).unwrap_or_default()))
+            told(coloured(c, id, &of).map(|id| {
+                let is = c.world.in3d(id);
+                let colour = is.and_then(|is| match of.as_str() {
+                    "Light" => is.light.map(|light| light.colour),
+                    _ => is.shape.as_ref().map(|shape| shape.colour),
+                });
+                colour.unwrap_or_default()
+            }))
         })
     });
     call!(lua, engine, "set_colour3", |lua,
-                                       (id, r, g, b): (
+                                       (id, of, r, g, b): (
         f64,
+        String,
         f64,
         f64,
         f64
     )| {
         let colour = kept("entity.colour", r, g, b)?.map(|v| v.clamp(0.0, 1.0));
         context(lua, |c| {
-            let has = |is: &In3d| is.shape.is_some();
-            let id = match with(c, id, ("entity.colour", "Shape"), has) {
+            let id = match coloured(c, id, &of) {
                 Ok(id) => id,
                 Err(why) => return Some(why),
             };
             let is = c.world.get_mut(id).and_then(|e| e.in3d.as_deref_mut());
-            if let Some(shape) = is.and_then(|is| is.shape.as_mut()) {
-                shape.colour = colour;
+            if let Some(is) = is {
+                match (of.as_str(), &mut is.light, &mut is.shape) {
+                    ("Light", Some(light), _) => light.colour = colour,
+                    ("Shape", _, Some(shape)) => shape.colour = colour,
+                    _ => {}
+                }
                 c.changed.insert(id);
             }
             None

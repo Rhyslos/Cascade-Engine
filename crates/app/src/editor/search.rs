@@ -75,6 +75,8 @@ pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
     ),
     (Command::AddCharacter, "Add a character", ""),
     (Command::AddSun, "Add the sun and sky", ""),
+    (Command::AddLight { is_spot: false }, "Add a lamp", ""),
+    (Command::AddLight { is_spot: true }, "Add a spotlight", ""),
     (
         Command::PutDown,
         "Stand what's picked on what's under it",
@@ -260,6 +262,7 @@ impl Editor {
             | Command::AddShape(_)
             | Command::AddCharacter
             | Command::AddSun
+            | Command::AddLight { .. }
             | Command::PutDown => self.in_3d(),
             Command::Settle => !self.running(),
             _ => true,

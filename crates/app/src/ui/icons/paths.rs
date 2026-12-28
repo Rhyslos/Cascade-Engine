@@ -570,6 +570,9 @@ icons! {
     /// A sun: light.
     Sun = "sun", Line,
         lines: ["M5.14 8a2.86 2.86 0 1 0 5.71 0a2.86 2.86 0 1 0 -5.71 0z", "M8 1.14v1.71M8 13.14V14.86M1.14 8h1.71M13.14 8H14.86M3.2 3.2l1.14 1.14M11.66 11.66l1.14 1.14M12.8 3.2l-1.14 1.14M4.34 11.66l-1.14 1.14"];
+    /// A bulb: a lamp.
+    Bulb = "bulb", Line,
+        lines: ["M4.5 6.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0z", "M6.5 12h3M7 14h2"];
     /// A letter T: words in the world.
     Letter = "letter", Line,
         lines: ["M2.86 4v-1.71h10.29v1.71M8 2.29v11.43M5.71 13.71h4.57"];

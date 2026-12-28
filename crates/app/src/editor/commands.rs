@@ -73,6 +73,11 @@ pub(super) enum Command {
     AddCharacter,
     /// Adds the sun and sky to a 3D level.
     AddSun,
+    /// Adds a lamp to a 3D level, or a spotlight.
+    AddLight {
+        /// A cone of light, not one that shines all round.
+        is_spot: bool,
+    },
     /// Adds a path in the middle of the view, to draw its points.
     AddPath,
     Play,
@@ -405,6 +410,7 @@ impl Editor {
             (Command::PutDown, _) => self.put_down3(),
             (Command::AddCharacter, _) => self.add_character3(),
             (Command::AddSun, _) => self.add_sun3(),
+            (Command::AddLight { is_spot }, _) => self.add_light3(is_spot),
             (Command::AddCamera, _) if self.in_3d() => self.add_camera3(),
             (Command::AddEntity, _) if self.in_3d() => {
                 let made = game::in3d::In3d::at(self.new_place3());
