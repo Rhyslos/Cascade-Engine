@@ -250,7 +250,7 @@ impl Model {
             let is_fine = |h: &Hung| h.at.iter().chain(&h.out).all(|v| v.is_finite());
             p.hung.len() == p.corners.len() && p.hung.iter().all(is_fine)
         };
-        if !self.parts.iter().all(hangs) {
+        if !self.parts.iter().all(hangs) || self.skeleton.as_ref().is_some_and(|s| !s.is_fine()) {
             self.skeleton = None;
         }
         if self.skeleton.is_none() {

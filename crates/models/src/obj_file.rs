@@ -6,22 +6,48 @@ use crate::beside::{Files, is_beside, plain};
 use crate::gltf_file::{ours, smooth};
 use crate::model::{Limits, MOST_PIECES, Material, Model, Part, Piece, Trouble, V3, cross, less};
 use crate::pictures;
-use std::collections::HashMap;
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 
 /// The words of each line that says something, with lines carried on by a `\`
 /// joined.
 fn lines(text: &str) -> impl Iterator<Item = (usize, &str, &str)> {
-    text.lines().enumerate().filter_map(|(n, line)| {
-        let line = line.split('#').next().unwrap_or("").trim();
+    let mut joined = 0;
+    text.lines().enumerate().filter_map(move |(n, whole)| {
+        let number = n + 1 + joined;
+        joined += whole.matches(JOINED).count();
+        let line = whole.split('#').next().unwrap_or("").trim();
         let line = line.trim_end_matches('\\').trim();
         let (word, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
-        (!word.is_empty()).then_some((n + 1, word, rest.trim()))
+        (!word.is_empty()).then_some((number, word, rest.trim()))
     })
 }
 
-/// `bytes` as text, whatever isn't left as a mark.
-fn text_of(bytes: &[u8]) -> std::borrow::Cow<'_, str> {
-    String::from_utf8_lossy(bytes)
+/// A space where a line went on on the next.
+const JOINED: char = '\u{b}';
+
+/// `bytes` as text, whatever isn't left as a mark, with lines carried on by a
+/// `\` joined.
+fn text_of(bytes: &[u8]) -> Cow<'_, str> {
+    let text = String::from_utf8_lossy(bytes);
+    if !text.contains("\\\n") && !text.contains("\\\r\n") {
+        return text;
+    }
+    let mut whole = String::with_capacity(text.len());
+    for line in text.lines() {
+        // What's only said to people never goes on.
+        match line.strip_suffix('\\').filter(|line| !line.contains('#')) {
+            Some(line) => {
+                whole.push_str(line);
+                whole.push(JOINED);
+            }
+            None => {
+                whole.push_str(line);
+                whole.push('\n');
+            }
+        }
+    }
+    Cow::Owned(whole)
 }
 
 /// The names of the files `bytes` needs beside it: its material files.
@@ -87,15 +113,36 @@ fn numbers<const N: usize>(rest: &str) -> ([f32; N], usize) {
     (found, count)
 }
 
+/// The materials a file names, as they're read.
+#[derive(Default)]
+struct Materials {
+    /// The model's, by name.
+    known: HashMap<String, usize>,
+    /// The files they're from, each read once.
+    read: HashSet<String>,
+    pictures: HashMap<String, Option<usize>>,
+    /// Room left for pictures.
+    left: u64,
+}
+
 /// Adds the materials of the file called `name`.
 fn read_library(
     name: &str,
     files: &dyn Files,
     limits: &Limits,
     model: &mut Model,
-    known: &mut HashMap<String, usize>,
+    materials: &mut Materials,
 ) {
     let name = plain(name);
+    if !materials.read.insert(name.clone()) {
+        return;
+    }
+    let Materials {
+        known,
+        pictures,
+        left,
+        ..
+    } = materials;
     let bytes = is_beside(&name)
         .then(|| files.read(&name, 16 << 20))
         .flatten();
@@ -106,8 +153,6 @@ fn read_library(
         return;
     };
     let text = text_of(&bytes);
-    let mut pictures: HashMap<String, Option<usize>> = HashMap::new();
-    let mut left = limits.picture_bytes;
     let mut now: Option<usize> = None;
     for (_, word, rest) in lines(&text) {
         if word == "newmtl" {
@@ -163,7 +208,7 @@ fn read_library(
                         .then(|| files.read(&name, limits.file_bytes))
                         .flatten()
                         .ok_or_else(|| "it isn't beside it".to_string())
-                        .and_then(|bytes| pictures::read(&bytes, limits, &mut left));
+                        .and_then(|bytes| pictures::read(&bytes, limits, left));
                     match read {
                         Ok(picture) => {
                             model.pictures.push(picture);
@@ -232,8 +277,13 @@ struct Gathered {
 pub(crate) fn read(bytes: &[u8], files: &dyn Files, limits: &Limits) -> Result<Model, Trouble> {
     let text = text_of(bytes);
     let mut model = Model::default();
-    let mut known: HashMap<String, usize> = HashMap::new();
+    let mut own = Materials {
+        left: limits.picture_bytes,
+        ..Materials::default()
+    };
     let mut parts: Vec<(usize, Gathered)> = Vec::new();
+    // Which of those each material has.
+    let mut part_of: HashMap<usize, usize> = HashMap::new();
     let (mut places, mut colours): (Vec<V3>, Vec<[u8; 4]>) = (Vec::new(), Vec::new());
     let (mut on, mut outs): (Vec<[f32; 2]>, Vec<V3>) = (Vec::new(), Vec::new());
     let mut part: Option<usize> = None;
@@ -265,16 +315,16 @@ pub(crate) fn read(bytes: &[u8], files: &dyn Files, limits: &Limits) -> Result<M
             }
             "vn" => outs.push(numbers::<3>(rest).0),
             "s" => is_smooth = !matches!(rest, "off" | "0" | ""),
-            "mtllib" => read_library(rest, files, limits, &mut model, &mut known),
+            "mtllib" => read_library(rest, files, limits, &mut model, &mut own),
             "usemtl" => {
-                let material = *known.entry(rest.to_string()).or_insert_with(|| {
+                let material = *own.known.entry(rest.to_string()).or_insert_with(|| {
                     model.materials.push(Material {
                         name: rest.to_string(),
                         ..Material::default()
                     });
                     model.materials.len() - 1
                 });
-                part = Some(find_part(&mut parts, material));
+                part = Some(find_part(&mut parts, &mut part_of, material));
             }
             "f" => {
                 let counts = [places.len(), on.len(), outs.len()];
@@ -301,7 +351,7 @@ pub(crate) fn read(bytes: &[u8], files: &dyn Files, limits: &Limits) -> Result<M
                             model.materials.push(Material::default());
                             model.materials.len() - 1
                         });
-                        let found = find_part(&mut parts, material);
+                        let found = find_part(&mut parts, &mut part_of, material);
                         part = Some(found);
                         found
                     }
@@ -394,12 +444,13 @@ pub(crate) fn read(bytes: &[u8], files: &dyn Files, limits: &Limits) -> Result<M
 }
 
 /// Which of `parts` has `material`: a new one if none has.
-fn find_part(parts: &mut Vec<(usize, Gathered)>, material: usize) -> usize {
-    parts
-        .iter()
-        .position(|(m, _)| *m == material)
-        .unwrap_or_else(|| {
-            parts.push((material, Gathered::default()));
-            parts.len() - 1
-        })
+fn find_part(
+    parts: &mut Vec<(usize, Gathered)>,
+    part_of: &mut HashMap<usize, usize>,
+    material: usize,
+) -> usize {
+    *part_of.entry(material).or_insert_with(|| {
+        parts.push((material, Gathered::default()));
+        parts.len() - 1
+    })
 }
