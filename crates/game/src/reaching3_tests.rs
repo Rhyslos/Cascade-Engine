@@ -68,7 +68,7 @@ pub(crate) fn hero(place: V3) -> (World, EntityId) {
     let floor = [[0.0; 3], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]];
     let known = Known3 {
         called: "Hero".into(),
-        parts: Default::default(),
+        worked: Default::default(),
         shell: Arc::new(crate::in3d::Shell3::new(models::Shell::new(vec![floor]))),
         is: Arc::new(ModelIs::default()),
         moves: Some(Arc::new(body())),

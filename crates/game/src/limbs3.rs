@@ -281,7 +281,7 @@ impl Known3 {
     /// The parts it goes limp in, each after the one it's on: none for a model with
     /// no bones, or with nothing long enough.
     pub fn parts(&self) -> &[Part3] {
-        self.parts.get_or_init(|| {
+        self.worked.parts.get_or_init(|| {
             let moves = self.moves.as_deref();
             moves.map_or(Vec::new(), |moves| parts_of(moves, &self.is.limp))
         })

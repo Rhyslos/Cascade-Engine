@@ -5,6 +5,7 @@
 use crate::fastened3::rows_turn;
 use crate::in3d::{Known3, Place3, V3, along, dot, length};
 use crate::kinds::Kind;
+use crate::limbs3::Part3;
 use crate::reaching3::{swing, turn_by, turned, unit};
 use crate::world::{EntityId, World};
 use models::{Pose, Rows, Spin};
@@ -195,7 +196,15 @@ impl Sway {
     /// A tick of `seconds` on: its joint at `joint`, its end at `made` as the
     /// animation has it, `down` being the way things fall and `cores` what it keeps
     /// out of.
-    fn go(&mut self, joint: V3, made: V3, is: &SwayIs, down: V3, cores: &[Core], seconds: f32) {
+    fn go(
+        &mut self,
+        joint: V3,
+        made: V3,
+        is: &SwayIs,
+        down: V3,
+        cores: impl Iterator<Item = Core>,
+        seconds: f32,
+    ) {
         let long = length(along(made, joint, -1.0));
         let moved = length(along(joint, self.joint, -1.0));
         self.joint = joint;
@@ -235,7 +244,7 @@ impl Sway {
         };
         at = hold(at);
         for core in cores {
-            let out = out_of(at, *core, OFF * long);
+            let out = out_of(at, core, OFF * long);
             if out != at {
                 at = hold(out);
             }
@@ -247,37 +256,66 @@ impl Sway {
 
 const NO_TURN: Spin = [0.0, 0.0, 0.0, 1.0];
 
-/// The cores of the parts of `known`, whose bones are at `places` with it at
-/// `place`: those the bone `n` isn't of.
-fn cores_of(known: &Known3, places: &[Rows], place: &Place3, n: usize) -> Vec<Core> {
-    let Some(moves) = known.moves.as_deref() else {
-        return Vec::new();
-    };
-    let bones = &moves.skeleton.bones;
-    let parts = known.parts();
-    let mut at = Some(n);
-    let mut own = None;
-    while let Some(on) = at.filter(|_| own.is_none()) {
-        own = parts.iter().position(|part| part.bone == on);
-        at = bones[on].on;
-    }
-    let starts = |part: usize| Some(part) == own && parts[part].bone == n;
-    let others = (0..parts.len()).filter(|part| !starts(*part));
-    others
-        .map(|part| {
-            let part = &parts[part];
-            let (ends, thick) = part.core();
-            let rest = rows_turn(&moves.limbs.rest[part.bone]);
-            let from = moves.limbs.rest[part.bone].map(|row| row[3]);
-            let now = &places[part.bone];
-            let turn = rows_turn(now).then(&rest.undone());
-            let ends = ends.map(|end| {
-                let own = turn.turn(along(end, from, -1.0));
-                place.point(along(now.map(|row| row[3]), own, 1.0))
-            });
-            (ends, thick * place.size)
+/// A bone that sways, and what never changes of it.
+#[derive(Debug)]
+pub(crate) struct Swayer {
+    bone: usize,
+    is: SwayIs,
+    /// Where its end is, as the bone sees it.
+    end: V3,
+    /// The bones on it, itself the first, each after the one it's on.
+    on: Vec<usize>,
+    /// The part of the body that starts at it, and those that go with it.
+    own: Option<usize>,
+    parts: Vec<usize>,
+}
+
+impl Swayer {
+    fn new(known: &Known3, bone: usize, is: SwayIs) -> Option<Self> {
+        let end = end_of(known, bone)?;
+        let bones = &known.moves.as_deref()?.skeleton.bones;
+        let mut on = vec![bone];
+        for (n, up) in bones.iter().enumerate().skip(bone + 1) {
+            if up.on.is_some_and(|up| on.binary_search(&up).is_ok()) {
+                on.push(n);
+            }
+        }
+        let parts = known.parts();
+        let goes = |part: &usize| on.binary_search(&parts[*part].bone).is_ok();
+        Some(Self {
+            bone,
+            is,
+            end,
+            own: parts.iter().position(|part| part.bone == bone),
+            parts: (0..parts.len()).filter(goes).collect(),
+            on,
         })
-        .collect()
+    }
+}
+
+impl Known3 {
+    /// The bones that sway, each after the one it's on.
+    fn swayers(&self) -> &[Swayer] {
+        self.worked.sways.get_or_init(|| {
+            let all = swaying(self).into_iter();
+            all.filter_map(|(n, is)| Swayer::new(self, n, is)).collect()
+        })
+    }
+}
+
+/// The core of `part`, its model's bones being made as `rest` says and at `places`
+/// now, with it at `place`.
+fn core_of(part: &Part3, rest: &[Rows], places: &[Rows], place: &Place3) -> Core {
+    let (ends, thick) = part.core();
+    let turn = rows_turn(&rest[part.bone]);
+    let from = rest[part.bone].map(|row| row[3]);
+    let now = &places[part.bone];
+    let turn = rows_turn(now).then(&turn.undone());
+    let ends = ends.map(|end| {
+        let own = turn.turn(along(end, from, -1.0));
+        place.point(along(now.map(|row| row[3]), own, 1.0))
+    });
+    (ends, thick * place.size)
 }
 
 impl World {
@@ -309,10 +347,11 @@ impl World {
         let mut all = Vec::new();
         let skeleton = &moves.skeleton;
         let mut places = skeleton.places(&pose);
-        for (n, is) in swaying(known) {
-            let Some(end) = end_of(known, n) else {
-                continue;
-            };
+        let parts = known.parts();
+        // Each worked out again once the bone it's on has swayed.
+        let mut cores: Vec<Option<Core>> = vec![None; parts.len()];
+        for swayer in known.swayers() {
+            let (n, is, end) = (swayer.bone, &swayer.is, swayer.end);
             let point = |places: &[Rows], own: V3| place.point(models::put(&places[n], own));
             let (joint, made) = (point(&places, [0.0; 3]), point(&places, end));
             let old = was.all.iter().find(|(bone, _)| *bone == n);
@@ -325,12 +364,12 @@ impl World {
                 },
                 |(_, sway)| *sway,
             );
-            let cores = if is.clear {
-                cores_of(known, &places, &place, n)
-            } else {
-                Vec::new()
-            };
-            sway.go(joint, made, &is, down, &cores, seconds);
+            let others = (0..parts.len()).filter(|part| is.clear && Some(*part) != swayer.own);
+            let keeps_out = others.map(|part| {
+                let made = || core_of(&parts[part], &moves.limbs.rest, &places, &place);
+                *cores[part].get_or_insert_with(made)
+            });
+            sway.go(joint, made, is, down, keeps_out, seconds);
             let way = |at: V3| {
                 let own = along(place.into_own(at), place.into_own(joint), -1.0);
                 unit(own, [0.0, -1.0, 0.0])
@@ -338,7 +377,11 @@ impl World {
             let by = swing(way(made), way(sway.at));
             sway.by = [sway.by[1], by];
             turn_by(skeleton, &mut pose, n, by);
-            places = skeleton.places(&pose);
+            for bone in &swayer.on {
+                let on = skeleton.bones[*bone].on.map(|on| places[on]);
+                places[*bone] = models::after(&on.unwrap_or(skeleton.root), &pose[*bone].rows());
+            }
+            swayer.parts.iter().for_each(|part| cores[*part] = None);
             all.push((n, sway));
         }
         if let Some(playing) = self.playing3(id).filter(|_| !all.is_empty()) {

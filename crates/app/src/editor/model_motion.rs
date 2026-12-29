@@ -448,7 +448,7 @@ mod tests {
         };
         Known3 {
             called: "Hero".into(),
-            parts: Default::default(),
+            worked: Default::default(),
             shell: Arc::new(game::in3d::Shell3::new(shell)),
             is: Arc::new(is),
             moves: Moves3::of(&model).map(Arc::new),
@@ -483,7 +483,7 @@ mod tests {
         // Its file changed, and it's gone.
         let gone = Known3 {
             called: "Hero".into(),
-            parts: Default::default(),
+            worked: Default::default(),
             moves: None,
             ..once
         };

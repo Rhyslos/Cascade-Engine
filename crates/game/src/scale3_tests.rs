@@ -1,0 +1,371 @@
+//! A 3D level's own part of a tick at the sizes it's built towards, timed: run
+//! by hand, on a quiet computer, at a stage's end. Each prints a line for
+//! docs/scale.md.
+
+use crate::body::Moves;
+use crate::character3::{Character3, Goes3};
+use crate::in3d::{In3d, Known3, Model3, Shape3, Shell3, Shells, V3};
+use crate::input::Frame;
+use crate::limp::Which;
+use crate::model_is::ModelIs;
+use crate::moves3::Moves3;
+use crate::reaching3::Limbs;
+use crate::reaching3::tests::{add, body};
+use crate::solid3::{Body3, Collider3};
+use crate::sways3::SwayIs;
+use crate::world::{EntityId, World};
+use models::{Animation, Between, Bone, Track};
+use std::sync::Arc;
+use std::time::Instant;
+
+const TICK: f32 = 1.0 / 60.0;
+
+/// The middle time of `count` goes at `each`, in milliseconds, said as `what`.
+fn timed(what: &str, count: usize, mut each: impl FnMut()) {
+    let mut times: Vec<f64> = (0..count)
+        .map(|_| {
+            let start = Instant::now();
+            each();
+            start.elapsed().as_secs_f64() * 1_000.0
+        })
+        .collect();
+    times.sort_by(f64::total_cmp);
+    println!(
+        "scale | {what} | {:.3} ms, {:.3} the slowest",
+        times[count / 2],
+        times[count - 1]
+    );
+}
+
+fn thing(world: &mut World, size: V3, at: V3, body: Option<Body3>) -> EntityId {
+    let shape = Shape3 {
+        size,
+        ..Shape3::default()
+    };
+    let is = In3d {
+        shape: Some(shape),
+        collider: Some(Collider3::default()),
+        body,
+        ..In3d::at(at)
+    };
+    add(world, is)
+}
+
+fn floor(world: &mut World) {
+    thing(world, [400.0, 1.0, 400.0], [0.0, -1.0, 0.0], None);
+    world.tick = TICK;
+}
+
+/// `count` crates in a heap, never asleep.
+fn crates(world: &mut World, count: usize) {
+    let side = (count as f32 / 10.0).sqrt().ceil() as usize;
+    for n in 0..count {
+        let (x, y, z) = (n % side, n / (side * side), n / side % side);
+        let at = [
+            x as f32 * 1.05,
+            0.1 + 1.1 * y as f32,
+            30.0 + z as f32 * 1.05,
+        ];
+        let body = Body3 {
+            moves: Moves::Falls,
+            wakeful: true,
+            ..Body3::default()
+        };
+        thing(world, [1.0; 3], at, Some(body));
+    }
+}
+
+/// Someone with fingers and a tail, 60 bones in all, who walks: every bone has a
+/// track of thirty keys.
+fn walker() -> Moves3 {
+    let mut skeleton = body().skeleton;
+    let hands = ["LeftHand", "RightHand"].map(|name| {
+        let is = |bone: &Bone| bone.name == name;
+        skeleton.bones.iter().position(is).unwrap()
+    });
+    let mut on = |name: String, on: usize, at: V3| {
+        let mut bone = skeleton.bones[on].clone();
+        (bone.name, bone.on, bone.stands.at) = (name, Some(on), at);
+        skeleton.bones.push(bone);
+        skeleton.bones.len() - 1
+    };
+    for (side, hand) in hands.into_iter().enumerate() {
+        for finger in 0..5 {
+            let mut at = hand;
+            for joint in 0..3 {
+                let x = (side as f32 * 2.0 - 1.0) * 0.03;
+                let place = [x, 0.0, (finger as f32 - 2.0) * 0.01];
+                at = on(format!("Finger{side}{finger}{joint}"), at, place);
+            }
+        }
+    }
+    let mut at = 0;
+    for n in 0..14 {
+        at = on(format!("Tail{n}"), at, [0.0, 0.0, -0.06]);
+    }
+    let keys = 30;
+    let tracks = skeleton.bones.iter().enumerate().map(|(bone, is)| Track {
+        bone,
+        times: (0..keys).map(|n| n as f32 / keys as f32).collect(),
+        between: Between::Line,
+        moves: models::Moves::Turn(
+            (0..keys)
+                .map(|n| {
+                    let half = 0.1 * (n as f32 / keys as f32 * std::f32::consts::TAU).sin();
+                    let [x, y, z, w] = is.stands.turn;
+                    assert_eq!([x, y, z, w], [0.0, 0.0, 0.0, 1.0]);
+                    [half.sin(), 0.0, 0.0, half.cos()]
+                })
+                .collect(),
+        ),
+    });
+    let walk = Animation {
+        name: "Walk".into(),
+        long: 1.0,
+        tracks: tracks.collect(),
+    };
+    let mut limbs = Limbs::of(&skeleton);
+    // Thirty of its skin's corners round each bone.
+    for (n, rest) in limbs.rest.clone().iter().enumerate() {
+        for corner in 0..30 {
+            let turn = corner as f32;
+            let at = rest.map(|row| row[3]);
+            let off = [0.03 * turn.sin(), 0.002 * turn, 0.03 * turn.cos()];
+            limbs
+                .skin
+                .push((n as u16, [0, 1, 2].map(|n| at[n] + off[n])));
+        }
+    }
+    let facts = crate::animation_is::Facts {
+        round: true,
+        ..Default::default()
+    };
+    Moves3 {
+        limbs,
+        skeleton,
+        animations: vec![walk],
+        facts: vec![facts],
+    }
+}
+
+/// `count` of them on a floor, each a character, walking on the spot.
+fn crowd(count: usize, is: ModelIs) -> (World, Vec<EntityId>) {
+    let mut world = World::default();
+    floor(&mut world);
+    let triangle = [[0.0; 3], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]];
+    let known = Known3 {
+        called: "Hero".into(),
+        worked: Default::default(),
+        shell: Arc::new(Shell3::new(models::Shell::new(vec![triangle]))),
+        is: Arc::new(is),
+        moves: Some(Arc::new(walker())),
+    };
+    let shells: Shells = [("hero".to_string(), known)].into();
+    world.set_shells(&Arc::new(shells));
+    let side = (count as f32).sqrt().ceil() as usize;
+    let all = (0..count).map(|n| {
+        let at = [(n % side) as f32 * 2.0, 0.0, (n / side) as f32 * 2.0];
+        let is = In3d {
+            model: Some(Model3 {
+                file: "hero".into(),
+                animation: "Walk".into(),
+                ..Model3::default()
+            }),
+            character: Some(Box::new(Character3 {
+                going: Some(Goes3 {
+                    ground: true,
+                    ..Goes3::default()
+                }),
+                ..Character3::default()
+            })),
+            ..In3d::at(at)
+        };
+        add(&mut world, is)
+    });
+    let all = all.collect();
+    (world, all)
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_1000_crates_awake_in_3d() {
+    let mut world = World::default();
+    floor(&mut world);
+    crates(&mut world, 1_000);
+    timed("1,000 crates awake in a 3D level, a tick", 200, || {
+        world.step_bodies3(TICK);
+    });
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_5000_things_that_stand_still_in_3d() {
+    let mut world = World::default();
+    floor(&mut world);
+    for n in 0..5_000 {
+        let at = [(n % 70) as f32 * 2.0, 0.0, (n / 70) as f32 * 2.0];
+        thing(&mut world, [1.0; 3], at, None);
+    }
+    crates(&mut world, 1);
+    timed("telling the physics of 5,000 still things", 1, || {
+        world.step_bodies3(TICK);
+    });
+    timed("5,000 still things and one crate, a tick", 200, || {
+        world.step_bodies3(TICK);
+    });
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_a_crowd_in_3d() {
+    let frame = Frame::default();
+    for (many, loose) in [(100, 0), (100, 1_000)] {
+        let (mut world, _) = crowd(many, ModelIs::default());
+        crates(&mut world, loose);
+        world.step_bodies3(TICK);
+        timed(
+            &format!("{many} characters among {loose} crates, walking"),
+            100,
+            || {
+                world.run_characters3(&frame, TICK);
+                world.follow_limbs3(TICK);
+            },
+        );
+        timed(
+            &format!("{many} characters among {loose} crates, the physics"),
+            100,
+            || {
+                world.step_bodies3(TICK);
+            },
+        );
+    }
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_models_with_bones_in_3d() {
+    let sways = SwayIs::default();
+    let is = ModelIs {
+        sways: [("Tail0".to_string(), sways)].into(),
+        ..ModelIs::default()
+    };
+    for (what, is) in [("", ModelIs::default()), (" and a tail that sways", is)] {
+        let (mut world, all) = crowd(100, is);
+        world.step_bodies3(TICK);
+        world.step_moves3(TICK);
+        world.reach3(TICK);
+        let of = format!("100 models of 60 bones{what}");
+        timed(&format!("{of}: what they play"), 100, || {
+            world.step_moves3(TICK);
+        });
+        timed(&format!("{of}: feet, heads and hands"), 100, || {
+            world.reach3(TICK);
+        });
+        timed(&format!("{of}: how they stand, for a frame"), 100, || {
+            for id in &all {
+                std::hint::black_box(world.pose3(*id, 0.005));
+            }
+        });
+    }
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_limp_people_in_3d() {
+    let (mut world, all) = crowd(50, ModelIs::default());
+    world.step_moves3(TICK);
+    world.step_bodies3(TICK);
+    timed("50 people go limp", 1, || {
+        for id in &all {
+            world.go_limp3(*id, Which::All, 0.0, None).unwrap();
+        }
+    });
+    let mut took = [0.0; 5];
+    let ticks = 40;
+    for _ in 0..ticks {
+        let mut last = Instant::now();
+        let mut at = 0;
+        let mut done = || {
+            took[at] += last.elapsed().as_secs_f64() * 1_000.0 / f64::from(ticks);
+            (at, last) = (at + 1, Instant::now());
+        };
+        world.step_moves3(TICK);
+        done();
+        world.hold_limbs3(TICK);
+        done();
+        world.step_bodies3(TICK);
+        done();
+        world.follow_limbs3(TICK);
+        done();
+        world.reach3(TICK);
+        done();
+    }
+    println!(
+        "scale | 50 limp people: playing, holding, physics, following, reaching | {:.3?} ms",
+        took
+    );
+}
+
+/// A bumpy ball of so many triangles.
+fn boulder(rings: u32) -> Vec<[V3; 3]> {
+    let place = |ring: u32, turn: u32| {
+        let up = std::f32::consts::PI * ring as f32 / rings as f32;
+        let round = std::f32::consts::TAU * (turn % (2 * rings)) as f32 / (2 * rings) as f32;
+        let far = 1.0 + 0.05 * (7.0 * up).sin() * (5.0 * round).cos();
+        [
+            far * up.sin() * round.cos(),
+            1.1 + far * up.cos(),
+            far * up.sin() * round.sin(),
+        ]
+    };
+    let mut all = Vec::new();
+    for ring in 0..rings {
+        for turn in 0..2 * rings {
+            let [a, b] = [ring, ring + 1].map(|r| [place(r, turn), place(r, turn + 1)]);
+            all.push([a[0], b[1], b[0]]);
+            all.push([a[0], a[1], b[1]]);
+        }
+    }
+    all
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_a_big_model_breaks_in_3d() {
+    let mut world = World::default();
+    floor(&mut world);
+    let triangles = boulder(112);
+    println!("scale | triangles of the boulder | {}", triangles.len());
+    let known = Known3 {
+        called: "Boulder".into(),
+        worked: Default::default(),
+        shell: Arc::new(Shell3::new(models::Shell::new(triangles))),
+        is: Arc::new(ModelIs::default()),
+        moves: None,
+    };
+    let shells: Shells = [("boulder".to_string(), known)].into();
+    world.set_shells(&Arc::new(shells));
+    let model = Model3 {
+        file: "boulder".into(),
+        ..Model3::default()
+    };
+    let is = In3d {
+        model: Some(model),
+        collider: Some(Collider3::default()),
+        ..In3d::at([0.0; 3])
+    };
+    let id = add(&mut world, is);
+    timed("telling the physics of it", 1, || {
+        world.lend_bodies3();
+    });
+    timed("the boulder shattered into 32", 1, || {
+        assert!(world.shatter3(id, 32, None).len() > 16);
+    });
+    world.despawn(id);
+    timed("the first tick after", 1, || {
+        world.step_bodies3(TICK);
+    });
+    timed("a tick after", 60, || {
+        world.step_bodies3(TICK);
+    });
+}
