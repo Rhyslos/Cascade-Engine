@@ -210,6 +210,47 @@ fn a_saved_game_keeps_someone_limp_as_they_lie() {
     assert!(near(a, b, 0.6), "{a:?} {b:?}");
 }
 
+fn rubs(world: &World, id: EntityId) -> Vec<Option<[f32; 2]>> {
+    let limbs = limbs(world, id).into_iter();
+    let joint = |limb| world.get(limb).unwrap().joint.as_ref()?.motor;
+    limbs.map(joint).collect()
+}
+
+#[test]
+fn someone_with_a_limp_arm_falls_as_loosely_as_anyone() {
+    let (mut world, id) = someone([0.0; 3]);
+    let (mut other, one) = someone([0.0; 3]);
+    go(&mut world, 1);
+    go(&mut other, 121);
+    world.go_limp3(id, Which::From("LeftArm"), 0.0, None).unwrap();
+    go(&mut world, 120);
+    for (world, id) in [(&mut world, id), (&mut other, one)] {
+        world.go_limp3(id, Which::All, 0.0, None).unwrap();
+        go(world, 60);
+    }
+    assert_eq!(rubs(&world, id), rubs(&other, one));
+    go(&mut world, 60);
+    go(&mut other, 60);
+    assert_eq!(rubs(&world, id), rubs(&other, one));
+}
+
+#[test]
+fn someone_who_lies_still_lies_still_in_a_saved_game() {
+    let (mut world, id) = someone([0.0, 0.0, 4.0]);
+    go(&mut world, 1);
+    world.go_limp3(id, Which::All, 0.0, None).unwrap();
+    go(&mut world, 300);
+    let (text, order) = crate::level::write_played(&world, 0.0).unwrap();
+    let (mut again, ids) = crate::level::read_numbered(&text).unwrap();
+    again.set_shells(&world.shells().clone());
+    let one = ids[order.iter().position(|o| *o == id).unwrap()];
+    let was = bone(&world, id, "Head");
+    go(&mut again, 60);
+    assert_eq!(rubs(&again, one), rubs(&world, id));
+    let now = bone(&again, one, "Head");
+    assert!(near(now, was, 0.01), "{was:?} {now:?}");
+}
+
 #[test]
 fn twenty_fall_down_some_stairs_and_lie_still() {
     let (mut world, first) = someone([0.0; 3]);

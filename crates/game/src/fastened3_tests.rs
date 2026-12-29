@@ -99,6 +99,37 @@ fn whats_in_a_hand_is_in_nobodys_way_and_falls_again_once_its_let_go() {
 }
 
 #[test]
+fn whats_in_a_hand_is_still_in_nobodys_way_in_a_saved_game() {
+    let (mut world, id) = hero("Idle");
+    let sword = add(
+        &mut world,
+        In3d {
+            shape: Some(Shape3 {
+                is: Is3::Box,
+                ..Shape3::default()
+            }),
+            collider: Some(Collider3::default()),
+            body: Some(Body3::default()),
+            ..In3d::at([40.0, 9.0, 0.0])
+        },
+    );
+    let none = ([0.0; 3], [0.0; 3]);
+    world.fasten3(id, sword, "Arm", none).unwrap();
+    world.step_tried3(TICK);
+    let (text, order) = crate::level::write_played(&world, 0.0).unwrap();
+    let (mut again, ids) = crate::level::read_numbered(&text).unwrap();
+    again.set_shells(&world.shells().clone());
+    let there = |id: EntityId| ids[order.iter().position(|o| *o == id).unwrap()];
+    for _ in 0..3 {
+        again.step_bodies3(TICK);
+        assert!(again.bodies3.get().is_none_or(|b| b.key_of(there(sword)).is_none()));
+        again.step_tried3(TICK);
+        let (now, was) = (at(&again, there(sword)), at(&world, sword));
+        assert!(near(now, was), "{now:?} {was:?}");
+    }
+}
+
+#[test]
 fn mistakes_are_said_and_its_kept_with_the_level() {
     let (mut world, id) = hero("Idle");
     let sword = add(&mut world, In3d::at([0.0; 3]));

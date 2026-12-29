@@ -396,7 +396,8 @@ impl World {
             ..Limp3::default()
         };
         if let Some(was) = was.as_ref().filter(|was| was.rising.is_none()) {
-            limp.been = was.been;
+            // One who only had an arm limp falls from now on.
+            limp.been = if whole && !was.whole { 0.0 } else { was.been };
             limp.was_on = was.was_on;
             // All limp already, a blow doesn't have it get up.
             if was.whole {
@@ -597,6 +598,9 @@ impl World {
             self.kin.insert(id, goes);
             limb.body = Some(id);
             bodies.push((n, id));
+        }
+        if limp.whole && limp.been >= FALLEN {
+            self.rub_limbs3(&limp);
         }
         if let Some(playing) = self.playing3(model) {
             playing.limp = Some(Box::new(limp));
