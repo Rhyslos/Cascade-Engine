@@ -623,6 +623,11 @@ pub(crate) fn checkbox(ui: &mut Ui, name: &str, on: &mut bool) -> Response {
     checkbox_of(ui, name, on, false)
 }
 
+/// A line of a card that's a checkbox and its `words`, with no label before them.
+pub(crate) fn checkbox_line(ui: &mut Ui, words: &str, on: &mut bool) {
+    ui.horizontal(|ui| checkbox_words(ui, words, words, on));
+}
+
 /// A checkbox with its `words` after it, either of them ticking it: the
 /// words are as much the box as the box is.
 pub(crate) fn checkbox_words(ui: &mut Ui, name: &str, words: &str, on: &mut bool) -> Response {

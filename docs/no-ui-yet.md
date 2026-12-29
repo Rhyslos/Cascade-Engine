@@ -8,8 +8,6 @@ Keep this list current: a change that adds a tool with no UI adds it here, and a
 
 | Tool | Kept in | Where it lives | UI it could get |
 |---|---|---|---|
-| How a 3D model's limbs are when it goes limp, where they aren't as they're found: which bones are limbs, how each bends, how thick, how stiff all of it is | A model's settings, `limp` | `crates/game/src/limbs3.rs` `LimpIs`, `LimbIs` | A model's page, under Limbs: drawn and agreed ([design](design/limbs/description.md)). |
-| Which of its bones sway, as hair and tails do, and how | A model's settings, `sways` | `crates/game/src/sways3.rs` `SwayIs` | The same page, on a bone. |
 
 ## 2. Only game code can do it
 

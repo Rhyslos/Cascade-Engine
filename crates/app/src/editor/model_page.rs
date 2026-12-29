@@ -9,7 +9,9 @@ use super::doc_tabs::Front;
 use super::library_panel::Dragged;
 use super::materials::{bone_row, file_row_or};
 use super::model_files::About;
+use super::model_limbs::Limbs;
 use super::model_motion::Motion;
+use super::model_sways::Moving;
 use super::open_files::OpenFiles;
 use super::solid_cards3d::{STILL_CUTTING, solid_rows};
 use super::stage3d::{Set, Sight, Stage};
@@ -24,6 +26,7 @@ use eframe::egui_wgpu;
 use game::model_is::{Faces, MODEL_SIZES, ModelIs, StandsOn};
 use game::moves3::Moves3;
 use render::solid::{MeshId, Solid, Stands};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// More triangles than this aren't drawn as wires.
@@ -38,6 +41,15 @@ enum SeenAs {
     Lit,
     Clay,
     Wires,
+}
+
+/// What's listed first on the left: what was last asked to be shown on the stage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum First {
+    #[default]
+    Parts,
+    Bones,
+    Limbs,
 }
 
 /// A piece on the graphics card alone, for the line round it: of which reading
@@ -58,10 +70,22 @@ pub(super) struct ModelPage {
     /// The piece picked.
     picked: Option<usize>,
     pub(super) motion: Motion,
+    pub(super) limbs: Limbs,
+    pub(super) moving: Moving,
+    first: First,
     alone: Option<Alone>,
 }
 
 impl ModelPage {
+    /// Nothing of it picked or played.
+    fn put_away(&mut self) {
+        self.picked = None;
+        self.motion = Motion::default();
+        self.limbs.put_away();
+        self.moving = Moving::default();
+        self.first = First::default();
+    }
+
     /// The model in front, to be on the graphics card.
     pub(super) fn seen(&self) -> Option<AssetId> {
         self.files.front()?.id
@@ -101,8 +125,7 @@ impl Editor {
     /// Brings the open model `at` to the front, on its tab.
     pub(super) fn bring_model_forward(&mut self, at: usize) {
         if self.model_page.files.front_at() != Some(at) {
-            self.model_page.picked = None;
-            self.model_page.motion = Motion::default();
+            self.model_page.put_away();
             self.model_page.stage.see_front();
         }
         self.model_page.files.bring(at);
@@ -115,8 +138,7 @@ impl Editor {
         let Some(closed) = self.model_page.files.close(path) else {
             return;
         };
-        self.model_page.picked = None;
-        self.model_page.motion = Motion::default();
+        self.model_page.put_away();
         if self.model_page.files.front().is_none() {
             self.put_behind(Front::Model);
         }
@@ -189,8 +211,17 @@ impl Editor {
             _ => Vec::new(),
         };
         let about = id.and_then(|id| self.models.about(id.as_str()));
-        let count = about.map_or(0, |about| about.pieces.len());
-        let head = frame::column_head(ui, area, "Parts", "", &count.to_string());
+        let pieces = about.map_or(0, |about| about.pieces.len());
+        let known = id.and_then(|id| self.models.known3(id)).cloned();
+        let bones = about.and_then(|about| about.moves.as_deref());
+        let bones = bones.map_or(0, |moves| moves.skeleton.bones.len());
+        let first = self.model_page.first;
+        let (title, count) = match (first, &known) {
+            (First::Limbs, Some(known)) => ("Limbs", known.parts().len()),
+            (First::Bones, _) => ("Bones", bones),
+            _ => ("Parts", pieces),
+        };
+        let head = frame::column_head(ui, area, title, "", &count.to_string());
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(head.shrink(size::GAP)));
         inside.spacing_mut().item_spacing.y = 0.0;
         let Some((about, open)) = about.zip(self.model_page.files.front()) else {
@@ -199,14 +230,33 @@ impl Editor {
         let names = self.material_file_choices();
         let mut picked = self.model_page.picked;
         let mut motion = std::mem::take(&mut self.model_page.motion);
-        let known = id.and_then(|id| self.models.known3(id)).cloned();
+        let mut limbs = std::mem::take(&mut self.model_page.limbs);
         let (mut dropped, mut asked, mut mixes) = (None, None, None);
-        let mut others = None;
+        let (mut others, mut limb_asked) = (None, None);
+        let was_bone = motion.bone();
+        let sways: BTreeSet<usize> = known.as_ref().map_or_else(BTreeSet::new, |known| {
+            (0..bones).filter(|n| known.sway_of(*n).is_some()).collect()
+        });
+        let was_limb = known
+            .as_ref()
+            .and_then(|k| limbs.picked_name(k))
+            .map(str::to_string);
 
         egui::ScrollArea::vertical()
             .id_salt("model's parts")
             .auto_shrink([false, false])
             .show(&mut inside, |ui| {
+                let moves = about.moves.as_ref();
+                match (first, &known, moves) {
+                    (First::Limbs, Some(known), _) => limb_asked = limbs.rows(ui, known),
+                    (First::Bones, _, Some(moves)) => {
+                        motion.bone_rows(ui, &moves.skeleton, &sways);
+                    }
+                    _ => {}
+                }
+                if title != "Parts" {
+                    section(ui, "Parts", pieces, None);
+                }
                 for (n, piece) in about.pieces.iter().enumerate() {
                     let own = &about.materials[piece.material].name;
                     let worn = open.file.materials.get(own);
@@ -223,7 +273,7 @@ impl Editor {
                         dropped = Some((own.clone(), dragged));
                     }
                 }
-                let Some(moves) = &about.moves else {
+                let Some(moves) = moves else {
                     return;
                 };
                 if let Some(known) = known.as_ref().filter(|_| !moves.animations.is_empty()) {
@@ -239,12 +289,30 @@ impl Editor {
                 if let Some(known) = &known {
                     others = other_rows(ui, &known.is, &from);
                 }
-                section(ui, "Bones", moves.skeleton.bones.len(), None);
-                motion.bone_rows(ui, &moves.skeleton);
+                if first != First::Bones {
+                    section(ui, "Bones", bones, None);
+                    motion.bone_rows(ui, &moves.skeleton, &sways);
+                }
             });
-        self.model_page.picked = picked;
-        self.model_page.motion = motion;
+        let page = &mut self.model_page;
+        page.picked = picked;
+        page.motion = motion;
+        page.limbs = limbs;
         if let Some(known) = &known {
+            // One thing's looked at at a time.
+            let is_other = page.motion.is_shown() || page.motion.bone().is_some();
+            let limb = page.limbs.picked_name(known);
+            if limb.is_some() && limb != was_limb.as_deref() {
+                page.show_limbs(true);
+            } else if is_other && page.limbs.shown {
+                page.show_limbs(false);
+            }
+            if page.motion.bone() != was_bone {
+                page.moving.put_away();
+            }
+            if let Some((name, found)) = limb_asked {
+                self.change_limb(&name, found);
+            }
             if let Some((key, asked)) = asked {
                 self.change_animation(known, &key, asked);
             }
@@ -285,6 +353,14 @@ impl Editor {
             self.hear_moments(known, &went);
             area = self.animation_foot(ui, area, known);
             area = self.mix_foot(ui, area, known);
+            if self.model_page.motion.bone().is_some() {
+                area = self.sway_foot(ui, area, known);
+            }
+        }
+        let limbs_shown = self.model_page.limbs.shown;
+        if let Some(about) = self.models.about(id.as_str()).filter(|_| limbs_shown) {
+            let floor = set_of(about, false).floor;
+            area = self.limbs_foot(ui, area, floor);
         }
         let drawn = self.drawn3.get_or_insert_with(|| Drawn3::new(gpu));
         if drawn.put_models_of(&mut self.models, (&self.world, Some(id)), gpu) {
@@ -302,15 +378,33 @@ impl Editor {
         let clay = page.seen_as != SeenAs::Lit;
         let mut set = set_of(about, clay);
         let moves = known.as_ref().filter(|known| known.moves.is_some());
-        if page.motion.going {
+        let moves_now = page.motion.going || page.moving.goes() || page.limbs.is_moving();
+        if moves_now {
             ui.ctx().request_repaint();
         }
+        set.held = page.limbs.holds();
+        let reaches = (set.reach, set.floor);
+        let has_bone = page.motion.bone().is_some();
+        if has_bone && page.moving.is_round() {
+            set.reach *= super::model_sways::ROOM;
+        }
+        let shells = self.models.shells();
         let places = moves.zip(about.moves.as_deref()).map(|(known, moves)| {
             let skeleton = &moves.skeleton;
-            let places = skeleton.places(&page.motion.pose(known));
+            let of = (shells, id.as_str(), known);
+            let tried = if has_bone {
+                page.moving.go_on(of, reaches, seconds)
+            } else {
+                page.limbs.go_on(known, seconds)
+            };
+            let made = || skeleton.places(&page.motion.pose(known));
+            let places = tried.unwrap_or_else(made);
             set.hooks = skeleton.hung(&places).collect();
             places
         });
+        let [right, ahead] = page.limbs.seen();
+        set.middle[0] += right;
+        set.middle[2] += ahead;
         let hangs = places.as_ref().map(|_| 0);
         let solid = |mesh: MeshId, own: &str, picked: bool| Solid {
             mesh,
@@ -346,6 +440,7 @@ impl Editor {
             about.pieces.iter().position(|p| has(p.triangles))
         };
         if response.clicked()
+            && !page.limbs.shown
             && let Some(at) = response.interact_pointer_pos()
         {
             page.picked = under(at).filter(|n| page.picked != Some(*n));
@@ -380,6 +475,12 @@ impl Editor {
         {
             page.motion.draw_bones(&over, &sight, skeleton, places);
         }
+        if let Some((known, places)) = moves.zip(places.as_ref())
+            && let Some(n) = page.motion.bone()
+        {
+            super::model_sways::draw_lean(&over, &sight, known, places, n);
+        }
+        page.limbs.pull(ui, &response, &sight);
         page.pills(ui, area, moves.is_some());
         label(&over, area, &said.join(" · "));
         let dropped = material_over(ui, area).and_then(|dragged| {
@@ -392,6 +493,15 @@ impl Editor {
         }
         if let Some((known, places)) = known.as_ref().zip(places.as_ref()) {
             self.strikes_over(ui, (&over, &sight), known, places);
+            if self.model_page.limbs.shown {
+                let under = self.limbs_over(ui, (&over, &sight), known, places);
+                if let Some(folds) = self.model_page.limbs.folds(known) {
+                    super::model_limbs::legend(ui, area, folds);
+                }
+                if response.clicked() && !self.model_page.limbs.falls() {
+                    self.pick_limb(known, under);
+                }
+            }
         }
     }
 
@@ -411,6 +521,19 @@ impl Editor {
         let tried = self.model_page.motion.tried.as_ref();
         let shown = tried.map(|tried| tried.name.as_str());
         let shown = shown.or(own.as_ref().map(|own| own.name));
+        let limbs = &self.model_page.limbs;
+        let limbs_of = known.as_ref().filter(|_| limbs.shown);
+        let shown = shown.or(limbs_of.and_then(|known| limbs.picked_name(known)));
+        let bone = self.model_page.motion.bone();
+        let bone = known.as_ref().zip(bone);
+        let bone = bone.filter(|(known, n)| {
+            let moves = known.moves.as_deref();
+            moves.is_some_and(|moves| *n < moves.skeleton.bones.len())
+        });
+        let shown = shown.or(bone.map(|(known, n)| {
+            let moves = known.moves.as_deref();
+            moves.map_or("", |moves| moves.skeleton.bones[n].name.as_str())
+        }));
         let is_mix = tried.is_some();
         let title = shown.map_or(name.clone(), |shown| format!("{name} · {shown}"));
         let head = frame::column_head(ui, area, "Properties", &title, "");
@@ -420,6 +543,14 @@ impl Editor {
         }
         if let Some(known) = known.as_ref().filter(|_| is_mix) {
             self.mix_properties(ui, head, known);
+            return;
+        }
+        if let Some(known) = limbs_of {
+            self.limb_properties(ui, head, known);
+            return;
+        }
+        if let Some((known, n)) = bone {
+            self.bone_properties(ui, head, known, n);
             return;
         }
         let moves = known.as_ref().and_then(|known| known.moves.clone());
@@ -486,6 +617,18 @@ impl Editor {
 }
 
 impl ModelPage {
+    /// Shows its limbs, or doesn't: with nothing else picked or played.
+    fn show_limbs(&mut self, shown: bool) {
+        if shown {
+            self.motion.stand();
+            self.motion.bones = false;
+            self.moving.put_away();
+            self.limbs.shown = true;
+        } else {
+            self.limbs.put_away();
+        }
+    }
+
     /// What it's seen as, and whether its bones, if it `has_bones`, and its
     /// solids are shown, over `area`'s top.
     fn pills(&mut self, ui: &mut Ui, area: Rect, has_bones: bool) {
@@ -513,10 +656,27 @@ impl ModelPage {
                 *on = !*on;
             }
         };
+        let (mut bones, mut limbs) = (self.motion.bones, self.limbs.shown);
         if has_bones {
-            pill("Bones", &mut self.motion.bones);
+            pill("Bones", &mut bones);
         }
         pill("Solids", &mut self.solids);
+        if has_bones {
+            pill("Limbs", &mut limbs);
+        }
+        if bones != self.motion.bones {
+            self.motion.bones = bones;
+            if bones {
+                self.first = First::Bones;
+                self.show_limbs(false);
+            }
+        }
+        if limbs != self.limbs.shown {
+            self.show_limbs(limbs);
+            if limbs {
+                self.first = First::Limbs;
+            }
+        }
         self.stage.light_pills(ui, area);
     }
 }

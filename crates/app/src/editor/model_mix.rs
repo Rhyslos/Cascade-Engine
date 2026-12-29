@@ -201,7 +201,7 @@ fn change(
 impl Motion {
     /// Shows the mix called `name`, playing.
     pub(super) fn show_mix(&mut self, name: &str) {
-        (self.shown, self.marked) = (None, None);
+        self.stand();
         self.tried = Some(Tried::new(name));
         self.going = true;
     }

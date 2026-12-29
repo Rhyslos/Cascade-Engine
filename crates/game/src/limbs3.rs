@@ -16,6 +16,9 @@ const MOST_SKIN: usize = 6_000;
 const LONG: f32 = 0.085;
 /// What's past a bone is at least this far off, or it goes with what it's on.
 const PAST: f32 = 0.035;
+/// How near to where the other side's own would be one is, for how far its
+/// farthest is from its hips.
+const AS_NEAR: f32 = 0.06;
 /// How thick a part with no skin is, for its length.
 const THICK: f32 = 0.18;
 /// The thinnest a part is, in heights of the model.
@@ -282,6 +285,54 @@ impl Known3 {
             let moves = self.moves.as_deref();
             moves.map_or(Vec::new(), |moves| parts_of(moves, &self.is.limp))
         })
+    }
+
+    /// The part called by the bone `bone` as it's found, whatever's said of it.
+    pub fn found(&self, bone: usize) -> Option<Part3> {
+        let moves = self.moves.as_deref()?;
+        // Which are parts of their own is as it's said.
+        let own = |limb: &LimbIs| LimbIs {
+            own: limb.own,
+            ..LimbIs::default()
+        };
+        let limbs = self.is.limp.limbs.iter();
+        let is = LimpIs {
+            limbs: limbs
+                .map(|(name, limb)| (name.clone(), own(limb)))
+                .collect(),
+            ..LimpIs::default()
+        };
+        let mut parts = parts_of(moves, &is).into_iter();
+        parts.find(|part| part.bone == bone)
+    }
+
+    /// The part `n`'s own on the other side, of [`Self::parts`]: none for one down
+    /// the middle, or with nothing like it there.
+    pub fn other_side(&self, n: usize) -> Option<usize> {
+        let parts = self.parts();
+        let part = parts.get(n)?;
+        let [x, y, z] = part.rest.at;
+        let farthest = parts.iter().map(|p| far(p.rest.at, parts[0].rest.at));
+        let near = AS_NEAR * farthest.fold(0.0, f32::max);
+        if x.abs() <= near {
+            return None;
+        }
+        let off = |p: &Part3| far(p.rest.at, [-x, y, z]);
+        let others = parts.iter().enumerate().filter(|(_, p)| off(p) <= near);
+        let nearest = others.min_by(|a, b| off(a.1).total_cmp(&off(b.1)));
+        nearest.map(|(n, _)| n)
+    }
+}
+
+impl LimbIs {
+    /// The same for the limb on the other side.
+    pub fn mirrored(&self) -> Self {
+        let mut other = self.clone();
+        if let Some(Bends::Any { about, .. }) = &mut other.bends {
+            // Taking none away leaves no minus in front of it.
+            about[0] = 0.0 - about[0];
+        }
+        other
     }
 }
 

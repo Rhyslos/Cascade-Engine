@@ -1,6 +1,6 @@
 # Limbs, hair and tails
 
-Drawn and signed off by the project lead on 2026-12-28, for part three of the [3D tools' plan](../../3d-tools-plan.md). Not built yet; what's under them is (`limbs3.rs`, `limp3.rs` and `sways3.rs` in the game crate).
+Drawn and signed off by the project lead on 2026-12-28, for part three of the [3D tools' plan](../../3d-tools-plan.md). Built in `model_limbs.rs` and `model_sways.rs`, in the app's `editor` folder.
 
 | File | What it shows |
 |---|---|
