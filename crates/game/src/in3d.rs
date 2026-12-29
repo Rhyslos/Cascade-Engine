@@ -26,6 +26,8 @@ pub type V3 = [f32; 3];
 
 /// The farthest anything is from the middle of a level, in units.
 pub const FARTHEST: f32 = 1.0e6;
+/// The most degrees something's turned.
+pub const MOST_TURNED: f32 = 1.0e6;
 /// The least and the most a shape measures one way, in units.
 pub const SIZES: [f32; 2] = [0.001, 100_000.0];
 
@@ -1109,7 +1111,7 @@ impl In3d {
 
     /// Puts it at `place`: its degrees are kept if it's turned as it was.
     pub fn put(&mut self, place: &Place3) {
-        self.position = place.at;
+        self.position = place.at.map(|v| v.clamp(-FARTHEST, FARTHEST));
         self.size = place.size;
         let off = |a: V3, b: V3| [0, 1, 2].iter().any(|n| (a[*n] - b[*n]).abs() > 1.0e-6);
         let now = Turn3::from_degrees(self.turn).0;
@@ -1238,7 +1240,8 @@ pub fn problem(is: &In3d) -> Option<String> {
             "its place is up to {FARTHEST} units from the middle"
         ));
     }
-    if is.turn.iter().any(|v| !v.is_finite() || v.abs() > 1.0e6) {
+    let is_turned = |v: &f32| v.is_finite() && v.abs() <= MOST_TURNED;
+    if !is.turn.iter().all(is_turned) {
         return Some("its turn is three ordinary numbers, in degrees".into());
     }
     if !(1.0e-4..=1.0e5).contains(&is.size) {

@@ -1254,3 +1254,141 @@ end
     let said = bridge.take_printed().concat();
     assert_eq!(said, "true true falsetrue", "{said}");
 }
+
+/// A hero with bones and a Trace, a crate and a field: whoever can be told
+/// anything.
+fn everything() -> (World, EntityId) {
+    let (mut world, hero) = crate::reaching3::tests::hero([0.0, 0.0, 0.0]);
+    let mut under = a_box([60.0, 1.0, 60.0], [0.0, -1.0, 0.0]);
+    under.ground = None;
+    add(&mut world, "Floor", under);
+    let is = world.get_mut(hero).unwrap().in3d.as_deref_mut().unwrap();
+    is.trace = Some(Default::default());
+    let tagged = |world: &mut World, name: &str, is: In3d| {
+        let id = add(world, name, is);
+        world.get_mut(id).unwrap().tags = vec![name.to_string()];
+        id
+    };
+    tagged(
+        &mut world,
+        "Crate",
+        In3d {
+            body: Some(Body3::default()),
+            ..a_box([1.0; 3], [2.0, 0.0, 0.0])
+        },
+    );
+    tagged(
+        &mut world,
+        "Field",
+        In3d {
+            ground: Some(Default::default()),
+            collider: Some(Collider3::default()),
+            ..In3d::at([0.0, -5.0, 0.0])
+        },
+    );
+    (world, hero)
+}
+
+/// What code can say to `everything` with a number in it, `N`.
+const SAID: &[&str] = &[
+    "entity.turn: [0, N, 0];",
+    "box.position: [0, N, 0];",
+    "entity.traceTo: [N, 0, 0];",
+    "entity.animationSpeed: N;",
+    "field.dig([0, 0, 0], N, 1);",
+    "field.levelGround([0, 1, 0], 2, N);",
+    "entity.fasten(box, Bone.Hero.LeftHand, [N, 0, 0]); entity.unfasten(box);",
+    "entity.fasten(box, Bone.Hero.LeftHand, [0, 0, 0], [N, 0, 0]);",
+    "entity.watch([0, N, N]);",
+    "entity.reachFor(Bone.Hero.LeftHand, [N, 0, 0]);",
+    "entity.reachFor(Bone.Hero.LeftHand, [1, 1, 1], [N, 0, 0]);",
+    "entity.goLimp(N);",
+    "entity.loosen(Bone.Hero.LeftArm, N);",
+    "entity.stagger(Bone.Hero.Head, [0, 0, 1], N);",
+    "entity.goLimp(); entity.getUp(N);",
+    "entity.turnBone(Bone.Hero.LeftArm, [N, 0, 0]);",
+];
+
+#[test]
+fn numbers_nobody_means_are_told_and_never_spoil_the_level() {
+    let made = ["none", "far", "0 - far"];
+    let names = Names {
+        bones: vec![(
+            "Hero".into(),
+            ["Head", "LeftArm", "LeftHand"].map(String::from).to_vec(),
+        )],
+        tags: ["Crate", "Field"].map(String::from).to_vec(),
+        ..names()
+    };
+    let mut wrong = Vec::new();
+    for said in SAID {
+        for number in made {
+            let done = said.replace('N', &format!("({number})"));
+            let source = format!(
+                "import Entity, World, Camera, Colliders, JointKind, Tag, Bone from \"game\";
+module Own {{
+    init {{
+        float a: 10000000000;
+        float far: a * a * a;
+        float b: far * a;
+        float huge: b * b * b * b * b * b * b * b;
+        float none: huge - huge;
+        Entity box: World.tagged(Tag.Crate)[0];
+        Entity field: World.tagged(Tag.Field)[0];
+        {done}
+    }}
+}}
+end
+"
+            );
+            let (mut world, hero) = everything();
+            let bridge = Bridge::cas_with_tables(
+                &source,
+                "own.cas",
+                1,
+                &["Move".into(), "Jump".into()],
+                Default::default(),
+                &[],
+                &names,
+                &[],
+                &[],
+            );
+            let mut bridge = bridge.unwrap_or_else(|e| panic!("{done}: {e}"));
+            bridge.put_on(hero, "Own");
+            let mut devices = Devices::default();
+            for tick in 1..=20 {
+                let frame = devices.sample(&Actions::default());
+                if let Err(why) = bridge.tick(&mut world, &frame, tick) {
+                    wrong.push(format!("{done}: tick {tick} {why}"));
+                    break;
+                }
+            }
+            let printed = bridge.take_printed().concat();
+            if number == "none" && !printed.contains("isn't a number") {
+                wrong.push(format!("{done}: nothing's said, but {printed}"));
+            }
+            if let Err(why) = crate::level::write_played(&world, 1.0) {
+                wrong.push(format!("{done}: can't be saved: {why:?}"));
+            }
+            let spoilt = |id: &EntityId| {
+                let place = world.place3(*id);
+                place.is_some_and(|p| {
+                    let all = p.at.iter().chain(p.turn.0.iter().flatten());
+                    !all.chain([&p.size]).all(|v| v.is_finite())
+                })
+            };
+            for (id, entity) in world.iter() {
+                if spoilt(&id) {
+                    wrong.push(format!("{done}: {} is nowhere", entity.name));
+                }
+            }
+            if let Some(pose) = world.pose3(hero, 0.0) {
+                let all = pose.iter().flat_map(|s| s.at.iter().chain(&s.turn));
+                if !all.into_iter().all(|v| v.is_finite()) {
+                    wrong.push(format!("{done}: its bones are nowhere"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
