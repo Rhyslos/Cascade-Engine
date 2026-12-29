@@ -137,27 +137,45 @@ fn moves(entity: &game::world::Entity) -> Option<&str> {
     Some(area.material.as_str()).filter(|m| !m.is_empty())
 }
 
-/// Gives every collider in `world` made of `was` the material `now` instead,
-/// or none. Whether any was.
+/// All of `is` that says what it's made of: its shape, its collider and the
+/// earths of its ground.
+fn made_of3(is: &mut game::in3d::In3d) -> impl Iterator<Item = &mut String> {
+    let shape = is.shape.as_mut().map(|s| &mut s.material);
+    let collider = is.collider.as_mut().map(|c| &mut c.material);
+    let earths = is.ground.iter_mut().flat_map(|g| &mut g.earths);
+    let earths = earths.map(|earth| &mut earth.material);
+    shape.into_iter().chain(collider).chain(earths)
+}
+
+/// Gives everything in `world` made of `was` the material `now` instead, or
+/// none. Whether anything was.
 fn remake(world: &mut World, was: &str, now: &str) -> bool {
+    let is_of3 = |e: &game::world::Entity| {
+        let Some(is) = e.in3d.as_deref() else {
+            return false;
+        };
+        let earths = is.ground.iter().flat_map(|g| &g.earths);
+        is.shape.as_ref().is_some_and(|s| s.material == was)
+            || is.collider.as_ref().is_some_and(|c| c.material == was)
+            || earths.into_iter().any(|earth| earth.material == was)
+    };
     let ids: Vec<EntityId> = world
         .iter()
-        .filter(|(_, e)| made_of(e) == was || moves(e) == Some(was))
+        .filter(|(_, e)| made_of(e) == was || moves(e) == Some(was) || is_of3(e))
         .map(|(id, _)| id)
         .collect();
     for id in &ids {
-        if let Some(entity) = world.get_mut(*id)
-            && moves(entity) == Some(was)
-            && let Some(area) = entity.zone.as_mut().and_then(|z| z.area.as_deref_mut())
-        {
-            area.material = now.to_string();
-        }
-        if world.get(*id).is_none_or(|e| made_of(e) != was) {
+        let Some(entity) = world.get_mut(*id) else {
             continue;
-        }
-        let collider = world.get_mut(*id).and_then(|e| e.collider.as_mut());
-        if let Some(surface) = collider.and_then(|c| c.surface.as_mut()) {
-            surface.material = now.to_string();
+        };
+        let area = entity.zone.as_mut().and_then(|z| z.area.as_deref_mut());
+        let area = area.map(|area| &mut area.material);
+        let collider = entity.collider.as_mut().and_then(|c| c.surface.as_mut());
+        let collider = collider.map(|surface| &mut surface.material);
+        let solid = entity.in3d.as_deref_mut().into_iter().flat_map(made_of3);
+        let all = area.into_iter().chain(collider).chain(solid);
+        for material in all.filter(|material| *material == was) {
+            *material = now.to_string();
         }
     }
     !ids.is_empty()
@@ -606,6 +624,17 @@ impl Editor {
             }
             self.message = Some(format!("Deleted the material {name}"));
         }
+    }
+
+    /// Has whatever in 3D is made of a material by its name `was`, as things made
+    /// before materials were files are, be so by its file's `key`: that file is
+    /// called something else from now on.
+    pub(super) fn follow_material_file(&mut self, was: &str, key: &str) {
+        if self.project_materials().iter().any(|m| m.name == was) {
+            return;
+        }
+        let change = |world: &mut World| remake(world, was, key);
+        self.change_every_level("Rename a material", &change);
     }
 
     fn rename_material(&mut self, was: &str, now: &str) {

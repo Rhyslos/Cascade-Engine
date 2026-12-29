@@ -368,6 +368,8 @@ pub(super) fn retag(world: &mut World, was: &str, now: Option<&str>) -> bool {
         .iter()
         .filter(|(_, e)| {
             let never = e.collider.iter().flat_map(|c| &c.never);
+            let solid = e.in3d.iter().filter_map(|is| is.collider.as_ref());
+            let never = never.chain(solid.flat_map(|c| &c.never));
             let area = e.zone.iter().filter_map(|z| z.area.as_deref());
             let moved = area.flat_map(|a| &a.tags);
             e.tags.iter().chain(never).chain(moved).any(|t| t == was)
@@ -377,9 +379,11 @@ pub(super) fn retag(world: &mut World, was: &str, now: Option<&str>) -> bool {
     for id in &ids {
         if let Some(entity) = world.get_mut(*id) {
             let never = entity.collider.as_mut().map(|c| &mut c.never);
+            let solid = entity.in3d.as_deref_mut().and_then(|is| is.collider.as_mut());
+            let solid = solid.map(|c| &mut c.never);
             let area = entity.zone.as_mut().and_then(|z| z.area.as_deref_mut());
             let moved = area.map(|a| &mut a.tags);
-            for names in [Some(&mut entity.tags), never, moved].into_iter().flatten() {
+            for names in [Some(&mut entity.tags), never, solid, moved].into_iter().flatten() {
                 let had = names.iter().any(|t| t == was);
                 names.retain(|t| t != was);
                 if let Some(now) = now.filter(|now| had && !names.iter().any(|t| t == now)) {
