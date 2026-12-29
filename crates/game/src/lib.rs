@@ -108,6 +108,7 @@ pub mod texts;
 pub mod tiles;
 pub mod traces;
 pub mod trails;
+pub mod trying3;
 pub mod turns;
 pub mod typing;
 pub mod visiting;

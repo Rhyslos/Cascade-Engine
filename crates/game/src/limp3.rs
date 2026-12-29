@@ -939,7 +939,7 @@ fn bone_in(moves: &Moves3, part: &Part3) -> Spin {
 
 /// Where `part` is in the level, its model at `place` having its bones at
 /// `places`.
-pub(crate) fn stands(moves: &Moves3, part: &Part3, places: &[Rows], place: &Place3) -> Place3 {
+pub fn stands(moves: &Moves3, part: &Part3, places: &[Rows], place: &Place3) -> Place3 {
     let now = &places[part.bone];
     let rest = rows_turn(&moves.limbs.rest[part.bone]);
     let turned = rows_turn(now).then(&seen_from(&part.rest.turn, &rest));

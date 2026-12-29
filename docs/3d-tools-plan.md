@@ -52,7 +52,7 @@ These are built properly, once, before what leans on them.
 
 ### Three: ragdolls, and the physics finished
 
-Steps 25 and 26, as the last layer of the pose: from a skeleton in one press, its limits shown and dragged on the model page; limp all over or an arm alone; staggering from a hit; getting up again, chest up or down, once there's room; hair and tails. ✅ All but the page for limbs, hair and tails ([drawn and agreed](design/limbs/description.md)) and the reviews. Then the two rounds of reviews. *Ends when:* twenty fall down some stairs and lie still, and the project lead sets one up unaided.
+Steps 25 and 26, as the last layer of the pose: from a skeleton in one press, its limits shown and dragged on the model page; limp all over or an arm alone; staggering from a hit; getting up again, chest up or down, once there's room; hair and tails. ✅ All but the reviews; the page for limbs, hair and tails is as [drawn](design/limbs/description.md). Then the two rounds of reviews. *Ends when:* twenty fall down some stairs and lie still, and the project lead sets one up unaided.
 
 ### Four: light
 

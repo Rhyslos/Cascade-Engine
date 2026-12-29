@@ -92,6 +92,8 @@ pub(super) struct Set {
     pub(super) hooks: Vec<Rows>,
     /// Seen as plain clay, whatever it wears.
     pub(super) clay: bool,
+    /// The mouse is dragging something on it: it isn't turned.
+    pub(super) held: bool,
 }
 
 /// The stage as it's looked at.
@@ -143,7 +145,9 @@ impl Stage {
         set: &Set,
     ) -> egui::Response {
         let response = ui.interact(area, ui.id().with("stage"), Sense::click_and_drag());
-        if response.dragged() {
+        if set.held {
+            // What's dragged says how the mouse looks.
+        } else if response.dragged() {
             let by = response.drag_delta();
             self.turned[0] = (self.turned[0] + by.x * TURNS).rem_euclid(360.0);
             self.turned[1] = (self.turned[1] - by.y * TURNS).clamp(LEAN[0], LEAN[1]);

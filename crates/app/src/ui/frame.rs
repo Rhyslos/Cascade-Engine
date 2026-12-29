@@ -575,6 +575,7 @@ pub(crate) fn list_row_sensing(
         pos2(left, row.top()),
         pos2(row.right() - size::ROW_PAD, row.bottom()),
     );
+    let mut left = room;
     if !quiet.is_empty() {
         words(
             ui,
@@ -584,16 +585,12 @@ pub(crate) fn list_row_sensing(
             text::small(),
             colour::TEXT_META,
         );
+        let wide = super::widgets::width_of(ui, quiet, text::small());
+        left.set_right(room.right() - wide - size::GAP);
     }
     if !name.is_empty() {
-        words(
-            ui,
-            room,
-            Align2::LEFT_CENTER,
-            name,
-            text::row(),
-            colour::TEXT_PRIMARY,
-        );
+        let (font, ink) = (text::row(), colour::TEXT_PRIMARY);
+        super::widgets::words_cut(ui, left, Align2::LEFT_CENTER, name, font, ink);
     }
     (row, response)
 }

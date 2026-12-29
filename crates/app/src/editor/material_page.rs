@@ -288,7 +288,7 @@ impl Editor {
 }
 
 /// A row with a share on a slider, and its number.
-fn slid(ui: &mut Ui, label: &str, value: &mut f32, most: f64) {
+pub(super) fn slid(ui: &mut Ui, label: &str, value: &mut f32, most: f64) {
     fields::row(ui, label, |ui| {
         let width = fields::share_of(ui, 3);
         let room = vec2(ui.available_width() - width - size::GAP, size::FIELD_H);

@@ -123,6 +123,19 @@ fn swaying(known: &Known3) -> Vec<(usize, SwayIs)> {
     all.filter_map(|(n, is)| Some((n, is?))).collect()
 }
 
+impl Known3 {
+    /// How the bone `n` sways, by itself or with one it's on.
+    pub fn sway_of(&self, n: usize) -> Option<SwayIs> {
+        let all = swaying(self).into_iter();
+        all.into_iter().find(|(bone, _)| *bone == n).map(|b| b.1)
+    }
+
+    /// Where the end of the bone `n` is, as that sees it.
+    pub fn bone_end(&self, n: usize) -> Option<V3> {
+        end_of(self, n)
+    }
+}
+
 /// Where the end of the bone `n` is on it, as it's made: at the next, or in the
 /// middle of its skin and as far again.
 fn end_of(known: &Known3, n: usize) -> Option<V3> {

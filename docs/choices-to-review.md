@@ -1520,3 +1520,7 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **What's fastened to someone, or under them, never shoots them.** *Alternative:* code says so each time.
 - **Someone limp is met as who they are,** `hit.entity` being them and not their arm; `entity.limb(hit.bone)` is the arm, to knock. *Alternative:* the limb itself.
 - **On Windows the hidden arrow is put back when it strays, never locked to its one pixel,** in the 3D view and the Game tab: with some mice the lock froze the window for as long as it was held. *Alternative:* the lock.
+- **A bone is made a limb of its own on its own card,** under Bones, and let go of by a right-click on its row under Limbs. *Alternative:* a list of every bone under Limbs, ticked or not.
+- **Picking a bone stops an animation that's shown,** and the bar under the stage plays one for it instead, on the spot or walking round. Picking the first bone that sways sets it walking. *Alternative:* it stays as it was until Play is pressed.
+- **Left and right are told alike unless they already differ,** found by where they are, not by their names. *Alternative:* each side by itself unless asked.
+- **What's let fall tips over ahead a little,** as something balanced could sit down on its heels. *Alternative:* it drops straight down.

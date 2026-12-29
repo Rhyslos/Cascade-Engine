@@ -126,6 +126,7 @@ impl Motion {
         self.shown = Some(key.to_string());
         self.time = self.own(known).map_or(0.0, |own| own.part()[0]);
         (self.going, self.marked, self.tried) = (true, None, None);
+        self.bone = None;
     }
 
     /// Whether what's kept by `key` is being renamed.
@@ -176,6 +177,23 @@ impl Motion {
         }
     }
 
+    /// The bone picked, while no animation or mix is.
+    pub(super) fn bone(&self) -> Option<usize> {
+        self.bone
+            .filter(|_| self.shown.is_none() && self.tried.is_none())
+    }
+
+    /// Whether an animation or a mix is.
+    pub(super) fn is_shown(&self) -> bool {
+        self.shown.is_some() || self.tried.is_some()
+    }
+
+    /// Nothing's played, and no bone's picked.
+    pub(super) fn stand(&mut self) {
+        (self.shown, self.tried, self.marked) = (None, None, None);
+        (self.bone, self.going) = (None, false);
+    }
+
     /// How its skeleton stands now.
     pub(super) fn pose(&self, known: &Known3) -> Pose {
         let moves = known.moves.as_deref();
@@ -189,9 +207,15 @@ impl Motion {
         pose
     }
 
-    /// A row for each bone, in the one it's on; a click picks it and has them
-    /// drawn.
-    pub(super) fn bone_rows(&mut self, ui: &mut Ui, skeleton: &Skeleton) {
+    /// A row for each bone, in the one it's on, those that sway saying so; a click
+    /// picks it, has them drawn, and nothing play: whether one was picked.
+    pub(super) fn bone_rows(
+        &mut self,
+        ui: &mut Ui,
+        skeleton: &Skeleton,
+        sways: &BTreeSet<usize>,
+    ) -> bool {
+        let mut was_picked = false;
         let bones = &skeleton.bones;
         let mut has_own = vec![false; bones.len()];
         for on in bones.iter().filter_map(|bone| bone.on) {
@@ -225,7 +249,7 @@ impl Motion {
                     line_above: false,
                     drop_here: false,
                     marks: &[],
-                    count: "",
+                    count: if sways.contains(&n) { "sways" } else { "" },
                     count_ink: colour::TEXT_META,
                     draggable: false,
                 },
@@ -235,10 +259,14 @@ impl Motion {
                     self.folded.insert(n);
                 }
             } else if answer.response.on_hover_text(&bone.name).clicked() {
-                self.bone = (self.bone != Some(n)).then_some(n);
-                self.bones |= self.bone.is_some();
+                let picked = (self.bone() != Some(n)).then_some(n);
+                self.stand();
+                self.bone = picked;
+                self.bones |= picked.is_some();
+                was_picked |= picked.is_some();
             }
         }
+        was_picked
     }
 
     /// A row for each animation; a click plays it, and another lets it stand as
