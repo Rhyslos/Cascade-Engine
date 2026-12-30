@@ -1255,6 +1255,25 @@ end
     assert_eq!(said, "true true falsetrue", "{said}");
 }
 
+#[test]
+fn what_code_makes_is_as_big_and_turned_as_its_kept() {
+    let mut file = World::default();
+    let kept = In3d {
+        turn: [0.0, 90.0, 0.0],
+        size: 2.0,
+        ..a_box([1.0; 3], [5.0, 0.0, 0.0])
+    };
+    let top = add(&mut file, "Crate", kept.clone());
+    let thing = crate::bridge::Thing {
+        world: file,
+        top: Some(top),
+        parts: Vec::new(),
+    };
+    let mut world = World::default();
+    let (made, _) = crate::bridge::things::make(&mut world, &thing, [0.0; 2], 0.0).unwrap();
+    assert_eq!(world.in3d(made), Some(&kept));
+}
+
 /// A hero with bones and a Trace, a crate and a field: whoever can be told
 /// anything.
 fn everything() -> (World, EntityId) {
