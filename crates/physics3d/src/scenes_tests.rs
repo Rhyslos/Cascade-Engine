@@ -646,6 +646,37 @@ fn it_goes_the_same_way_on_every_computer() {
     assert_eq!(space.fingerprint(), 8_795_812_100_170_119_013);
 }
 
+/// The same for heaps that sleep, some of them taken away, put back or moved.
+#[test]
+fn heaps_that_are_taken_from_go_the_same_way_on_every_computer() {
+    let mut space = Space::new(Settings::default());
+    heap(&mut space, 120, &mut Thrown(6));
+    steps(&mut space, 12.0);
+    let mut chance = Thrown(21);
+    let mut print = 0u64;
+    let mut slept = 0;
+    for round in 0..90 {
+        slept += usize::from(space.awake().next().is_none());
+        for _ in 0..3 {
+            let key = 100 + (chance.from(0.0, 119.9) as u64);
+            match round % 4 {
+                0 | 1 => drop(space.remove(key)),
+                2 => space.wake(key),
+                _ => {
+                    let part = Part::new(Shape::a_box(0.6, 0.5, 0.4));
+                    let at = v3(chance.from(-2.0, 2.0), 4.0, 0.0);
+                    space.put(key, body(at), vec![part]).unwrap();
+                }
+            }
+            print = print.rotate_left(5) ^ space.touching(1).len() as u64;
+        }
+        steps(&mut space, if round % 5 == 4 { 6.0 } else { 0.5 });
+        print = print.rotate_left(7) ^ space.fingerprint();
+    }
+    assert!(slept > 10, "{slept}");
+    assert_eq!(print, 6_131_047_201_374_838_255);
+}
+
 #[test]
 fn every_tick_rate_ends_much_the_same() {
     for ticks in [10.0, 30.0, 60.0, 144.0, 240.0f32] {
