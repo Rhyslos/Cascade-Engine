@@ -335,6 +335,22 @@ fn scale_a_big_model_breaks_in_3d() {
     let mut world = World::default();
     floor(&mut world);
     let triangles = boulder(112);
+    let corners = triangles.iter().flatten().map(|at| models::Corner {
+        at: *at,
+        out: [0.0, 1.0, 0.0],
+        on: [0.0; 2],
+        colour: [255; 4],
+    });
+    let look = models::Model {
+        parts: vec![models::Part {
+            corners: corners.collect(),
+            triangles: (0..triangles.len() as u32)
+                .map(|n| [3 * n, 3 * n + 1, 3 * n + 2])
+                .collect(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
     println!("scale | triangles of the boulder | {}", triangles.len());
     let known = Known3 {
         called: "Boulder".into(),
@@ -366,9 +382,26 @@ fn scale_a_big_model_breaks_in_3d() {
             world.shell(id).unwrap().cut(crate::breaking3::AS_IT_LOOKS);
         },
     );
+    let mut bits = Vec::new();
     timed("the boulder shattered into 32", 1, || {
-        assert!(world.shatter3(id, 32, None).len() > 16);
+        bits = world.shatter3(id, 32, None);
     });
+    assert!(bits.len() > 16);
+    let mut print = 0xcbf2_9ce4_8422_2325_u64;
+    timed("how those bits look, on one core", 1, || {
+        for bit in &bits {
+            let bit = world.in3d(*bit).unwrap().broken.clone().unwrap();
+            let (parts, within) = bit.of_model(&look, [255; 4]);
+            for part in parts.iter().chain(&within) {
+                for c in &part.corners {
+                    for v in c.at.iter().chain(&c.out).chain(&c.on) {
+                        print = (print ^ u64::from(v.to_bits())).wrapping_mul(0x100_0000_01b3);
+                    }
+                }
+            }
+        }
+    });
+    println!("print look {print:x}");
     world.despawn(id);
     timed("the first tick after", 1, || {
         world.step_bodies3(TICK);
