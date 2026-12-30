@@ -740,3 +740,34 @@ fn a_limp_person_goes_down_the_stairs_in_one_piece() {
     assert!(slept.is_some_and(|tick| tick < 300), "{slept:?}");
     assert!(at(&space, 100).z > 3.0, "down at the foot");
 }
+
+#[test]
+fn what_holds_a_beam_holds_one_as_big_as_a_ship() {
+    let locked = Hold::Hinge {
+        limits: Some((0.0, 0.0)),
+        motor: None,
+        spring: None,
+    };
+    let welded = Hold::Weld {
+        gives: None,
+        turns: None,
+    };
+    for hold in [locked, welded] {
+        let mut space = Space::new(Settings::default());
+        let size = v3(300.0, 150.0, 150.0);
+        a_box(&mut space, 1, size, V3::ZERO, Kind::Falls);
+        space.remake(1, |body| body.weight = Some(1.0e9));
+        // Its line lies level, so it's the hinge's own limits that hold it up.
+        let on_its_side = Turn::about(v3(1.0, 0.0, 0.0), 0.5 * std::f32::consts::PI);
+        let end = v3(-150.0, 0.0, 0.0);
+        let joint = Joint {
+            turn_a: on_its_side,
+            turn_b: on_its_side,
+            ..joint(None, 1, end, end, hold)
+        };
+        assert!(space.put_joint(1, joint));
+        run(&mut space, 5.0);
+        let state = space.state(1).unwrap();
+        assert!(state.middle.y.abs() < 3.0, "{hold:?}: {:?}", state.middle);
+    }
+}
