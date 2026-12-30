@@ -198,6 +198,27 @@ fn change(
     Ok(())
 }
 
+/// What each mix a model `was` kept with is called now that it `is` so, for those
+/// called something else on the way: `called` says each time one was, in order.
+pub(super) fn renamed<'a>(
+    called: impl Iterator<Item = (&'a str, &'a str)> + Clone,
+    was: &ModelIs,
+    is: &ModelIs,
+) -> Vec<(String, String)> {
+    let gone = was.mixes.keys().filter(|name| !is.mixes.contains_key(*name));
+    gone.filter_map(|name| {
+        let mut now = name.as_str();
+        for (from, to) in called.clone() {
+            if from == now {
+                now = to;
+            }
+        }
+        let is_there = now != name && is.mixes.contains_key(now);
+        is_there.then(|| (name.clone(), now.to_string()))
+    })
+    .collect()
+}
+
 impl Motion {
     /// Shows the mix called `name`, playing.
     pub(super) fn show_mix(&mut self, name: &str) {
@@ -432,7 +453,12 @@ impl Editor {
             return;
         };
         let was = open.file.clone();
+        let called = match &asked {
+            Asked::Called(was, now) => open.id.map(|id| (id, was.clone(), now.clone())),
+            _ => None,
+        };
         let done = change(&mut open.file, &mut page.motion, known, asked);
+        page.mixes_called.extend(called.filter(|_| done.is_ok()));
         if open.file != was {
             open.steps.note(was);
             open.unsaved = true;
