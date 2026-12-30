@@ -1090,7 +1090,10 @@ impl World {
 
     /// Has `id` be in the middle of `swinging`.
     pub(crate) fn swing3(&mut self, id: EntityId, swinging: Vec<Swinging>) {
-        if let Some(playing) = self.playing3(id).filter(|_| !swinging.is_empty()) {
+        if swinging.is_empty() {
+            return;
+        }
+        if let Some(playing) = self.playing3(id) {
             playing.swinging = swinging;
         }
     }
