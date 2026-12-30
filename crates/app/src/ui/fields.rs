@@ -372,6 +372,8 @@ pub(crate) fn number_box<N: egui::emath::Numeric>(
         if let Some(axis) = number.axis {
             super::widgets::label(ui, axis.letter(), text::row(), axis.colour());
         }
+        let (unit, whole) = fitted(ui, value.to_f64(), number);
+        let decimals = number.decimals;
         let mut drag = egui::DragValue::new(value)
             .speed(number.speed)
             .range(number.range.clone())
@@ -381,8 +383,11 @@ pub(crate) fn number_box<N: egui::emath::Numeric>(
         drag = if number.mixed {
             drag.custom_formatter(|_, _| MIXED.to_string())
         } else {
-            drag.suffix(number.unit)
+            drag.suffix(unit)
         };
+        if whole.is_some() && !number.mixed {
+            drag = drag.custom_formatter(move |value, _| shortened(value, decimals));
+        }
         // The number sits at the left, as the design draws it; the room
         // after it drags the number too, so the whole box can be dragged.
         // Typing after a click in the room selects the number first, as a
@@ -442,6 +447,9 @@ pub(crate) fn number_box<N: egui::emath::Numeric>(
             }
             response = response.union(room);
         }
+        if let Some(whole) = whole.filter(|_| !number.mixed) {
+            response = response.on_hover_text(whole);
+        }
         named(
             &response,
             WidgetType::DragValue,
@@ -452,6 +460,29 @@ pub(crate) fn number_box<N: egui::emath::Numeric>(
         (response, lit)
     });
     response
+}
+
+/// `value` with no more decimals than it needs, `most` at most.
+fn shortened(value: f64, most: usize) -> String {
+    egui::emath::format_with_decimals_in_range(value, 0..=most)
+}
+
+/// The unit after `value`, if there's room for it in `ui`: and all of it in
+/// words, if that's too long.
+fn fitted(ui: &Ui, value: f64, number: &Number) -> (&'static str, Option<String>) {
+    let long = |words: &str| super::widgets::width_of(ui, words, text::mono());
+    // It may go nearly up to the box's side.
+    let room = ui.available_width() + size::FIELD_PAD - 2.0 * size::LINE;
+    let whole = format!("{value:.*}{}", number.decimals, number.unit);
+    if long(&whole) <= room {
+        return (number.unit, None);
+    }
+    let short = shortened(value, number.decimals);
+    let unit = match long(&format!("{short}{}", number.unit)) <= room {
+        true => number.unit,
+        false => "",
+    };
+    (unit, Some(whole))
 }
 
 /// A typed number, read leniently: spaces anywhere and a comma for the

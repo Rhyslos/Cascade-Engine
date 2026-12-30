@@ -223,6 +223,156 @@ fn an_obj_file_comes_with_its_materials() {
 }
 
 #[test]
+fn an_obj_files_lines_go_on_past_a_backslash() {
+    let text = b"v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 \\\n3 4\nf 1 2 \\\r\n3\nf 1 2 9";
+    let why = read(text, "obj", &NoFiles, &Limits::default()).unwrap_err();
+    assert!(why.0.contains("line 9"), "{why}");
+    let whole = &text[..text.len() - 8];
+    let model = read(whole, "obj", &NoFiles, &Limits::default()).unwrap();
+    assert_eq!(model.triangles(), 3);
+}
+
+#[test]
+fn a_file_here_is_found_however_its_place_is_written() {
+    let model = b"mtllib ./looks/./house.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl Wall\nf 1 2 3";
+    assert_eq!(needs(model, "obj"), ["looks/house.mtl"]);
+    let library = b"newmtl Wall\nmap_Kd .\\wall.png\n";
+    assert_eq!(library_needs(library), ["wall.png"]);
+    let mut files = Some_::default();
+    files.0.insert("looks/house.mtl".into(), library.to_vec());
+    files.0.insert("wall.png".into(), png(2, [7; 4]));
+    let model = read(model, "obj", &files, &Limits::default()).unwrap();
+    assert_eq!((model.missing.len(), model.pictures.len()), (0, 1));
+}
+
+#[test]
+fn materials_named_over_and_over_are_read_once_and_quickly() {
+    let mut text = "mtllib house.mtl\n".repeat(300);
+    text.push_str("v 0 0 0\nv 1 0 0\nv 0 1 0\n");
+    for n in 0..60_000 {
+        text.push_str(&format!("usemtl M{n}\nf 1 2 3\n"));
+    }
+    let mut files = Some_::default();
+    let library = b"newmtl M7\nmap_Kd wall.png\n";
+    files.0.insert("house.mtl".into(), library.to_vec());
+    files.0.insert("wall.png".into(), png(2, [7; 4]));
+    let start = std::time::Instant::now();
+    let model = read(text.as_bytes(), "obj", &files, &Limits::default()).unwrap();
+    assert_eq!((model.pictures.len(), model.materials.len()), (1, 60_000));
+    assert!(start.elapsed().as_secs_f32() < 1.0, "{:?}", start.elapsed());
+}
+
+/// The file `triangle` makes with these `nodes`, and `rest` in it.
+fn with_nodes(nodes: &[String], more: &str, rest: &str) -> Vec<u8> {
+    let text = String::from_utf8(triangle("", more, rest)).unwrap();
+    let nodes = format!("\"nodes\":[{}],", nodes.join(","));
+    text.replacen("\"nodes\":[{\"mesh\":0}],", &nodes, 1)
+        .into_bytes()
+}
+
+#[test]
+fn a_file_of_very_many_pieces_is_read_quickly() {
+    // Each piece in the one before it, and a bone beside them.
+    let count = 40_000;
+    let mut nodes: Vec<String> = (1..count)
+        .map(|n| format!(r#"{{"mesh":0,"children":[{n}]}}"#))
+        .collect();
+    nodes.push(r#"{"mesh":0}"#.into());
+    nodes.push(r#"{"name":"Bone"}"#.into());
+    let scenes = format!(r#""scenes":[{{"nodes":[0,{count}]}}]"#);
+    let skin = format!(r#","skins":[{{"joints":[{count}]}}]"#);
+    let file = String::from_utf8(with_nodes(&nodes, "", &skin)).unwrap();
+    let file = file.replacen(r#""scenes":[{"nodes":[0]}]"#, &scenes, 1);
+    let start = std::time::Instant::now();
+    let model = gltf(file.as_bytes()).unwrap();
+    assert_eq!(model.triangles(), count);
+    assert!(start.elapsed().as_secs_f32() < 3.0, "{:?}", start.elapsed());
+}
+
+#[test]
+fn very_many_pieces_on_very_many_bones_are_read_quickly() {
+    let (count, bones) = (4_000, 20_000);
+    let mut nodes: Vec<String> = vec![r#"{"mesh":0,"skin":0}"#.into(); count];
+    nodes.extend((0..bones).map(|n| format!(r#"{{"name":"Bone{n}"}}"#)));
+    let all = |from: usize, to: usize| {
+        let all: Vec<String> = (from..to).map(|n| n.to_string()).collect();
+        all.join(",")
+    };
+    let scenes = format!(r#""scenes":[{{"nodes":[{}]}}]"#, all(0, count + bones));
+    let joints = all(count, count + bones);
+    let skin = format!(r#","skins":[{{"joints":[{joints}]}}]"#);
+    let file = String::from_utf8(with_nodes(&nodes, "", &skin)).unwrap();
+    // Its first corner says both which bones it's on, and how much.
+    let file = file.replacen(
+        r#""TEXCOORD_0":1"#,
+        r#""TEXCOORD_0":1,"JOINTS_0":2,"WEIGHTS_0":3"#,
+        1,
+    );
+    let file = file.replacen(
+        r#""type":"VEC2"}]"#,
+        r#""type":"VEC2"},{"bufferView":0,"componentType":5121,"count":3,"type":"VEC4"},{"bufferView":0,"componentType":5121,"normalized":true,"count":3,"type":"VEC4"}]"#,
+        1,
+    );
+    let file = file.replacen(r#""scenes":[{"nodes":[0]}]"#, &scenes, 1);
+    let start = std::time::Instant::now();
+    let model = gltf(file.as_bytes()).unwrap();
+    assert_eq!(model.triangles(), count);
+    assert!(model.skeleton.is_some());
+    assert!(start.elapsed().as_secs_f32() < 2.0, "{:?}", start.elapsed());
+}
+
+#[test]
+fn bones_that_are_nowhere_are_left_out() {
+    let mut data = Vec::new();
+    data.extend([f32::NAN; 16].iter().flat_map(|v| v.to_le_bytes()));
+    use base64::Engine as _;
+    let data = base64::engine::general_purpose::STANDARD.encode(&data);
+    let file = String::from_utf8(with_nodes(
+        &[
+            r#"{"mesh":0,"children":[1]}"#.into(),
+            r#"{"name":"Bone","translation":[1e39,0,0]}"#.into(),
+        ],
+        "",
+        r#","skins":[{"joints":[1],"inverseBindMatrices":2}]"#,
+    ))
+    .unwrap();
+    let file = file.replacen(
+        "\"buffers\":[",
+        &format!(
+            r#""buffers":[{{"byteLength":64,"uri":"data:application/octet-stream;base64,{data}"}},"#
+        ),
+        1,
+    );
+    let file = file.replace(
+        r#""bufferViews":[{"buffer":0"#,
+        r#""bufferViews":[{"buffer":1"#,
+    );
+    let file = file.replace(
+        r#"{"buffer":0,"byteOffset":36"#,
+        r#"{"buffer":1,"byteOffset":36"#,
+    );
+    let file = file.replacen(
+        r#""byteLength":24}]"#,
+        r#""byteLength":24},{"buffer":0,"byteLength":64}]"#,
+        1,
+    );
+    let file = file.replacen(
+        r#""type":"VEC2"}]"#,
+        r#""type":"VEC2"},{"bufferView":2,"componentType":5126,"count":1,"type":"MAT4"}]"#,
+        1,
+    );
+    let model = gltf(file.as_bytes()).unwrap();
+    let fine = model.skeleton.as_ref().is_none_or(|skeleton| {
+        let places = skeleton.places(&skeleton.rest());
+        let hooks = skeleton.hooks.iter().map(|hook| hook.own);
+        let mut all = places.into_iter().chain(hooks);
+        all.all(|rows| rows.iter().flatten().all(|v| v.is_finite()))
+    });
+    assert!(fine, "{:?}", model.skeleton);
+    assert_eq!(model.triangles(), 1);
+}
+
+#[test]
 fn damaged_files_never_crash_it_or_ask_for_the_earth() {
     let mut n = 77u64;
     let mut next = |most: usize| {

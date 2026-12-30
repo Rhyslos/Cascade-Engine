@@ -191,4 +191,16 @@ fn a_level_follows_an_animation_thats_renamed() {
     assert_eq!(starts(&editor), "Stroll");
     editor.follow_animations(id, &is, &ModelIs::default());
     assert_eq!(starts(&editor), "Walk");
+    // A mix too, called one thing and then another before it's saved.
+    let of = |name: &str| ModelIs {
+        mixes: [(name.to_string(), Default::default())].into(),
+        ..ModelIs::default()
+    };
+    let model = editor.world.get_mut(hero).unwrap().in3d.as_mut().unwrap();
+    model.model.as_mut().unwrap().animation = "Moving".into();
+    let called = [("Moving", "Goes"), ("Goes", "Runs")];
+    let called = called.map(|(was, now)| (id, was.to_string(), now.to_string()));
+    editor.model_page.mixes_called.extend(called);
+    editor.follow_animations(id, &of("Moving"), &of("Runs"));
+    assert_eq!(starts(&editor), "Runs");
 }

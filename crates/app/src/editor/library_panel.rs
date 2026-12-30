@@ -1031,8 +1031,13 @@ impl Editor {
     /// extension), saying so: every page open on it follows. Its new
     /// place, if it was renamed.
     pub(super) fn rename_file(&mut self, path: &str, name: &str) -> Option<String> {
+        let in_3d = self.in_3d();
         let library = self.library.as_mut()?;
         let from_full = library.root().join(path);
+        let material = library
+            .at(path)
+            .filter(|entry| in_3d && entry.kind == Kind::Material)
+            .and_then(|entry| Some((entry.stem().to_string(), entry.id?.as_str().to_string())));
         match library.rename(path, name) {
             Ok(to) => {
                 let to_full = library.root().join(&to);
@@ -1048,6 +1053,9 @@ impl Editor {
                     self.library_panel.picked = Some(to.clone());
                 }
                 self.message = Some(format!("Renamed to {}", name.trim()));
+                if let Some((was, key)) = material {
+                    self.follow_material_file(&was, &key);
+                }
                 Some(to)
             }
             Err(why) => {

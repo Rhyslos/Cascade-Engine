@@ -384,6 +384,8 @@ pub(super) fn make(
     let made = world.spawn(&first.name, local);
     if let Some(copy) = world.get_mut(made) {
         copy.tags.clone_from(&first.tags);
+        // Turned and as big as it's kept, as one put in a level by hand is.
+        copy.in3d.clone_from(&first.in3d);
     }
     let mut copies = world.graft(&thing.world, top, made);
     // Grafted children are the file's, marked as such for the editor; a

@@ -73,9 +73,10 @@ fn is_device(part: &str) -> bool {
 }
 
 /// `name` as a model writes it, as a file's name: `%20` is a space, and either
-/// slash parts folders.
+/// slash parts folders, and one it's in already goes unsaid.
 pub(crate) fn plain(name: &str) -> String {
-    percent_encoding::percent_decode_str(name)
-        .decode_utf8_lossy()
-        .replace('\\', "/")
+    let name = percent_encoding::percent_decode_str(name).decode_utf8_lossy();
+    let name = name.replace('\\', "/");
+    let parts: Vec<&str> = name.split('/').filter(|part| *part != ".").collect();
+    parts.join("/")
 }

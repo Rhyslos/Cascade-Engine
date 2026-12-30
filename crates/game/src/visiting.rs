@@ -17,6 +17,7 @@ impl World {
             return made;
         };
         let holding = self.iter().find(|(_, e)| e.name == top.name);
+        let here = holding.and_then(|(id, _)| self.place3(id));
         let onto = match holding.map(|(id, _)| id) {
             None => self.spawn(&top.name, stood),
             Some(id) => {
@@ -36,11 +37,14 @@ impl World {
             }
         };
         if let Some(entity) = self.get_mut(onto) {
-            let here = entity.in3d.as_ref().map(|is| is.position);
             entity.take_insides_of(top);
-            // It stands where the one whose place it takes stood.
-            if let Some((here, is)) = here.zip(entity.in3d.as_mut()) {
-                is.position = here;
+            // On its own now, it stands where the one whose place it takes stood.
+            if let Some((stood, is)) = from.place3(who).zip(entity.in3d.as_mut()) {
+                is.bone.clear();
+                is.put(&crate::in3d::Place3 {
+                    at: here.map_or(stood.at, |here| here.at),
+                    ..stood
+                });
             }
         }
         made.insert(who, onto);
@@ -178,5 +182,44 @@ mod tests {
         let mut empty = World::default();
         let made = empty.arrive(&town, hero);
         assert_eq!(empty.local(made[&hero]).unwrap().position, [9.0, 9.0]);
+    }
+
+    fn solid(at: [f32; 3]) -> crate::in3d::In3d {
+        crate::in3d::In3d {
+            shape: Some(crate::in3d::Shape3::default()),
+            collider: Some(crate::solid3::Collider3::default()),
+            ..crate::in3d::In3d::at(at)
+        }
+    }
+
+    fn put(world: &mut World, name: &str, is: crate::in3d::In3d) -> EntityId {
+        let id = world.spawn(name, Transform::default());
+        world.get_mut(id).unwrap().in3d = Some(Box::new(is));
+        id
+    }
+
+    #[test]
+    fn one_who_was_on_something_in_3d_arrives_where_they_stood_in_the_world() {
+        let mut town = World::default();
+        let mut cart = crate::in3d::In3d::at([10.0, 0.0, 5.0]);
+        cart.turn = [0.0, 90.0, 0.0];
+        let cart = put(&mut town, "Cart", cart);
+        let hero = put(&mut town, "Hero", solid([0.0, 1.0, 2.0]));
+        town.set_parent(hero, Some(cart)).unwrap();
+        let stood = town.place3(hero).unwrap();
+        let mut empty = World::default();
+        let made = empty.arrive(&town, hero);
+        let near = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1.0e-4);
+        let here = empty.place3(made[&hero]).unwrap();
+        assert!(near(here.at, stood.at), "{here:?} {stood:?}");
+        assert!(near(here.turn.0[2], stood.turn.0[2]), "{here:?} {stood:?}");
+        // And where one who holds their place on something there stands.
+        let mut house = World::default();
+        let hall = put(&mut house, "Hall", crate::in3d::In3d::at([100.0, 0.0, 0.0]));
+        let stand_in = put(&mut house, "Hero", solid([1.0, 0.0, 0.0]));
+        house.set_parent(stand_in, Some(hall)).unwrap();
+        let made = house.arrive(&town, hero);
+        let here = house.place3(made[&hero]).unwrap();
+        assert!(near(here.at, [101.0, 0.0, 0.0]), "{here:?}");
     }
 }

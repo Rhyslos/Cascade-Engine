@@ -129,12 +129,12 @@ const KEPT_OF_ENTITY: &[&str] = &[
 type Reached = (
     f64,
     String,
-    f32,
-    f32,
-    f32,
-    Option<f32>,
-    Option<f32>,
-    Option<f32>,
+    f64,
+    f64,
+    f64,
+    Option<f64>,
+    Option<f64>,
+    Option<f64>,
 );
 
 /// What of `World` a 3D game hasn't, though nothing about it is flat.
@@ -1218,6 +1218,32 @@ fn kept(tool: &str, x: f64, y: f64, z: f64) -> mlua::Result<V3> {
     Ok(real(tool, [x, y, z])?.map(|v| v as f32))
 }
 
+/// The place `at`, no farther off than anything can be.
+fn placed(at: V3) -> V3 {
+    let most = crate::in3d::FARTHEST;
+    at.map(|v| v.clamp(-most, most))
+}
+
+/// `degrees` as a level can keep them: whole rounds are left out once there are
+/// very many, as of what turns all the time.
+fn turned(degrees: V3) -> V3 {
+    degrees.map(|v| {
+        if v.abs() > crate::in3d::MOST_TURNED {
+            v % 360.0
+        } else {
+            v
+        }
+    })
+}
+
+/// The same of numbers there may be none of.
+fn kept_if(tool: &str, three: (Option<f64>, Option<f64>, Option<f64>)) -> mlua::Result<Option<V3>> {
+    let (Some(x), Some(y), Some(z)) = three else {
+        return Ok(None);
+    };
+    kept(tool, x, y, z).map(Some)
+}
+
 fn read_number(c: &Context, id: f64, name: &str) -> Result<f64, String> {
     let tool = format!("entity.{name}");
     let value = match name {
@@ -1735,6 +1761,7 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             _ => "entity.setHole",
         };
         let at = few(tool, &at)?;
+        let [wide, by] = few(tool, &[wide, by])?;
         context(lua, |c| {
             let has = |is: &In3d| is.ground.is_some();
             let id = match with(c, id, (tool, "Ground"), has) {
@@ -1745,13 +1772,13 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             let [x, y, z] = place.into_own(at);
             let size = place.size.max(f32::EPSILON);
             let does = match does.as_str() {
-                "raise" => Brush::Raise(by as f32 / size),
-                "level" => Brush::Level(y, by as f32),
+                "raise" => Brush::Raise(by / size),
+                "level" => Brush::Level(y, by),
                 _ => Brush::Hole(by > 0.0),
             };
             let is = c.world.get_mut(id).and_then(|e| e.in3d.as_deref_mut());
             if let Some(ground) = is.and_then(|is| is.ground.as_deref_mut()) {
-                ground.brush([x, z], wide as f32 / size, does);
+                ground.brush([x, z], wide / size, does);
             }
             None
         })
@@ -1806,9 +1833,10 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         Option<f64>,
         bool
     )| {
+        let eases = eases.map(|v| real("entity.play", [v])).transpose()?;
+        let eases = eases.map(|[v]| v as f32);
         context(lua, |c| {
             let id = from_number(&c.world, id)?;
-            let eases = eases.map(|v| v as f32);
             let played = c.world.play3(id, name.as_deref(), eases, again);
             played.err()
         })
@@ -1850,17 +1878,20 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         f64,
         f64,
         String,
-        f32,
-        f32,
-        f32,
-        f32,
-        f32,
-        f32
+        f64,
+        f64,
+        f64,
+        f64,
+        f64,
+        f64
     )| {
+        let own = (
+            placed(kept("entity.fasten", x, y, z)?),
+            turned(kept("entity.fasten", a, b, c)?),
+        );
         context(lua, |context| {
             let id = from_number(&context.world, id)?;
             let what = from_number(&context.world, what)?;
-            let own = ([x, y, z], [a, b, c]);
             let done = context.world.fasten3(id, what, last_of(&bone), own);
             done.err()
         })
@@ -1873,13 +1904,13 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     call!(lua, engine, "watch3", |lua,
                                   (id, x, y, z): (
         f64,
-        Option<f32>,
-        Option<f32>,
-        Option<f32>
+        Option<f64>,
+        Option<f64>,
+        Option<f64>
     )| {
+        let at = kept_if("entity.watch", (x, y, z))?;
         context(lua, |context| {
             let id = from_number(&context.world, id)?;
-            let at = x.zip(y).zip(z).map(|((x, y), z)| [x, y, z]);
             context.world.watch_place3(id, at).err()
         })
     });
@@ -1888,13 +1919,12 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         engine,
         "reach_for3",
         |lua, (id, bone, x, y, z, a, b, c): Reached| {
+            let at = kept("entity.reachFor", x, y, z)?;
+            let turn = kept_if("entity.reachFor", (a, b, c))?;
             context(lua, |context| {
                 let id = from_number(&context.world, id)?;
-                let turn = a.zip(b).zip(c).map(|((a, b), c)| [a, b, c]);
-                let done = context
-                    .world
-                    .reach_for3(id, last_of(&bone), [x, y, z], turn);
-                done.err()
+                let world = &mut context.world;
+                world.reach_for3(id, last_of(&bone), at, turn).err()
             })
         }
     );
@@ -1912,8 +1942,13 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                                     (id, bone, stiff): (
         f64,
         Option<String>,
-        f32
+        f64
     )| {
+        let tool = match bone {
+            Some(_) => "entity.loosen",
+            None => "entity.goLimp",
+        };
+        let [stiff] = few(tool, &[stiff])?;
         context(lua, |c| {
             let id = from_number(&c.world, id)?;
             let which = bone.as_deref().map(last_of);
@@ -1925,23 +1960,26 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                                     (id, bone, x, y, z, over): (
         f64,
         String,
-        f32,
-        f32,
-        f32,
-        f32
+        f64,
+        f64,
+        f64,
+        f64
     )| {
+        let blow = kept("entity.stagger", x, y, z)?;
+        let [over] = few("entity.stagger", &[over])?;
         context(lua, |c| {
             let id = from_number(&c.world, id)?;
-            c.world.stagger3(id, last_of(&bone), [x, y, z], over).err()
+            c.world.stagger3(id, last_of(&bone), blow, over).err()
         })
     });
     call!(lua, engine, "get_up3", |lua,
                                    (id, over, back, front): (
         f64,
-        f32,
+        f64,
         Option<String>,
         Option<String>
     )| {
+        let [over] = few("entity.getUp", &[over])?;
         context(lua, |c| {
             let animations = [&back, &front].map(|name| name.as_deref().map(last_of));
             from_number(&c.world, id).is_some_and(|id| c.world.get_up3(id, over, animations))
@@ -1966,12 +2004,9 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         Option<f64>,
         Option<f64>
     )| {
+        let turn = kept_if("entity.turnBone", (x, y, z))?;
         context(lua, |c| {
             let id = from_number(&c.world, id)?;
-            let turn = x
-                .zip(y)
-                .zip(z)
-                .map(|((x, y), z)| [x, y, z].map(|v| v as f32));
             c.world.turn_bone3(id, last_of(&bone), turn).err()
         })
     });
@@ -2008,9 +2043,10 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         f64,
         f64
     )| {
+        let [speed] = few("entity.animationSpeed", &[speed])?;
         context(lua, |c| {
             let id = from_number(&c.world, id)?;
-            c.world.set_animation_speed3(id, speed as f32).err()
+            c.world.set_animation_speed3(id, speed).err()
         })
     });
     call!(lua, engine, "ground_material3", |lua, id: f64| {
@@ -2105,7 +2141,8 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             let trace = c.world.get_mut(id);
             let trace = trace.and_then(|e| e.in3d.as_deref_mut()?.trace.as_mut());
             if let Some((trace, to)) = trace.zip(to) {
-                trace.to = to;
+                let most = crate::in3d::SIZES[1];
+                trace.to = to.map(|v| v.clamp(-most, most));
             }
             let [x, y, z] = c.world.in3d(id).and_then(read).unwrap_or_default();
             Ok::<_, String>((wide(x), wide(y), wide(z)))
@@ -2274,11 +2311,8 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 return;
             };
             match what.as_str() {
-                "position" => {
-                    let most = crate::in3d::FARTHEST;
-                    is.position = of.map(|v| v.clamp(-most, most));
-                }
-                "turn" => is.turn = of,
+                "position" => is.position = placed(of),
+                "turn" => is.turn = turned(of),
                 _ => is.size = of[0].clamp(0.001, 1000.0),
             }
         })
@@ -2485,7 +2519,12 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         f64,
         f64
     )| {
-        let at = kept("entity.toWorld", x, y, z)?;
+        let tool = if out {
+            "entity.toWorld"
+        } else {
+            "entity.toOwn"
+        };
+        let at = kept(tool, x, y, z)?;
         context(lua, |c| {
             let place = found(c, id).ok().and_then(|id| c.world.place3(id));
             let seen = place.map(|p| if out { p.point(at) } else { p.into_own(at) });
@@ -2597,7 +2636,13 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 return;
             };
             if let Some(place) = c.world.place3(id) {
+                let family = super::things::family(&c.world, id).into_iter();
+                let stood = family.filter_map(|id| Some((id, c.world.stood(id)?)));
+                let stood: Vec<_> = stood.collect();
                 c.world.put3(id, &Place3 { at, ..place });
+                for (id, was) in stood {
+                    c.world.hang_as(id, &was);
+                }
                 c.changed.insert(id);
             }
         })

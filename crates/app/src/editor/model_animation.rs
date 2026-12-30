@@ -612,12 +612,12 @@ impl Editor {
         }
     }
 
-    /// Has every level's models that start in an animation of the model `id`
-    /// renamed since it `was` so start in it still.
+    /// Has every level's models that start in an animation or a mix of the model
+    /// `id` renamed since it `was` so start in it still.
     pub(super) fn follow_animations(&mut self, id: AssetId, was: &ModelIs, is: &ModelIs) {
         let as_made = AnimationIs::default();
         let keys = was.animations.keys().chain(is.animations.keys());
-        let renames: BTreeMap<String, String> = keys
+        let mut renames: BTreeMap<String, String> = keys
             .filter_map(|key| {
                 let called = |of: &ModelIs| {
                     let own = of.animations.get(key).unwrap_or(&as_made);
@@ -627,6 +627,10 @@ impl Editor {
                 (was != is).then_some((was, is))
             })
             .collect();
+        let called = self.model_page.mixes_called.iter();
+        let called = called.filter(|(of, ..)| *of == id);
+        let called = called.map(|(_, was, now)| (was.as_str(), now.as_str()));
+        renames.extend(super::model_mix::renamed(called, was, is));
         if !renames.is_empty() {
             let file = id.as_str().to_string();
             let change = |world: &mut game::world::World| world.rename_animations3(&file, &renames);

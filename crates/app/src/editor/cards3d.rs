@@ -50,12 +50,21 @@ pub(super) fn carried3(own: &In3d, before: &In3d, after: &In3d, dragged: bool) -
             after.size
         };
     }
+    if after.bone != before.bone {
+        now.bone.clone_from(&after.bone);
+    }
+    if after.held_by != before.held_by {
+        now.held_by.clone_from(&after.held_by);
+    }
     match (&mut now.shape, &before.shape, &after.shape) {
         (Some(own), Some(before), Some(after)) => {
             each(&mut own.size, before.size, after.size);
             own.size = own.size.map(|v| v.clamp(in3d::SIZES[0], in3d::SIZES[1]));
             if after.is != before.is {
                 own.is = after.is;
+            }
+            if after.rounded != before.rounded {
+                own.rounded = after.rounded;
             }
             if after.colour != before.colour {
                 own.colour = after.colour;
@@ -117,6 +126,9 @@ pub(super) fn carried3(own: &In3d, before: &In3d, after: &In3d, dragged: bool) -
             }
             if after.no_shadow != before.no_shadow {
                 own.no_shadow = after.no_shadow;
+            }
+            if after.states != before.states {
+                own.states.clone_from(&after.states);
             }
             if after.animation != before.animation {
                 own.animation.clone_from(&after.animation);
@@ -521,9 +533,12 @@ impl Editor {
                         }
                         .unit(" m")
                         .mixed(mixed_edges);
-                        shape.rounded = shape.edges();
-                        let rounded = &mut shape.rounded;
-                        let r = fields::number_box(ui, "Rounded", rounded, &number, f32::INFINITY);
+                        let mut rounded = shape.edges();
+                        let shown = &mut rounded;
+                        let r = fields::number_box(ui, "Rounded", shown, &number, f32::INFINITY);
+                        if r.changed() {
+                            shape.rounded = rounded;
+                        }
                         holding |= pending.note(&r, || picked.change("edges"));
                     });
                 }
