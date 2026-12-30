@@ -474,3 +474,19 @@ fn a_picture_dropdown_picks_like_any_dropdown() {
     click(&mut window, slime.center(), &mut draw);
     assert_eq!(chosen.get(), 2);
 }
+
+#[test]
+fn a_number_never_runs_out_of_its_box() {
+    let mut window = Window::new();
+    for (value, unit) in [(100.0, " strong"), (-36_000.0, "°/s"), (0.5, " a second")] {
+        let mut value: f64 = value;
+        let mut draw = |ui: &mut egui::Ui| {
+            let number = Number::default().unit(unit);
+            number_box(ui, "Motor's strength", &mut value, &number, 78.0);
+        };
+        window.frame(vec![], &mut draw);
+        window.frame(vec![], &mut draw);
+        let wide = window.find("Motor's strength").width();
+        assert!(wide <= 78.0, "{value}{unit}: {wide}");
+    }
+}
