@@ -2,7 +2,10 @@ use super::*;
 use crate::body::{Body, Part};
 use crate::ground::Ground;
 use crate::maths::{Turn, v3};
+use crate::solids::Barrel;
 use crate::space::Settings;
+use crate::touching::tests::Thrown;
+use std::sync::Arc;
 
 fn still(space: &mut Space, key: Key, shape: Shape, at: V3, turn: Turn) {
     let body = Body {
@@ -217,4 +220,64 @@ fn the_nearest_place_is_no_farther_than_any_seen_by_looking_all_round() {
         }
     }
     assert!(met > 30, "{met}");
+}
+
+/// Whatever comes down on a side however wide meets it where it is.
+#[test]
+fn what_comes_down_on_something_wide_meets_it_where_it_is() {
+    let mut r = Thrown(5);
+    let shapes = [
+        Shape::a_box(1.0, 1.0, 1.0),
+        Shape::a_box(4.0, 0.2, 1.0),
+        Shape::Pill {
+            half: 0.5,
+            round: 0.25,
+        },
+        Shape::Other(Arc::new(Barrel::new(0.5, 0.4).unwrap())),
+    ];
+    for far in [10.0f32, 200.0, 1_000.0] {
+        let corner = |x: f32, z: f32| v3(x * far, 1.0, z * far);
+        let two = [
+            [corner(-1.0, -1.0), corner(-1.0, 1.0), corner(1.0, 1.0)],
+            [corner(-1.0, -1.0), corner(1.0, 1.0), corner(1.0, -1.0)],
+        ];
+        let flat = Ground::new(two.map(|three| (three, 0)), Vec::new()).unwrap();
+        for floor in [Shape::a_box(2.0 * far, 2.0, 2.0 * far), flat.into()] {
+            let mut space = Space::new(Settings::default());
+            let body = Body {
+                kind: Kind::Still,
+                place: Place::new(0.0, -1.0, 0.0),
+                ..Body::default()
+            };
+            space.put(1, body, vec![Part::new(floor)]).unwrap();
+            for n in 0..1_000 {
+                let shape = &shapes[n % shapes.len()];
+                let table = r.turn().table();
+                let low = shape.solid().bounds(V3::ZERO, &table).low.y;
+                let high = r.from(0.5, 3.0);
+                let aside = 0.6 * far;
+                let [x, z] = [r.from(-aside, aside), r.from(-aside, aside)];
+                let from = Place::at(v3(x, high - low, z));
+                let by = v3(r.from(-1.0, 1.0), -5.0, r.from(-1.0, 1.0));
+                let met = space.sweep(shape, &table, from, by, &Among::default());
+                let met = met.unwrap_or_else(|| panic!("{far} {n}: {shape:?} went by"));
+                let off = (5.0 * met.share - high).abs();
+                assert!(off < 0.005 && met.out.y > 0.99, "{far} {n}: {off} {met:?}");
+                // And lying a little over it, or a little in.
+                let gap = r.from(-0.01, 0.1);
+                let at = Place::at(v3(x, gap - low, z));
+                let mut told = f32::INFINITY;
+                space.beside(shape, &table, at, &Among::default(), &mut |beside| {
+                    told = told.min(beside.nearest());
+                });
+                let is_near = gap < 0.8 * MARGIN;
+                let is_right = if is_near {
+                    (told - gap).abs() < 0.006
+                } else {
+                    told > 0.7 * MARGIN
+                };
+                assert!(is_right, "{far} {n}: {gap} told as {told}, {shape:?}");
+            }
+        }
+    }
 }

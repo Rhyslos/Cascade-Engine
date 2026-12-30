@@ -230,7 +230,13 @@ impl Three {
             if gap > MARGIN {
                 return (Touch::NONE, None);
             }
-            left = Some((way, gap));
+            // Never nearer some way than it is over the flat: that way was only
+            // nearly found.
+            left = Some(if gap < high {
+                (self.out, high)
+            } else {
+                (way, gap)
+            });
             if way.dot(self.out) < 0.999_5 && gap > high + SLOP {
                 match self.judge(way) {
                     Goes::Keep => return (self.pushed(other, turn, apart, way, gap), None),

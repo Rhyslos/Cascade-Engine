@@ -122,10 +122,24 @@ impl Heft {
         self.ease == V3::ZERO && self.turn_ease == S3::default()
     }
 
-    /// How easily it's moved and turned the way it's easiest.
-    pub(crate) fn loosest(&self) -> f32 {
+    /// How easily it's moved, unturned, the way it's easiest.
+    fn loosest(&self) -> f32 {
+        most(self.ease.x, most(self.ease.y, self.ease.z))
+    }
+
+    /// How easily a push at `r` could move it that way, whichever that is: as
+    /// much as any does, however small or big it is.
+    fn loosest_at(&self, r: V3) -> f32 {
         let [x, y, z, ..] = self.turn_ease.0;
-        most(self.ease.x, most(self.ease.y, self.ease.z)) + x + y + z
+        // About any line but the one from its middle to there.
+        let turns = (x + y + z) * r.length_squared() - r.dot(self.turn_ease.of(r));
+        self.loosest() + most(turns, 0.0)
+    }
+
+    /// Whether a push along `n` moves it unturned at all, and not only a hair as
+    /// something locked does along a way a hair off.
+    fn is_free_along(&self, n: V3) -> bool {
+        n.dot(n.each_by(self.ease)) > 1.0e-3 * self.loosest()
     }
 
     /// How easily a push along `n`, one unit long, at `r` moves it that way.
@@ -329,9 +343,8 @@ impl Block<f32> {
         let straight = n.dot(n.each_by(a.ease + b.ease));
         // Something locked gives a hair's breadth along a way a hair off:
         // that's no giving at all.
-        let least_gives = 1.0e-6 * (a.loosest() + b.loosest());
-        let undone = |gives: f32| {
-            if gives > least_gives {
+        let undone = |gives: f32, loosest: f32| {
+            if gives > 1.0e-6 * loosest {
                 1.0 / gives
             } else {
                 0.0
@@ -352,7 +365,7 @@ impl Block<f32> {
                 let (qa, qb, _) = &points[j];
                 crosses[i * (i - 1) / 2 + j] = straight + qa.cross(n).dot(ia) + qb.cross(n).dot(ib);
             }
-            let ease = undone(gives);
+            let ease = undone(gives, a.loosest_at(*ra) + b.loosest_at(*rb));
             gives_any |= ease > 0.0;
             held[i] = Held {
                 turn_a: W3::each(|_| turn_a),
@@ -389,10 +402,11 @@ impl Block<f32> {
             let by = 1.0 / whole;
             [k22 * by, -k12 * by, k11 * by]
         } else {
-            [undone(k11), 0.0, undone(k22)]
+            let loosest = a.loosest_at(mid_a) + b.loosest_at(mid_b);
+            [undone(k11, loosest), 0.0, undone(k22, loosest)]
         };
         let both = a.turn_ease.with(&b.turn_ease);
-        let twists = undone(n.dot(both.of(n)));
+        let twists = undone(n.dot(both.of(n)), both.0[0] + both.0[1] + both.0[2]);
         let has_rolls = c.rolls > 0.0 && c.round > 0.0;
         let stiff = [0, 1, 2].map(|i| both.0[i] <= 0.0);
         let had = &c.had;
@@ -858,8 +872,7 @@ pub(crate) fn knock(
             any = true;
             // Locked along the way, it could only turn out of it: pushed at one
             // point it goes in at another, harder and harder.
-            let least_gives = 1.0e-3 * (ha.loosest() + hb.loosest());
-            if c.way.dot(c.way.each_by(ha.ease + hb.ease)) <= least_gives {
+            if !ha.is_free_along(c.way) && !hb.is_free_along(c.way) {
                 continue;
             }
             // All its points at once, so what lands flat doesn't start to turn.
@@ -874,9 +887,6 @@ pub(crate) fn knock(
             for _ in 0..8 {
                 for (i, p) in points.iter().enumerate() {
                     let gives = ha.gives(c.way, p.0) + hb.gives(c.way, p.1);
-                    if gives <= least_gives {
-                        continue;
-                    }
                     let now = most(given[i] + (aims[i] - speed(all, p)) / gives, 0.0);
                     let push = c.way * (now - given[i]);
                     given[i] = now;

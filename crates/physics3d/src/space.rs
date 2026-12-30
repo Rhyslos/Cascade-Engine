@@ -950,6 +950,11 @@ impl Space {
             self.part_pair(key, other);
         }
         self.rehang(slot, V3::ZERO);
+        // What falls looks round for what it may meet now by itself.
+        let around = self.kept(slot).filter(|k| k.made.kind != Kind::Falls);
+        if let Some(around) = around.and_then(|k| self.bounds(k.key)) {
+            self.stir_round(&around.grown(MARGIN));
+        }
     }
 
     /// Has the part `part` of the still body `key` be another shape, in the same
