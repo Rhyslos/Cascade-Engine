@@ -1589,6 +1589,7 @@ impl World {
             return;
         }
         self.shells = shells.clone();
+        self.bones3.forget();
         for id in self.having(crate::kinds::Kind::Model3) {
             self.bodies3.mark(id.slot() as u32);
         }

@@ -310,6 +310,23 @@ fn scale_models_with_bones_in_3d() {
                 std::hint::black_box(world.pose3(*id, 0.005));
             }
         });
+        let asked = ["Head", "LeftHand", "RightHand", "LeftFoot", "RightFoot"];
+        timed(&format!("{of}: code asking where five are"), 100, || {
+            for id in &all {
+                for bone in asked {
+                    std::hint::black_box(world.bone_place3(*id, bone)).unwrap();
+                }
+            }
+        });
+        for id in &all {
+            let sword = add(&mut world, In3d::at([0.0; 3]));
+            let none = ([0.0; 3], [0.0; 3]);
+            world.fasten3(*id, sword, "RightHand", none).unwrap();
+        }
+        timed(&format!("{of}: the same, a sword in hand"), 100, || {
+            world.step_moves3(TICK);
+            world.reach3(TICK);
+        });
     }
 }
 

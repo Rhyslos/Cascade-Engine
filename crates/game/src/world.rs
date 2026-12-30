@@ -405,6 +405,8 @@ pub struct World {
     pub(crate) shells: std::sync::Arc<crate::in3d::Shells>,
     /// Where bones have what's fastened to them, each in its model. Never saved.
     pub(crate) hooks3: std::collections::BTreeMap<EntityId, crate::in3d::Place3>,
+    /// Where models' bones are, kept till they move.
+    pub(crate) bones3: crate::moves3::Bones3,
     /// What there is to hold on what's fastened to models' bones, by the model.
     /// Never saved.
     pub(crate) grips3: std::collections::BTreeMap<EntityId, Vec<crate::reaching3::Grip3>>,
