@@ -926,7 +926,8 @@ fn mesh_of(part: &models::Part, skin: Option<SkinId>) -> Mesh {
         Corner {
             at: hung.map_or(c.at, |h| h.at),
             out: hung.map_or(c.out, |h| h.out),
-            colour: c.colour,
+            // None at all would say its picture lies in units.
+            colour: [c.colour[0], c.colour[1], c.colour[2], c.colour[3].max(1)],
             on: c.on,
         }
     });

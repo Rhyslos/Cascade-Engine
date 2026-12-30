@@ -260,6 +260,9 @@ pub enum Is3 {
     /// An outline drawn on the ground, as high as it's made: a wall, a path,
     /// a pond's edge.
     Drawn,
+    /// A block of flat faces, cut and pulled about: drawn in the level, never
+    /// offered with the others.
+    Block,
 }
 
 /// How many steps stairs have.
@@ -432,6 +435,7 @@ impl Is3 {
             Self::Stairs => "Stairs",
             Self::Pill => "Pill",
             Self::Drawn => "Drawn",
+            Self::Block => "Block",
         }
     }
 
@@ -447,7 +451,7 @@ impl Is3 {
             Self::Box => 1.0,
             Self::Ball => FRAC_PI_6,
             Self::Cylinder | Self::Pill => FRAC_PI_4,
-            Self::Drawn => 1.0,
+            Self::Drawn | Self::Block => 1.0,
             Self::Ramp => 0.5,
             // Each step whole from the ground up.
             Self::Stairs => 0.5 + 0.5 / STEPS as f32,
@@ -463,7 +467,7 @@ impl Is3 {
             (s as f32, c as f32)
         };
         match self {
-            Self::Box | Self::Drawn => made.a_box([-0.5, 0.0, -0.5], [0.5, 1.0, 0.5]),
+            Self::Box | Self::Drawn | Self::Block => made.a_box([-0.5, 0.0, -0.5], [0.5, 1.0, 0.5]),
             Self::Ramp => {
                 let (l, r) = (-0.5, 0.5);
                 made.side(&[[l, 0.0, -0.5], [l, 1.0, 0.5], [r, 1.0, 0.5], [r, 0.0, -0.5]]);
@@ -558,6 +562,9 @@ pub struct Shape3 {
     /// width and depth: from -0.5 to 0.5.
     #[serde(with = "crate::short", skip_serializing_if = "Vec::is_empty")]
     pub points: Vec<[f32; 2]>,
+    /// A block's corners and faces.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub block: Option<Box<crate::blocks3::Block3>>,
     /// Its colour, multiplied with its material's.
     #[serde(with = "crate::short")]
     pub colour: [f32; 3],
@@ -576,6 +583,7 @@ impl Default for Shape3 {
             size: [1.0; 3],
             rounded: 0.0,
             points: Vec::new(),
+            block: None,
             colour: [0.55; 3],
             material: String::new(),
             no_shadow: false,
@@ -663,6 +671,9 @@ impl Shape3 {
     /// How much room it takes up, in cubic units.
     pub fn room(&self) -> f32 {
         let [w, h, d] = self.size;
+        if self.is == Is3::Block {
+            return self.block().map_or(0.0, |block| block.holds() as f32);
+        }
         if self.edges() > 0.0
             && let Some(made) = self.own_triangles()
         {
@@ -685,6 +696,9 @@ impl Shape3 {
     /// Its own triangles, for one that isn't an even one pulled to its size:
     /// a drawn one's a unit each way, others' as big as they are.
     pub fn own_triangles(&self) -> Option<Triangles> {
+        if self.is == Is3::Block {
+            return Some(self.block.as_ref()?.triangles());
+        }
         let mut made = Triangles::default();
         if self.is == Is3::Drawn {
             made.raised(self.drawn(), &self.pieces().ok()?);
@@ -1302,6 +1316,12 @@ pub fn problem(is: &In3d) -> Option<String> {
         {
             return Some(why);
         }
+        if let Some(why) = shape.block.as_ref().and_then(|own| own.problem(shape.size)) {
+            return Some(why);
+        }
+        if (shape.is == Is3::Block) != shape.block.is_some() {
+            return Some("a block has its corners and faces, and nothing else has".into());
+        }
         if !shares(&shape.colour) {
             return Some("its shape's colour is three numbers from 0 to 1".into());
         }
@@ -1489,7 +1509,8 @@ impl World {
             if dot(off, off) > 0.7501 {
                 continue;
             }
-            let drawn = (shape.is == Is3::Drawn).then(|| shape.own_triangles());
+            let has_own = matches!(shape.is, Is3::Drawn | Is3::Block);
+            let drawn = has_own.then(|| shape.own_triangles());
             let known = match &drawn {
                 Some(Some(drawn)) => drawn,
                 _ => shape.is.known(),

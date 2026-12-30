@@ -11,6 +11,7 @@ pub mod areas;
 pub mod areas3;
 pub mod asking;
 pub mod asking3;
+pub mod blocks3;
 pub mod bodies;
 mod bodies3;
 pub mod body;

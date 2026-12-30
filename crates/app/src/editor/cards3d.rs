@@ -502,14 +502,18 @@ impl Editor {
                 }
             },
             |ui| {
-                fields::row(ui, "Shape", |ui| {
-                    let mut at = Is3::ALL.iter().position(|is| *is == shape.is).unwrap_or(0);
-                    let names = Is3::ALL.map(Is3::name);
-                    if fields::dropdown(ui, "Shape", &mut at, &names, f32::INFINITY) {
-                        shape.is = Is3::ALL[at];
-                        pending.step = Some(picked.change("shape"));
-                    }
-                });
+                if shape.is == Is3::Block {
+                    fields::tip_line(ui, "A block, cut to its shape in the view.");
+                } else {
+                    fields::row(ui, "Shape", |ui| {
+                        let mut at = Is3::ALL.iter().position(|is| *is == shape.is).unwrap_or(0);
+                        let names = Is3::ALL.map(Is3::name);
+                        if fields::dropdown(ui, "Shape", &mut at, &names, f32::INFINITY) {
+                            shape.is = Is3::ALL[at];
+                            pending.step = Some(picked.change("shape"));
+                        }
+                    });
+                }
                 fields::row(ui, "Measures", |ui| {
                     let width = fields::share_of(ui, 3);
                     let ways = [(Axis::W, "Wide"), (Axis::H, "High"), (Axis::D, "Deep")];

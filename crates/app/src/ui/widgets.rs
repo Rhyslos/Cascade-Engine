@@ -419,6 +419,13 @@ pub(crate) fn segmented<T: Copy + PartialEq>(
     segmented_some(ui, name, chosen, choices, |_| true)
 }
 
+/// How wide a [`segmented`] switch of `choices` is.
+pub(crate) fn segmented_width<T>(ui: &Ui, choices: &[(T, &str)]) -> f32 {
+    let wide = |word: &str| width_of(ui, word, text::segment()) + 2.0 * size::SEGMENT_PAD;
+    let all: f32 = choices.iter().map(|(_, word)| wide(word)).sum();
+    all + 2.0 * size::SEGMENT_WELL_PAD
+}
+
 /// A [`segmented`] switch whose choices `can` say no to are greyed and
 /// can't be clicked, kept in their place so nothing moves.
 pub(crate) fn segmented_some<T: Copy + PartialEq>(

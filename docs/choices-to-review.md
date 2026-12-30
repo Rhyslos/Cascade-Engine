@@ -1536,3 +1536,7 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Water doesn't bend what's seen through it, and mirrors the sky only,** never what stands in it: both need the level drawn once more. *Alternative:* a mirror for one flat water, at about twice the work.
 - **Its ripples are only to look at:** what floats doesn't feel them, as it does its waves. *Alternative:* small waves in the physics too.
 - **A material says what it's like inside: another material,** chosen on its Broken card, or a colour as before. A colour set on the thing's own Breaks card still comes first. *Alternative:* a picture of the inside only.
+- **A drawn box, ramp or pillar is the same shape Create › Shape makes** until it's cut or pulled about, and a block of its own faces from then on. Rooms and stairs are blocks at once. *Alternative:* everything drawn is a block.
+- **Cuts away goes right through what's under it unless the mouse says how deep,** and through a room's one wall, not the one across from it. *Alternative:* it asks how deep each time.
+- **The Block tool stays in hand after each block,** for the next. Esc, or another tool, puts it down. *Alternative:* it's put down after one.
+- **A new block has no picture yet, only grey:** a checked one that shows metres comes with the starting kit. *Alternative:* now.

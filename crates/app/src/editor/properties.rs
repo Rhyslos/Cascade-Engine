@@ -548,6 +548,10 @@ impl Editor {
                     .id_salt(("properties", id))
                     .auto_shrink([false, false])
                     .show(&mut inside, |ui| {
+                        if self.block_tool.on {
+                            self.new_block_card(ui);
+                            ui.add_space(size::CARD_GAP);
+                        }
                         self.entity_properties(ui, id);
                     });
             }
@@ -558,6 +562,9 @@ impl Editor {
             _ => {
                 if self.in_3d() {
                     inside.spacing_mut().item_spacing.y = size::CARD_GAP;
+                    if self.block_tool.on {
+                        self.new_block_card(&mut inside);
+                    }
                     self.sky_card3(&mut inside);
                     self.picture_card3(&mut inside);
                 }

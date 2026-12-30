@@ -59,6 +59,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `pointing.rs` | What the mouse points at in the world. |
 | `colliders.rs` | What blocks: boxes, circles, pills, freeform shapes, tiles and lines, their outlines for showing them, and what they're like to touch. |
 | `body.rs` | The Body part: what makes an entity fall, stack, roll and be knocked about, and what's wrong with its settings. |
+| `blocks3.rs` | Blocks in a 3D level: how a cut and pulled shape is kept, what each face wears, and it as solids. |
 | `bodies.rs` | The game's side of the physics (`crates/physics`): tells it about bodies, colliders and ground, steps it, and writes back where everything went and what happened. |
 | `shown3.rs` | What the 3D physics is up to, for showing: the lines of everything solid, where things touch, and in words why a character does what it does. |
 | `solid3.rs` | The Collider and Body parts in a 3D level, and what's wrong with their settings. |

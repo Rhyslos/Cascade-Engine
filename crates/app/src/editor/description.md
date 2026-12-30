@@ -63,6 +63,8 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `held_mouse.rs` | The mouse held by a 3D game whose camera it turns: when the game gets it, and how it's given back. Also how flying in the 3D view keeps the arrow in place. |
 | `cards3d.rs` | Properties in a 3D level: Place, Shape, Model, Sky and light, and Camera; and adding new things there. |
 | `camera_card.rs` | The Camera and Parallax cards. |
+| `block_tool3d.rs` | Drawing a 3D level out of blocks: a floor dragged on anything, pulled up or down, added or cut away; and making a shape a block. |
+| `blocks3d.rs` | Blocks in a 3D level's view: their triangles on the graphics card, each material's apart. |
 | `body_card.rs` | The Body card: how an entity falls and is pushed about, and giving it a body with a shape. |
 | `collider_card.rs` | The Collider and Zone cards. |
 | `part_cards.rs` | The Skeleton, Effect, Text and Projectile cards. |

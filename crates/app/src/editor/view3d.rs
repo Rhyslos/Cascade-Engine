@@ -259,6 +259,7 @@ pub(super) struct Drawn3 {
     water: Option<MeshId>,
     waters: Waters,
     grounds: super::ground_card3d::GroundsOnCard,
+    blocks: super::blocks3d::BlocksOnCard,
     pub(super) models: OnCard,
     bits: super::bits3d::BitsOnCard,
     last: Option<(Scene, Vec<Solid>, Vec<render::solid::Rows>)>,
@@ -293,6 +294,7 @@ impl Drawn3 {
             water,
             waters: Waters::default(),
             grounds: Default::default(),
+            blocks: Default::default(),
             models: OnCard::default(),
             bits: super::bits3d::BitsOnCard::default(),
             last: None,
@@ -526,6 +528,7 @@ impl Editor {
         self.solid_marks3(ui, &view);
         self.marks3(ui, &view);
         self.compare_line3(ui, area);
+        self.draw_new_block3(ui, &view);
         self.over_view3(ui, area, &view);
     }
 
@@ -608,6 +611,9 @@ impl Editor {
         if drawn.grounds.follow(gpu, &mut drawn.solids, &self.world) {
             drawn.last = None;
         }
+        if drawn.blocks.follow(gpu, &mut drawn.solids, &self.world) {
+            drawn.last = None;
+        }
         let Some(target) = &self.shown else {
             return;
         };
@@ -641,6 +647,10 @@ impl Editor {
             picked,
             between: (!edit).then_some(&self.between),
         };
+        let between = (!edit).then_some(&self.between);
+        drawn
+            .blocks
+            .draw(world, (looks, picked), (plain, between), &mut solids);
         let on_card = (gpu, &mut drawn.solids);
         if drawn.shapes.follow(on_card, world, &how, &mut solids) {
             drawn.last = None;
@@ -969,6 +979,10 @@ impl Editor {
             self.near3(ui, view, pointer);
         }
         if self.look3.round.is_none() && self.brush_ground3(ui, &response, view) {
+            self.hovered = None;
+            return;
+        }
+        if self.look3.round.is_none() && self.draw_blocks3(ui, &response, view) {
             self.hovered = None;
             return;
         }
@@ -1377,7 +1391,9 @@ impl Editor {
                 line3(&painter, view, [place.at, to], ink);
             }
         }
-        self.draw_handles3(ui, view);
+        if !self.block_tool.on {
+            self.draw_handles3(ui, view);
+        }
         let mut marks = self.marked3(view);
         marks.sort_by(|a, b| b.2.total_cmp(&a.2));
         for (id, at, _, icon) in marks {
@@ -1468,14 +1484,22 @@ impl Editor {
             self.speed_pill3(ui, area);
             return;
         }
-        let bar = self.tool_bar3(&mut over, area);
+        let mut bar = self.tool_bar3(&mut over, area);
+        if self.block_tool.on {
+            bar = self.block_strip3(&mut over, area, bar.top() - size::GAP);
+        }
         if !self.sizes.hints_off {
             let hints = [
                 ("Hold right", "look and fly"),
                 ("Click", "pick"),
                 ("F", "go to it"),
             ];
-            tool_bar::key_hints(ui, area, bar.top() - size::GAP, &hints);
+            let hints: &[_] = if self.block_tool.on {
+                self.block_hints3()
+            } else {
+                &hints
+            };
+            tool_bar::key_hints(ui, area, bar.top() - size::GAP, hints);
         }
         self.speed_pill3(ui, area);
         self.looking_back_bar(ui, area, bar.top());
