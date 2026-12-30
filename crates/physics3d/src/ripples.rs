@@ -23,7 +23,7 @@ const LEVELS: f32 = 0.2;
 /// How much of what's pushed aside is seen as a rise at once.
 const RISES: f32 = 0.5;
 /// The highest one gets, in units.
-const HIGHEST: f32 = 1.5;
+pub const HIGHEST: f32 = 1.5;
 /// Lower and slower than this, water's calm.
 const CALM: f32 = 0.005;
 /// Higher than this, they wake what sleeps on them.

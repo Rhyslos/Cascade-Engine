@@ -781,6 +781,31 @@ fn hung_on(mesh: &Mesh) -> Vec<(u32, V3, f32)> {
     boxes.into_iter().map(ball).collect()
 }
 
+/// The ball round `mesh`: none for one with nothing in it, or whose triangles go
+/// between corners it hasn't got.
+fn ball_round(mesh: &Mesh) -> Option<(V3, f32)> {
+    let count = mesh.corners.len() as u32;
+    let is_whole = mesh.triangles.iter().flatten().all(|n| *n < count)
+        && (mesh.holds.is_empty() || mesh.holds.len() == mesh.corners.len());
+    if mesh.triangles.is_empty() || !is_whole {
+        return None;
+    }
+    let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+    for corner in &mesh.corners {
+        for n in 0..3 {
+            low[n] = low[n].min(corner.at[n]);
+            high[n] = high[n].max(corner.at[n]);
+        }
+    }
+    let middle = [0, 1, 2].map(|n| (low[n] + high[n]) / 2.0);
+    let far = |c: &Corner| {
+        let by = along(c.at, middle, -1.0);
+        dot(by, by)
+    };
+    let round = mesh.corners.iter().map(far).fold(0.0, f32::max).sqrt();
+    Some((middle, round))
+}
+
 impl Solids {
     /// Makes the drawing programs on `device`: lighter ones, with rougher
     /// edges and shadows, for one that draws `without_a_card`.
@@ -1168,12 +1193,7 @@ impl Solids {
         queue: &wgpu::Queue,
         mesh: &Mesh,
     ) -> Option<MeshId> {
-        let count = mesh.corners.len() as u32;
-        let is_whole = mesh.triangles.iter().flatten().all(|n| *n < count)
-            && (mesh.holds.is_empty() || mesh.holds.len() == mesh.corners.len());
-        if mesh.triangles.is_empty() || !is_whole {
-            return None;
-        }
+        let ball = ball_round(mesh)?;
         let buffer = |label, bytes: &[u8], usage| {
             let buffer = device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
@@ -1184,19 +1204,6 @@ impl Solids {
             queue.write_buffer(&buffer, 0, bytes);
             buffer
         };
-        let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
-        for corner in &mesh.corners {
-            for n in 0..3 {
-                low[n] = low[n].min(corner.at[n]);
-                high[n] = high[n].max(corner.at[n]);
-            }
-        }
-        let middle = [0, 1, 2].map(|n| (low[n] + high[n]) / 2.0);
-        let far = |c: &Corner| {
-            let by = along(c.at, middle, -1.0);
-            dot(by, by)
-        };
-        let round = mesh.corners.iter().map(far).fold(0.0, f32::max).sqrt();
         self.named += 1;
         let loaded = Loaded {
             named: self.named,
@@ -1220,7 +1227,7 @@ impl Solids {
             ),
             count: mesh.triangles.len() as u32 * 3,
             skin: mesh.skin.map_or(0, |skin| skin.0),
-            ball: (middle, round),
+            ball,
         };
         let free = self.meshes.iter().position(Option::is_none);
         let n = free.unwrap_or(self.meshes.len());
@@ -1229,6 +1236,40 @@ impl Solids {
         }
         self.meshes[n] = Some(loaded);
         Some(MeshId(n))
+    }
+
+    /// Puts `mesh` on the card in the place of the shape `was`, where that is if it
+    /// fits: none as [`Solids::add_mesh`] has it.
+    pub fn change_mesh(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        was: MeshId,
+        mesh: &Mesh,
+    ) -> Option<MeshId> {
+        let (corners, order): (&[u8], &[u8]) = (
+            bytemuck::cast_slice(&mesh.corners),
+            bytemuck::cast_slice(&mesh.triangles),
+        );
+        let old = self.meshes.get_mut(was.0).and_then(Option::as_mut);
+        let fits = old.filter(|old| {
+            let has_room = |buffer: &wgpu::Buffer, bytes: &[u8]| {
+                (bytes.len() as u64..=2 * bytes.len() as u64).contains(&buffer.size())
+            };
+            let is_plain = old.holds.is_none() && mesh.holds.is_empty();
+            is_plain && has_room(&old.corners, corners) && has_room(&old.order, order)
+        });
+        let Some((old, ball)) = fits.zip(ball_round(mesh)) else {
+            self.forget(was);
+            return self.add_mesh(device, queue, mesh);
+        };
+        self.named += 1;
+        queue.write_buffer(&old.corners, 0, corners);
+        queue.write_buffer(&old.order, 0, order);
+        (old.named, old.ball) = (self.named, ball);
+        old.count = mesh.triangles.len() as u32 * 3;
+        old.skin = mesh.skin.map_or(0, |skin| skin.0);
+        Some(was)
     }
 
     /// Takes a shape off the card: its name goes to the next one added.

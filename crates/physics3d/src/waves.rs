@@ -76,6 +76,44 @@ impl Waves {
         self.high
     }
 
+    /// How high they are and the way out of them, as [`Surface::high`] says for
+    /// something small, wherever a line `across` meets one `ahead`: so far along
+    /// each of the two `ways` from the place `from`, every one across for the first
+    /// ahead, then for the next. Far quicker than asking of each.
+    pub fn laid(
+        &self,
+        now: f64,
+        (from, ways): (Place, [V3; 2]),
+        [across, ahead]: [&[f32]; 2],
+    ) -> Vec<(f64, V3)> {
+        let mut all = vec![(0.0_f32, V3::ZERO); across.len() * ahead.len()];
+        for wave in &self.all {
+            let along =
+                |way: V3| wave.turns[0] * f64::from(way.x) + wave.turns[1] * f64::from(way.z);
+            let first = wave.turns[0] * from.x + wave.turns[1] * from.z;
+            let first = first - wave.goes * now + wave.from;
+            let turned = |by: f64, first: f64, lines: &[f32]| -> Vec<[f32; 2]> {
+                let each = lines.iter();
+                let each = each.map(|v| sine_and_cosine(first + by * f64::from(*v)));
+                each.map(|(s, c)| [s as f32, c as f32]).collect()
+            };
+            let of_across = turned(along(ways[0]), 0.0, across);
+            let of_ahead = turned(along(ways[1]), first, ahead);
+            let slopes = v3(wave.turns[0] as f32, 0.0, wave.turns[1] as f32);
+            for (row, [sz, cz]) in all.chunks_exact_mut(across.len().max(1)).zip(of_ahead) {
+                for ((high, slope), [sx, cx]) in row.iter_mut().zip(&of_across) {
+                    *high += wave.high * (sx * cz + cx * sz);
+                    *slope += slopes * (wave.high * (cx * cz - sx * sz));
+                }
+            }
+        }
+        let done = |(high, slope): (f32, V3)| {
+            let up = v3(-slope.x, 1.0, -slope.z).unit_or(V3::UP);
+            (self.level + f64::from(high), up)
+        };
+        all.into_iter().map(done).collect()
+    }
+
     /// Each wave at the place `at`: it, the sine and cosine of where along it
     /// that is, and how much of it something `across` big feels, `deep` under.
     fn each(

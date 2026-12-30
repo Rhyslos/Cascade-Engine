@@ -862,3 +862,38 @@ fn what_may_show_is_all_thats_seen_or_throws_a_shadow_that_is() {
     assert!(shows.may_show([0.0, 1.0, -330.0], 340.0), "but big");
     assert!(shows.may_show([0.0, 1.0, -330.0], f32::INFINITY));
 }
+
+#[test]
+fn a_shape_changed_in_its_place_is_drawn_as_a_new_one_would_be() {
+    let Some((device, queue)) = gpu() else {
+        return;
+    };
+    let target = Target::new(&device, SIZE);
+    let mut drawn = |solids: &mut Solids, mesh: MeshId| {
+        let eye = Eye::looking([0.0, 3.0, -5.0], 0.0, -25.0, Width::Angle(60.0));
+        let all = [solid(mesh, [0.0; 3], [1.0; 3])];
+        solids.draw(&device, &queue, &target, &scene(eye), &all, &[]);
+        read(&device, &queue, &target)
+    };
+    let first = box_mesh([200, 60, 60, 255]);
+    let mut tall = box_mesh([60, 200, 60, 255]);
+    tall.corners.iter_mut().for_each(|c| c.at[1] *= 2.0);
+    // Fewer triangles, then more than there's room for.
+    let mut open = tall.clone();
+    open.triangles.truncate(9);
+    let mut two = tall.clone();
+    let more = first.corners.len() as u32;
+    two.corners.extend(&first.corners);
+    let again = first.triangles.iter().map(|t| t.map(|n| n + more));
+    two.triangles.extend(again);
+    let nothing = Mesh::default();
+    let mut solids = Solids::new(&device, &queue, true);
+    let mut mesh = solids.add_mesh(&device, &queue, &first).unwrap();
+    for shape in [&tall, &open, &two, &first] {
+        mesh = solids.change_mesh(&device, &queue, mesh, shape).unwrap();
+        let mut anew = Solids::new(&device, &queue, true);
+        let new = anew.add_mesh(&device, &queue, shape).unwrap();
+        assert!(drawn(&mut solids, mesh) == drawn(&mut anew, new));
+    }
+    assert_eq!(solids.change_mesh(&device, &queue, mesh, &nothing), None);
+}

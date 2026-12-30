@@ -7,7 +7,7 @@ use game::areas3::{Area3, Sea3};
 use game::in3d::{Place3, V3, along, length};
 use game::kinds::Kind;
 use game::world::{EntityId, World};
-use render::solid::{Corner, MOST_DRY, Mesh, MeshId, SkinId, Solids, Stands};
+use render::solid::{Corner, MOST_DRY, Mesh, MeshId, Shows, SkinId, Solids, Stands};
 use std::collections::BTreeMap;
 
 /// How many lines a surface is laid out in, at most, each way.
@@ -22,14 +22,18 @@ const WIDER: f32 = 1.07;
 /// The surfaces of the level's water that has waves, on the graphics card.
 #[derive(Debug, Default)]
 pub(super) struct Waters {
-    kept: BTreeMap<EntityId, MeshId>,
-    /// What they were laid out from.
-    from: Vec<From3>,
+    kept: BTreeMap<EntityId, Laid>,
 }
 
-/// What a surface is laid out from: whose, its area, where it stands, the eye,
-/// and when.
-type From3 = (EntityId, Area3, Place3, V3, f64);
+/// One of them, and what it was laid out from.
+#[derive(Debug)]
+struct Laid {
+    from: From3,
+    mesh: Option<MeshId>,
+}
+
+/// What a surface is laid out from: its area, where it stands, the eye, and when.
+type From3 = (Area3, Place3, V3, f64);
 
 /// The dry rooms of the level nearest to `eye`: its tanks, that other water
 /// doesn't come into.
@@ -63,62 +67,73 @@ pub(super) fn dry_rooms(
 impl Waters {
     /// The surface of the water `id` is, for one with waves.
     pub(super) fn of(&self, id: EntityId) -> Option<MeshId> {
-        self.kept.get(&id).copied()
+        self.kept.get(&id)?.mesh
     }
 
-    /// Lays every surface with waves out as it is now, `late` seconds ago, seen
-    /// from `eye`, unless they are: whether any changed.
+    /// Lays every surface with waves that `shows` out as it is now, `late` seconds
+    /// ago, seen from `eye`, unless it is: whether any changed.
     pub(super) fn follow(
         &mut self,
         gpu: &egui_wgpu::RenderState,
         (solids, skin): (&mut Solids, Option<SkinId>),
         world: &World,
         place_of: impl Fn(EntityId) -> Option<Place3>,
-        (eye, late): (V3, f32),
+        (eye, late, shows): (V3, f32, &Shows<'_>),
     ) -> bool {
-        let having = world.having(Kind::Area3).into_iter();
-        let from: Vec<From3> = having
-            .filter_map(|id| {
-                let area = world.in3d(id)?.area.as_deref()?;
-                let sea = world.sea3(id, late)?;
-                let is_stirred = sea.is_stirred();
-                let area = (is_stirred || area.full.is_some()).then(|| area.clone())?;
-                // Lying still, a tank's looks the same from anywhere.
-                let (eye, now) = if is_stirred {
-                    (eye, sea.now())
-                } else {
-                    ([0.0; 3], 0.0)
-                };
-                Some((id, area, place_of(id)?, eye, now))
-            })
-            .collect();
-        if from == self.from {
-            return false;
-        }
-        for mesh in std::mem::take(&mut self.kept).into_values() {
-            solids.forget(mesh);
-        }
-        for (id, area, place, ..) in &from {
-            let Some(sea) = world.sea3(*id, late) else {
+        let mut any = false;
+        let mut had = std::mem::take(&mut self.kept);
+        for id in world.having(Kind::Area3) {
+            let area = world.in3d(id).and_then(|is| is.area.as_deref());
+            let Some((area, sea)) = area.zip(world.sea3(id, late)) else {
                 continue;
             };
+            let is_stirred = sea.is_stirred();
+            let Some(place) = place_of(id).filter(|_| is_stirred || area.full.is_some()) else {
+                continue;
+            };
+            let was = had.remove(&id);
+            let half = area.size.map(|v| 0.5 * v * place.size);
+            let middle = along(place.at, place.turn.0[1], half[1]);
+            // Lying still, a tank's looks the same from anywhere, at any time.
+            let (by, now) = if is_stirred {
+                (eye, sea.now())
+            } else {
+                ([0.0; 3], 0.0)
+            };
+            let is_same = |was: &Laid| {
+                let (of, stood, from, when) = &was.from;
+                (*from, *when) == (by, now) && *stood == place && of == area
+            };
+            let is_seen = shows.may_show(middle, length(half) + sea.highest());
+            if was.as_ref().is_some_and(is_same) || !is_seen {
+                self.kept.extend(was.map(|was| (id, was)));
+                continue;
+            }
+            any = true;
             let cell = if area.waves > 0.0 {
                 (area.long * place.size / FINE).min(4.0 * RIPPLED)
             } else {
                 RIPPLED
             };
             let is_upright = place.turn.0[1][1] > 0.999;
-            let laid = if area.full.is_some() && !(is_upright && sea.is_stirred()) {
-                in_tank(area, place)
+            let laid = if area.full.is_some() && !(is_upright && is_stirred) {
+                in_tank(area, &place)
             } else {
-                laid_out(&sea, place, area.size, (eye, cell))
+                laid_out(&sea, &place, area.size, (eye, cell))
             };
             let mesh = Mesh { skin, ..laid };
-            let mesh = solids.add_mesh(&gpu.device, &gpu.queue, &mesh);
-            self.kept.extend(mesh.map(|mesh| (*id, mesh)));
+            let mesh = match was.and_then(|was| was.mesh) {
+                Some(old) => solids.change_mesh(&gpu.device, &gpu.queue, old, &mesh),
+                None => solids.add_mesh(&gpu.device, &gpu.queue, &mesh),
+            };
+            let from = (area.clone(), place, by, now);
+            self.kept.insert(id, Laid { from, mesh });
         }
-        self.from = from;
-        true
+        for mesh in had.into_values().filter_map(|gone| gone.mesh) {
+            any = true;
+            solids.forget(mesh);
+        }
+        any
     }
 }
 
@@ -208,14 +223,17 @@ fn laid_out(sea: &Sea3, place: &Place3, size: V3, (eye, cell): (V3, f32)) -> Mes
     };
     let mut triangles = Vec::new();
     // The corners of its top, straight up from where they are when it's calm.
-    let mut tops = Vec::with_capacity(across.len() * ahead.len());
-    for z in &ahead {
-        for x in &across {
-            let calm = flat(*x, h, *z);
-            let (high, out) = sea.high(place.at[0] + calm[0], place.at[2] + calm[2]);
-            let at = [calm[0], (high - place.at[1]).max(0.0), calm[2]];
-            tops.push((add(at, out), at));
-        }
+    let from = along(place.at, flat(0.0, h, 0.0), 1.0);
+    let ways = [place.turn.0[0], place.turn.0[2]];
+    let highs = sea.laid(from, ways, [&across, &ahead]);
+    let mut tops = Vec::with_capacity(highs.len());
+    let places = ahead
+        .iter()
+        .flat_map(|z| across.iter().map(move |x| (*x, *z)));
+    for ((x, z), (high, out)) in places.zip(highs) {
+        let calm = flat(x, h, z);
+        let at = [calm[0], (high - place.at[1]).max(0.0), calm[2]];
+        tops.push((add(at, out), at));
     }
     let wide = across.len();
     for z in 1..ahead.len() {

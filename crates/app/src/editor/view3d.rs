@@ -633,13 +633,6 @@ impl Editor {
             self.between
                 .late(1.0 / self.clock.ticks_per_second() as f32)
         };
-        let of_water = (&mut drawn.solids, drawn.water_skin);
-        if drawn
-            .waters
-            .follow(gpu, of_water, world, place_of, (view.eye.at, late))
-        {
-            drawn.last = None;
-        }
         let looks = &self.material_looks;
         let mut solids: Vec<Solid> = Vec::new();
         let how = How {
@@ -653,7 +646,6 @@ impl Editor {
         if drawn.shapes.follow(on_card, world, &how, &mut solids) {
             drawn.last = None;
         }
-        let waters = &drawn.waters;
         let models = &drawn.models;
         let grid = (edit && self.snapping.show_grid).then(|| Grid {
             height: 0.0,
@@ -686,6 +678,14 @@ impl Editor {
             Vec::new()
         };
         let shows = Shows::over(&scene, view.size, &lamps);
+        let of_water = (&mut drawn.solids, drawn.water_skin);
+        if drawn
+            .waters
+            .follow(gpu, of_water, world, place_of, (view.eye.at, late, &shows))
+        {
+            drawn.last = None;
+        }
+        let waters = &drawn.waters;
         // Where each model's hooks are, all of them once for as many as stand
         // with nothing done to them.
         let mut hooks: Vec<render::solid::Rows> = Vec::new();

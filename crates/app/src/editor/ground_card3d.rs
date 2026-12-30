@@ -10,7 +10,7 @@ use crate::ui::fields;
 use crate::ui::theme::colour;
 use crate::ui::widgets;
 use eframe::egui::{self, PointerButton};
-use eframe::{egui_wgpu, wgpu};
+use eframe::egui_wgpu;
 use game::hills::{ACROSS, Brush, CELLS, Earth, Ground3, MOST_EARTHS, MOST_PIECES};
 use game::in3d::{In3d, V3};
 use game::kinds::Kind;
@@ -394,14 +394,18 @@ impl Editor {
             .map(|(other, _)| other)
             .collect();
         for other in tops {
-            let Some(stands) = self.world.place3(other) else {
+            // On nothing, it stands where it says.
+            let Some(stands) = self.world.in3d(other).map(|is| is.position) else {
                 continue;
             };
-            let [x, y, z] = place.into_own(stands.at);
+            let [x, y, z] = place.into_own(stands);
             let Some(((old, _), (new, _))) = was.at(x, z).zip(now.at(x, z)) else {
                 continue;
             };
             if old != new && (y - old).abs() * place.size < STANDS_ON {
+                let Some(stands) = self.world.place3(other) else {
+                    continue;
+                };
                 let at = place.point([x, y + new - old, z]);
                 self.world.put3(other, &game::in3d::Place3 { at, ..stands });
             }
@@ -494,10 +498,7 @@ impl GroundsOnCard {
             for (n, piece) in pieces.iter_mut().enumerate() {
                 if is_other(&was, n) {
                     any = true;
-                    if let Some(mesh) = piece.take() {
-                        solids.forget(mesh);
-                    }
-                    *piece = piece_mesh(&gpu.device, &gpu.queue, solids, ground, n);
+                    *piece = piece_mesh(gpu, solids, (ground, n), piece.take());
                 }
             }
             if let Some(was) = was {
@@ -508,18 +509,15 @@ impl GroundsOnCard {
     }
 }
 
-/// Puts the piece `which` of `ground` on the graphics card.
+/// Puts the piece `which` of `ground` on the graphics card, in the place of what it
+/// `was` there.
 fn piece_mesh(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
+    gpu: &egui_wgpu::RenderState,
     solids: &mut Solids,
-    ground: &Ground3,
-    which: usize,
+    (ground, which): (&Ground3, usize),
+    was: Option<MeshId>,
 ) -> Option<MeshId> {
     let (made, colours) = ground.drawn(which);
-    if made.each.is_empty() {
-        return None;
-    }
     let corners = made.corners.iter().zip(&colours);
     let corners = corners.map(|((at, out), [r, g, b])| Corner {
         at: *at,
@@ -533,7 +531,10 @@ fn piece_mesh(
         holds: Vec::new(),
         skin: None,
     };
-    solids.add_mesh(device, queue, &mesh)
+    match was {
+        Some(was) => solids.change_mesh(&gpu.device, &gpu.queue, was, &mesh),
+        None => solids.add_mesh(&gpu.device, &gpu.queue, &mesh),
+    }
 }
 
 #[cfg(test)]
