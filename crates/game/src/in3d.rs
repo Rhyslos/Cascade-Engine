@@ -32,6 +32,7 @@ pub const MOST_TURNED: f32 = 1.0e6;
 pub const SIZES: [f32; 2] = [0.001, 100_000.0];
 
 /// How far `a` goes along `b`.
+#[inline]
 pub fn dot(a: V3, b: V3) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
@@ -46,8 +47,9 @@ pub fn cross(a: V3, b: V3) -> V3 {
 }
 
 /// `a` with `by` times `b` added.
+#[inline]
 pub fn along(a: V3, b: V3, by: f32) -> V3 {
-    [0, 1, 2].map(|n| a[n] + b[n] * by)
+    [a[0] + b[0] * by, a[1] + b[1] * by, a[2] + b[2] * by]
 }
 
 /// How long `v` is.
@@ -926,6 +928,8 @@ pub struct Worked3 {
     pub(crate) into: OnceLock<Vec<Vec<usize>>>,
     /// Its bones that sway.
     pub(crate) sways: OnceLock<Vec<crate::sways3::Swayer>>,
+    /// How far from its place any of it gets.
+    pub(crate) farthest: OnceLock<f32>,
 }
 
 /// The sun and the sky: its light goes the way its entity's turned.
@@ -1394,6 +1398,27 @@ impl World {
         Some(place)
     }
 
+    /// When anything that [`World::place3`], [`World::hidden`] and what `id` itself
+    /// is come from last changed: the same number, the same answers, in this world
+    /// and its copies. None for one that goes where a bone does.
+    pub fn stamp3(&self, id: EntityId) -> Option<u64> {
+        let mut last = 0;
+        let mut at = id.slot();
+        if !self.lives(id) {
+            return None;
+        }
+        loop {
+            if !self.hooks3.is_empty() && self.hook3(self.at_slot(at)?).is_some() {
+                return None;
+            }
+            last = self.stamps.of(at).max(last);
+            match self.link(at)?.up {
+                crate::world::NO_SLOT => return Some(last),
+                up => at = up as usize,
+            }
+        }
+    }
+
     /// Puts `id` at `place` in the world, whatever it's under.
     pub fn put3(&mut self, id: EntityId, place: &Place3) {
         let parent = self
@@ -1566,6 +1591,7 @@ impl World {
             return;
         }
         self.shells = shells.clone();
+        self.bones3.forget();
         for id in self.having(crate::kinds::Kind::Model3) {
             self.bodies3.mark(id.slot() as u32);
         }

@@ -424,7 +424,7 @@ impl MaterialLooks {
 
 /// The materials worn in `world`.
 pub(super) fn worn_in(world: &World) -> BTreeSet<AssetId> {
-    let shapes = world.having(game::kinds::Kind::Shape3).into_iter();
+    let shapes = world.having(game::kinds::Kind::Dressed3).into_iter();
     let shapes = shapes.filter_map(|id| Some(world.in3d(id)?.shape.as_ref()?.material.as_str()));
     let models = world.having(game::kinds::Kind::Model3).into_iter();
     let models = models.filter_map(|id| {

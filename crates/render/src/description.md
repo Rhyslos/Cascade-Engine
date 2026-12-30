@@ -10,7 +10,8 @@ Draws a level into a picture off screen: sprites seen through a camera, or solid
 - **A picture drawn, as its pixels:** `Target::pixels`
 - **The dark, and lights through it:** `Renderer::shade`
 - **World points to pixels and back:** `Camera::to_clip`, `Camera::to_world`; in 3D `Eye::to_pixel`, `Eye::line`
-- **Drawing in 3D:** `Solids::draw` with a list of `Solid`s, their shapes put on the card by `Solids::add_mesh`
+- **Drawing in 3D:** `Solids::draw` with a list of `Solid`s, their shapes put on the card by `Solids::add_mesh`, and one that changes by `change_mesh`
+- **Whether something 3D matters to a picture, before working it out:** `Shows::may_show`
 - **Sums with places in 3D:** `eye::dot`, `cross`, `along`, `unit`
 - **A picture's smaller copies, made ahead of putting it on the card:** `smaller_copies` (`solid.rs`)
 

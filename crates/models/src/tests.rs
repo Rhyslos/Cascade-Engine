@@ -2,13 +2,21 @@ use super::*;
 use crate::model::{V3, cross, dot, less};
 use std::collections::HashMap;
 
-/// Files by name, for tests.
+/// The longest something quick may take on the slowest computer the tests run on,
+/// in seconds: what's slow takes minutes there.
+const QUICK: f32 = 15.0;
+
+/// Files by name, for tests, and how many times each was read.
 #[derive(Default)]
-struct Some_(HashMap<String, Vec<u8>>);
+struct Some_(
+    HashMap<String, Vec<u8>>,
+    std::cell::RefCell<HashMap<String, usize>>,
+);
 
 impl Files for Some_ {
     fn read(&self, name: &str, most: u64) -> Option<Vec<u8>> {
         let mut bytes = self.0.get(name)?.clone();
+        *self.1.borrow_mut().entry(name.into()).or_default() += 1;
         bytes.truncate(most as usize);
         Some(bytes)
     }
@@ -259,7 +267,12 @@ fn materials_named_over_and_over_are_read_once_and_quickly() {
     let start = std::time::Instant::now();
     let model = read(text.as_bytes(), "obj", &files, &Limits::default()).unwrap();
     assert_eq!((model.pictures.len(), model.materials.len()), (1, 60_000));
-    assert!(start.elapsed().as_secs_f32() < 1.0, "{:?}", start.elapsed());
+    assert!(files.1.borrow().values().all(|times| *times == 1));
+    assert!(
+        start.elapsed().as_secs_f32() < QUICK,
+        "{:?}",
+        start.elapsed()
+    );
 }
 
 /// The file `triangle` makes with these `nodes`, and `rest` in it.
@@ -286,7 +299,11 @@ fn a_file_of_very_many_pieces_is_read_quickly() {
     let start = std::time::Instant::now();
     let model = gltf(file.as_bytes()).unwrap();
     assert_eq!(model.triangles(), count);
-    assert!(start.elapsed().as_secs_f32() < 3.0, "{:?}", start.elapsed());
+    assert!(
+        start.elapsed().as_secs_f32() < QUICK,
+        "{:?}",
+        start.elapsed()
+    );
 }
 
 #[test]
@@ -318,7 +335,11 @@ fn very_many_pieces_on_very_many_bones_are_read_quickly() {
     let model = gltf(file.as_bytes()).unwrap();
     assert_eq!(model.triangles(), count);
     assert!(model.skeleton.is_some());
-    assert!(start.elapsed().as_secs_f32() < 2.0, "{:?}", start.elapsed());
+    assert!(
+        start.elapsed().as_secs_f32() < QUICK,
+        "{:?}",
+        start.elapsed()
+    );
 }
 
 #[test]

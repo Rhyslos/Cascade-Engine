@@ -643,7 +643,38 @@ fn it_goes_the_same_way_on_every_computer() {
     let mut space = Space::new(Settings::default());
     heap(&mut space, 80, &mut Thrown(5));
     steps(&mut space, 6.0);
-    assert_eq!(space.fingerprint(), 8_795_812_100_170_119_013);
+    assert_eq!(space.fingerprint(), 4_093_979_154_278_821_259);
+}
+
+/// The same for heaps that sleep, some of them taken away, put back or moved.
+#[test]
+fn heaps_that_are_taken_from_go_the_same_way_on_every_computer() {
+    let mut space = Space::new(Settings::default());
+    heap(&mut space, 120, &mut Thrown(6));
+    steps(&mut space, 12.0);
+    let mut chance = Thrown(21);
+    let mut print = 0u64;
+    let mut slept = 0;
+    for round in 0..90 {
+        slept += usize::from(space.awake().next().is_none());
+        for _ in 0..3 {
+            let key = 100 + (chance.from(0.0, 119.9) as u64);
+            match round % 4 {
+                0 | 1 => drop(space.remove(key)),
+                2 => space.wake(key),
+                _ => {
+                    let part = Part::new(Shape::a_box(0.6, 0.5, 0.4));
+                    let at = v3(chance.from(-2.0, 2.0), 4.0, 0.0);
+                    space.put(key, body(at), vec![part]).unwrap();
+                }
+            }
+            print = print.rotate_left(5) ^ space.touching(1).len() as u64;
+        }
+        steps(&mut space, if round % 5 == 4 { 6.0 } else { 0.5 });
+        print = print.rotate_left(7) ^ space.fingerprint();
+    }
+    assert!(slept > 10, "{slept}");
+    assert_eq!(print, 10_197_508_719_959_079_402);
 }
 
 #[test]
@@ -1016,4 +1047,120 @@ fn what_a_body_touches_is_told_right_as_pairs_come_and_go() {
     same(&space);
     steps(&mut space, 0.1);
     same(&space);
+}
+
+/// How high something of `shape` bounces off a floor that gives back most of
+/// what lands on it, dropped from a unit up.
+fn bounces_to(shape: Shape, half: f32) -> f32 {
+    let mut space = awake(20.0);
+    let (body, mut parts) = still(Shape::a_box(5.0, 1.0, 5.0), v3(0.0, -0.5, 0.0), Turn::NONE);
+    parts[0].surface.bounce = 0.8;
+    space.put(1, body, parts).unwrap();
+    put(&mut space, 2, v3(0.0, 1.0 + half, 0.0), shape);
+    let (mut has_landed, mut top) = (false, 0.0f32);
+    for _ in 0..60 {
+        space.step(TICK);
+        has_landed |= space.state(2).unwrap().moving.y > 0.0;
+        if has_landed {
+            top = top.max(at(&space, 2).y - half);
+        }
+    }
+    top
+}
+
+#[test]
+fn small_things_bounce_as_high_as_big_ones() {
+    for half in [0.01, 0.033, 0.05, 0.1, 0.5] {
+        for shape in [
+            Shape::ball(half),
+            Shape::a_box(2.0 * half, 2.0 * half, 2.0 * half),
+        ] {
+            let top = bounces_to(shape, half);
+            assert!((0.55..0.7).contains(&top), "{half}: {top}");
+        }
+    }
+}
+
+#[test]
+fn tiny_things_lie_on_the_floor() {
+    for size in [0.001, 0.002, 0.004] {
+        let mut space = awake(20.0);
+        floor(&mut space);
+        put(
+            &mut space,
+            2,
+            v3(0.0, 0.05, 0.0),
+            Shape::a_box(size, size, size),
+        );
+        steps(&mut space, 1.0);
+        let end = at(&space, 2);
+        assert!((end.y - 0.5 * size).abs() < 1.0e-4, "{size}: {end:?}");
+    }
+}
+
+#[test]
+fn a_pill_comes_down_on_a_floor_kilometres_wide_as_on_any() {
+    for ticks in [60.0f32, 240.0] {
+        let mut space = awake(20.0);
+        let (body, parts) = still(
+            Shape::a_box(5_000.0, 200.0, 5_000.0),
+            v3(0.0, -100.0, 0.0),
+            Turn::NONE,
+        );
+        space.put(1, body, parts).unwrap();
+        let pill = Shape::Pill {
+            half: 0.5,
+            round: 0.25,
+        };
+        put(&mut space, 2, v3(0.3, 1.75, 0.7), pill);
+        for _ in 0..(0.5 * ticks) as u32 {
+            space.step(1.0 / ticks);
+        }
+        let end = at(&space, 2);
+        assert!((end.y - 0.75).abs() < 0.01, "at {ticks}: {end:?}");
+    }
+}
+
+#[test]
+fn something_still_that_may_be_met_now_is_met_at_once() {
+    let mut space = Space::new(Settings::default());
+    floor(&mut space);
+    let (mut body, parts) = still(Shape::a_box(4.0, 1.0, 4.0), v3(0.0, -0.5, 0.0), Turn::NONE);
+    body.never = vec![2];
+    space.put(3, body, parts).unwrap();
+    put(
+        &mut space,
+        2,
+        v3(0.0, 0.5, 0.0),
+        Shape::a_box(1.0, 1.0, 1.0),
+    );
+    steps(&mut space, 2.0);
+    space.remake(3, |body| body.never.clear());
+    space.remove(1);
+    for _ in 0..60 {
+        space.step(TICK);
+        let low = space.bounds(2).unwrap().low.y;
+        assert!(low > -0.01, "{low}");
+    }
+}
+
+#[test]
+fn what_fell_asleep_and_woke_in_one_long_step_isnt_told_to_sleep() {
+    for n in 0..60 {
+        let mut space = Space::new(Settings::default());
+        floor(&mut space);
+        put(
+            &mut space,
+            2,
+            v3(0.0, 0.5, 0.0),
+            Shape::a_box(1.0, 1.0, 1.0),
+        );
+        let high = 1.6 + 0.02 * n as f32;
+        put(&mut space, 3, v3(0.0, high, 0.0), Shape::ball(0.3));
+        for _ in 0..20 {
+            for key in space.step(0.25).slept.clone() {
+                assert!(!space.state(key).unwrap().awake, "{high}: {key}");
+            }
+        }
+    }
 }

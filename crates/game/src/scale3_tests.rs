@@ -310,6 +310,23 @@ fn scale_models_with_bones_in_3d() {
                 std::hint::black_box(world.pose3(*id, 0.005));
             }
         });
+        let asked = ["Head", "LeftHand", "RightHand", "LeftFoot", "RightFoot"];
+        timed(&format!("{of}: code asking where five are"), 100, || {
+            for id in &all {
+                for bone in asked {
+                    std::hint::black_box(world.bone_place3(*id, bone)).unwrap();
+                }
+            }
+        });
+        for id in &all {
+            let sword = add(&mut world, In3d::at([0.0; 3]));
+            let none = ([0.0; 3], [0.0; 3]);
+            world.fasten3(*id, sword, "RightHand", none).unwrap();
+        }
+        timed(&format!("{of}: the same, a sword in hand"), 100, || {
+            world.step_moves3(TICK);
+            world.reach3(TICK);
+        });
     }
 }
 
@@ -453,4 +470,198 @@ fn scale_a_big_model_breaks_in_3d() {
     timed("a tick after", 60, || {
         world.step_bodies3(TICK);
     });
+}
+
+#[test]
+fn no_bone_gets_farther_than_its_model_is_said_to() {
+    let mut stretches = walker();
+    let stretch = |bone, moves, between| Track {
+        bone,
+        times: vec![0.0, 1.0],
+        between,
+        moves,
+    };
+    stretches.animations[0].tracks.extend([
+        stretch(
+            3,
+            models::Moves::Size(vec![[1.0; 3], [2.0, 1.0, 1.5]]),
+            Between::Line,
+        ),
+        stretch(
+            5,
+            models::Moves::At(vec![
+                [0.0; 3],
+                [0.0, 0.3, 0.0],
+                [4.0, 0.0, 0.0],
+                [-4.0, 0.0, 0.0],
+                [0.0, 0.5, 0.0],
+                [0.0; 3],
+            ]),
+            Between::Curve,
+        ),
+    ]);
+    let far = |moves: &Moves3| {
+        let known = Known3 {
+            called: String::new(),
+            worked: Default::default(),
+            shell: Arc::new(Shell3::new(models::Shell::new(Vec::new()))),
+            is: Arc::default(),
+            moves: Some(Arc::new(moves.clone())),
+        };
+        known.farthest(&[])
+    };
+    assert!(far(&walker()) < 14.0, "{}", far(&walker()));
+    let far = far(&stretches);
+    let mut most = 0.0_f32;
+    for n in 0..=100 {
+        let mut pose = stretches.skeleton.rest();
+        stretches.animations[0].put(n as f32 * 0.01, &mut pose);
+        for rows in stretches.skeleton.places(&pose) {
+            most = most.max(crate::in3d::length(rows.map(|row| row[3])));
+        }
+    }
+    assert!(most <= far && far < 12.0 * most, "{most} {far}");
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_digging_wide_ground_in_3d() {
+    use crate::hills::{Brush, Ground3};
+    let mut world = World::default();
+    let is = In3d {
+        ground: Some(Box::new(Ground3::flat([32, 32], 1.0))),
+        collider: Some(Collider3::default()),
+        ..In3d::at([0.0; 3])
+    };
+    let id = add(&mut world, is);
+    world.tick = TICK;
+    crates(&mut world, 100);
+    timed(
+        "telling the physics of ground of 32 by 32 pieces",
+        1,
+        || {
+            world.step_bodies3(TICK);
+        },
+    );
+    let mut n = 0.0;
+    timed("that ground dug, a tick", 100, || {
+        n += 0.3;
+        let is = world.get_mut(id).unwrap().in3d.as_mut().unwrap();
+        let ground = is.ground.as_mut().unwrap();
+        ground.brush([n, 40.0], 3.0, Brush::Raise(-0.05));
+        world.step_bodies3(TICK);
+    });
+}
+
+/// How much memory the program has now, in megabytes.
+fn memory() -> f64 {
+    let all = std::fs::read_to_string("/proc/self/statm").unwrap_or_default();
+    let pages = all.split(' ').nth(1).and_then(|n| n.parse::<f64>().ok());
+    pages.unwrap_or(0.0) * 4096.0 / 1.0e6
+}
+
+fn whole_tick(world: &mut World) {
+    world.step_moves3(TICK);
+    world.hold_limbs3(TICK);
+    world.step_bodies3(TICK);
+    world.follow_limbs3(TICK);
+    world.reach3(TICK);
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_limp_people_lying_for_minutes_in_3d() {
+    for (how, apart) in [("apart", 1.0), ("in a heap", 0.25)] {
+        let (mut world, all) = crowd(50, ModelIs::default());
+        for (n, id) in all.iter().enumerate() {
+            let is = world.get_mut(*id).unwrap().in3d.as_mut().unwrap();
+            is.position = is.position.map(|v| v * apart);
+            is.position[1] = if apart < 1.0 { 0.3 * n as f32 } else { 0.0 };
+        }
+        whole_tick(&mut world);
+        for id in &all {
+            world.go_limp3(*id, Which::All, 0.0, None).unwrap();
+        }
+        for seconds in [5, 5, 10, 20, 20, 60] {
+            let start = Instant::now();
+            for _ in 0..seconds * 60 {
+                whole_tick(&mut world);
+            }
+            let took = start.elapsed().as_secs_f64() * 1.0e3 / f64::from(seconds * 60);
+            let limbs = world.having(crate::kinds::Kind::Body3);
+            let awake = limbs.iter().filter(|id| {
+                let body = world.in3d(**id).and_then(|is| is.body.clone());
+                body.is_some_and(|b| b.going.is_none_or(|g| !g.asleep))
+            });
+            println!(
+                "scale | 50 limp people {how}, {seconds} s more | {took:.3} ms a tick, {} of {} limbs awake",
+                awake.count(),
+                limbs.len()
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_taking_from_a_sleeping_heap_in_3d() {
+    let mut world = World::default();
+    floor(&mut world);
+    let mut all = Vec::new();
+    for n in 0..4_000 {
+        let (x, y, z) = (n % 40, n / 1_600, n / 40 % 40);
+        let at = [x as f32 * 1.05, 0.02 + 1.02 * y as f32, z as f32 * 1.05];
+        all.push(thing(&mut world, [1.0; 3], at, Some(Body3::default())));
+    }
+    for _ in 0..300 {
+        world.step_bodies3(TICK);
+    }
+    timed("4,000 crates asleep, a tick", 50, || {
+        world.step_bodies3(TICK);
+    });
+    let mut left = all.into_iter().rev().step_by(7);
+    timed("one taken from them, a tick", 100, || {
+        world.despawn(left.next().unwrap());
+        world.step_bodies3(TICK);
+    });
+    timed("20 taken from them, a tick", 10, || {
+        for id in left.by_ref().take(20) {
+            world.despawn(id);
+        }
+        world.step_bodies3(TICK);
+    });
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_a_long_play_keeps_no_more_in_3d() {
+    let (mut world, _) = crowd(1, ModelIs::default());
+    let mut had = std::collections::VecDeque::new();
+    for n in 0..100_000 {
+        let at = [(n % 50) as f32, 3.0, (n / 50 % 20) as f32];
+        had.push_back(thing(&mut world, [0.5; 3], at, Some(Body3::default())));
+        if had.len() > 300 {
+            world.despawn(had.pop_front().unwrap());
+        }
+        if n % 20 == 0 {
+            whole_tick(&mut world);
+        }
+        if n % 20_000 == 19_999 {
+            println!(
+                "scale | {} things made and taken away | {:.1} MB",
+                n + 1,
+                memory()
+            );
+        }
+    }
+    let level = world.clone();
+    for n in 0..200 {
+        world = level.clone();
+        for _ in 0..5 {
+            whole_tick(&mut world);
+        }
+        if n % 50 == 49 {
+            println!("scale | {} levels gone to | {:.1} MB", n + 1, memory());
+        }
+    }
 }

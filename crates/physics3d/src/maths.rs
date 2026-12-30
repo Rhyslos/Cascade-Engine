@@ -262,11 +262,15 @@ impl M3 {
 
     /// What undoes it, or nothing but noughts if nothing does.
     pub fn undone(&self) -> M3 {
-        let [a, b, c] = self.ways;
+        // Brought near 1 first, or a kilometre's and a hair's numbers run out:
+        // by twos, which rounds nothing.
+        let sizes = self.ways.map(V3::sizes).map(|v| most(v.x, most(v.y, v.z)));
+        let by = near_one(most(sizes[0], most(sizes[1], sizes[2])));
+        let [a, b, c] = self.ways.map(|way| way * by);
         let (x, y, z) = (b.cross(c), c.cross(a), a.cross(b));
         let whole = a.dot(x);
         let over = if whole.abs() > 1.0e-30 {
-            1.0 / whole
+            by / whole
         } else {
             0.0
         };
@@ -275,6 +279,12 @@ impl M3 {
         }
         .flipped()
     }
+}
+
+/// The twos to take `size` by to bring it near 1.
+fn near_one(size: f32) -> f32 {
+    let twos = (size.to_bits() >> 23 & 0xff).clamp(1, 253);
+    f32::from_bits((254 - twos) << 23)
 }
 
 /// A table the same across its diagonal, as how hard something is to turn is:
@@ -763,6 +773,17 @@ mod tests {
         let spun = only_up.of(v3(0.0, 1.0, 0.0));
         assert!((spun.y - 1.0 / hard.0[1]).abs() < 1.0e-6);
         assert_eq!((spun.x, spun.z), (0.0, 0.0));
+    }
+
+    #[test]
+    fn a_table_is_undone_however_small_or_big_its_numbers() {
+        let by = Turn::about(v3(1.0, 1.0, 0.3), 0.8).table();
+        let v = v3(0.4, -1.0, 2.0);
+        for size in [1.0e-15, 1.0e-6, 1.0, 1.0e8, 1.0e14] {
+            let hard = S3::turned(&by, v3(2.0, 3.0, 5.0) * size);
+            let back = hard.undone_but([false; 3]).of(hard.of(v));
+            assert!(near(back, v), "{size}: {back:?}");
+        }
     }
 
     #[test]

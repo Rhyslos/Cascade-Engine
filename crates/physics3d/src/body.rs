@@ -161,9 +161,9 @@ pub struct Body {
     /// The bodies it never meets.
     pub never: Vec<Key>,
     /// What it is, a bit each, for `never_tags`.
-    pub tags: u32,
+    pub tags: u128,
     /// It never meets what's any of these.
-    pub never_tags: u32,
+    pub never_tags: u128,
 }
 
 impl Default for Body {

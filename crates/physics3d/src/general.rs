@@ -22,6 +22,9 @@ const MOST_LOOKS: usize = 24;
 const ALONG: f32 = 0.995;
 /// How much less apart a side's way may tell them and still be chosen.
 const SIDE_BY: f32 = 0.002;
+/// What reaches farther than this from its middle is too big for the way to be
+/// looked for finely.
+const WIDE: f32 = 30.0;
 
 /// Two shapes, each turned, the second `apart` from the first.
 struct Two<'a> {
@@ -385,6 +388,57 @@ pub fn between(a: &dyn Convex, turn_a: &M3, b: &dyn Convex, turn_b: &M3, apart: 
     between_from(a, turn_a, b, turn_b, apart, apart)
 }
 
+/// What one of them has right over a wide flat side of the other, `way` being
+/// about the way between them: that side's own way, told as finely for a side
+/// kilometres wide as for a small one. None where there's no such side, or
+/// they're into each other.
+fn over_wide_side(
+    a: &dyn Convex,
+    turn_a: &M3,
+    b: &dyn Convex,
+    turn_b: &M3,
+    apart: V3,
+    way: V3,
+) -> Option<Between> {
+    let over = |one: (&dyn Convex, &M3), other: (&dyn Convex, &M3), apart: V3, way: V3| {
+        let own = one.1.back(way);
+        if one.0.farthest(own).length_squared() < WIDE * WIDE {
+            return None;
+        }
+        let mut side = Side::default();
+        one.0.side(own, &mut side);
+        let corners = side.corners();
+        if !side.is_flat() {
+            return None;
+        }
+        let out = one.1.turn(side.out);
+        let nearest = apart + other.1.turn(other.0.farthest(-other.1.back(out)));
+        let on = one.1.back(nearest);
+        let is_past = |(n, from): (usize, &V3)| {
+            let to = corners[(n + 1) % corners.len()];
+            (to - *from).cross(side.out).dot(on - *from) > 0.0
+        };
+        let high = (on - corners[0]).dot(side.out);
+        let is_over = high > 0.0 && !corners.iter().enumerate().any(is_past);
+        is_over.then(|| (out, high, nearest - out * high, nearest))
+    };
+    if let Some((way, far, on_a, on_b)) = over((a, turn_a), (b, turn_b), apart, way) {
+        return Some(Between {
+            way,
+            far,
+            on_a,
+            on_b,
+        });
+    }
+    let (out, far, on_b, on_a) = over((b, turn_b), (a, turn_a), -apart, -way)?;
+    Some(Between {
+        way: -out,
+        far,
+        on_a: on_a + apart,
+        on_b: on_b + apart,
+    })
+}
+
 /// The same, looked for from `first`: the nearer that is to the way, the sooner
 /// it's found.
 fn between_from(
@@ -405,7 +459,7 @@ fn between_from(
         apart,
     };
     match nearest(&two, first) {
-        Ok(found) => found,
+        Ok(found) => over_wide_side(a, turn_a, b, turn_b, apart, found.way).unwrap_or(found),
         Err(corners) => {
             let along = |way: V3| apart_along(a, turn_a, b, turn_b, apart, way);
             let told = way_out(&two, corners);
@@ -500,12 +554,13 @@ fn far_apart_from(
         apart,
     };
     let round = a.round() + b.round();
-    match nearest(&whole, first) {
-        Ok(found) => (found.far - round, found.way),
-        Err(_) => {
-            let way = between_from(a, turn_a, b, turn_b, apart, first).way;
-            along_sides(a, turn_a, b, turn_b, apart, way)
-        }
+    let found = nearest(&whole, first);
+    let is_apart = found.is_ok();
+    let found = found.unwrap_or_else(|_| between_from(a, turn_a, b, turn_b, apart, first));
+    match over_wide_side(a, turn_a, b, turn_b, apart, found.way) {
+        Some(over) => (over.far - round, over.way),
+        None if is_apart => (found.far - round, found.way),
+        None => along_sides(a, turn_a, b, turn_b, apart, found.way),
     }
 }
 
@@ -697,7 +752,13 @@ pub(crate) fn told(
         let is = side.is_flat() && out.dot(found.way) > ALONG;
         is.then(|| along(out)).filter(|told| *told >= gap - SIDE_BY)
     };
-    let first = match (near(&side_a, 1.0), near(&side_b, -1.0)) {
+    let (from_a, from_b) = (near(&side_a, 1.0), near(&side_b, -1.0));
+    // A way a hair off a wide side's tells of far less room than there is.
+    let told_most = |told: Option<f32>| told.unwrap_or(f32::NEG_INFINITY);
+    if most(told_most(from_a), told_most(from_b)) > MARGIN {
+        return Touch::NONE;
+    }
+    let first = match (from_a, from_b) {
         (Some(p), Some(q)) => Some(q <= p + 0.0005),
         (Some(_), None) => Some(true),
         (None, Some(_)) => Some(false),

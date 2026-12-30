@@ -1,7 +1,10 @@
 use super::*;
+use crate::areas::What;
 use crate::areas3::Area3;
-use crate::in3d::{Camera3, In3d, Is3, Shape3};
+use crate::body::Moves;
+use crate::in3d::{Camera3, In3d, Is3, Shape3, along};
 use crate::input::{Actions, Devices};
+use crate::joints::{Is, Joint};
 use crate::solid3::{Body3, Collider3};
 use crate::world::Transform;
 
@@ -269,6 +272,39 @@ fn it_crouches_under_a_table_and_stands_up_once_theres_room() {
     assert!((went - 1.0).abs() < 0.15, "at a crouch: {went}");
     game.ticks(80);
     assert!(!game.goes().low && game.at()[2] > 6.0, "{:?}", game.at());
+}
+
+#[test]
+fn whats_joined_to_it_stays_so_as_it_crouches() {
+    let mut game = Game::new([0.0; 3]);
+    let mut lantern = solid(Is3::Ball, [0.2; 3], [0.8, 0.5, 0.0]);
+    lantern.body = Some(Body3::default());
+    let lantern = add(&mut game.world, "Lantern", lantern);
+    game.world.get_mut(lantern).unwrap().joint = Some(Box::new(Joint {
+        to: Some(game.hero),
+        ..Joint::new(Is::Rope)
+    }));
+    game.ticks(10);
+    game.keys.set("C", true);
+    game.ticks(20);
+    assert!(game.goes().low);
+    let joint = game.world.get(lantern).unwrap().joint.clone().unwrap();
+    assert!(!joint.off && game.world.joint_now(lantern).is_some());
+    game.keys.set("C", false);
+    game.ticks(20);
+    assert!(!game.goes().low && game.world.joint_now(lantern).is_some());
+    // Or as its card changes.
+    let is = game
+        .world
+        .get_mut(game.hero)
+        .unwrap()
+        .in3d
+        .as_mut()
+        .unwrap();
+    is.character.as_mut().unwrap().high = 1.5;
+    game.ticks(20);
+    let joint = game.world.get(lantern).unwrap().joint.clone().unwrap();
+    assert!(!joint.off && game.world.joint_now(lantern).is_some());
 }
 
 #[test]
@@ -744,4 +780,103 @@ fn an_animation_leads_it_across_and_up_and_no_wall_lets_it_through() {
         (at[1] - 1.5).abs() < 0.03,
         "up, with nothing pulling: {at:?}"
     );
+}
+
+#[test]
+fn it_goes_through_what_never_meets_its_tag() {
+    for (tag, stops) in [("Ghost", false), ("Knight", true)] {
+        let mut game = Game::new([0.0; 3]);
+        let mut wall = solid(Is3::Box, [6.0, 3.0, 0.4], [0.0, 0.0, 2.0]);
+        wall.collider.as_mut().unwrap().never = vec!["Ghost".into()];
+        add(&mut game.world, "Curtain", wall);
+        let hero = game.hero;
+        game.world.get_mut(hero).unwrap().tags.push(tag.into());
+        game.keys.set("W", true);
+        game.ticks(90);
+        let far = game.world.place3(hero).unwrap().at[2];
+        assert_eq!(far < 2.0, stops, "{tag}: {far}");
+    }
+}
+
+#[test]
+fn what_an_area_on_it_does_goes_along() {
+    for is_own in [true, false] {
+        let mut game = Game::new([0.0; 3]);
+        let mut pull = Area3::new(What::Gravity);
+        (pull.size, pull.way) = ([4.0; 3], [0.0, 30.0, 0.0]);
+        if is_own {
+            let hero = game.world.get_mut(game.hero).unwrap();
+            hero.in3d.as_mut().unwrap().area = Some(Box::new(pull));
+        } else {
+            let aura = In3d {
+                area: Some(Box::new(pull)),
+                ..In3d::default()
+            };
+            let aura = add(&mut game.world, "Aura", aura);
+            game.world.set_parent(aura, Some(game.hero)).unwrap();
+        }
+        let mut near = solid(Is3::Box, [0.4; 3], [1.2, 0.0, 8.0]);
+        near.body = Some(Body3::default());
+        let near = add(&mut game.world, "Crate", near);
+        game.ticks(20);
+        assert!(game.world.place3(near).unwrap().at[1] < 0.01);
+        game.keys.set("W", true);
+        game.ticks(100);
+        let high = game.world.place3(near).unwrap().at[1];
+        assert!(high > 0.5, "its own {is_own}: {high}");
+    }
+}
+
+#[test]
+fn what_code_moves_goes_along_with_whom_its_on() {
+    let mut game = Game::new([0.0; 3]);
+    let mut shield = solid(Is3::Box, [1.0, 1.0, 0.1], [1.5, 0.5, 0.0]);
+    shield.body = Some(Body3 {
+        moves: Moves::ByHand,
+        ..Body3::default()
+    });
+    let shield = add(&mut game.world, "Shield", shield);
+    game.world.set_parent(shield, Some(game.hero)).unwrap();
+    game.keys.set("W", true);
+    game.ticks(60);
+    let at = game.world.place3(shield).unwrap().at;
+    let found = |world: &mut World, at: V3| {
+        let ball = crate::asking3::Asked3::Ball(0.2);
+        let of = crate::asking3::Of3 {
+            layers: u32::MAX,
+            but: &[],
+        };
+        world.within_shape3(&ball, at, of).contains(&shield)
+    };
+    assert!(at[2] > 4.0 && found(&mut game.world, along(at, [0.0, 0.5, 0.0], 1.0)));
+    assert!(!found(&mut game.world, [1.5, 1.0, 0.0]));
+}
+
+#[test]
+fn what_sleeps_below_what_moves_stays_where_it_is() {
+    for walks in [true, false] {
+        let mut game = Game::new([0.0; 3]);
+        let mut cart = solid(Is3::Box, [1.0; 3], [5.0, 0.5, 0.0]);
+        cart.body = Some(Body3::default());
+        let cart = add(&mut game.world, "Cart", cart);
+        let mut near = solid(Is3::Box, [0.4; 3], [2.0, 0.2, 0.0]);
+        near.body = Some(Body3::default());
+        let near = add(&mut game.world, "Crate", near);
+        let on = if walks { game.hero } else { cart };
+        game.world.set_parent(near, Some(on)).unwrap();
+        game.ticks(120);
+        let was = game.world.place3(near).unwrap().at;
+        if walks {
+            game.keys.set("W", true);
+        } else {
+            game.world.set_speed3(cart, Some([0.0, 0.0, 6.0]), None);
+        }
+        game.ticks(60);
+        assert!(game.world.place3(on).unwrap().at[2] > 1.0);
+        let is = game.world.place3(near).unwrap().at;
+        assert!(
+            (is[2] - was[2]).abs() < 0.01,
+            "walks {walks}: {was:?} {is:?}"
+        );
+    }
 }

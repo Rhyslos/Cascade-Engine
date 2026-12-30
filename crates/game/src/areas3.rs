@@ -3,7 +3,7 @@
 //! Cascade's own 3D physics does it (`bodies3.rs`).
 
 use crate::areas::{HARDEST, MOST, What};
-use crate::in3d::{Place3, SIZES, V3};
+use crate::in3d::{Place3, SIZES, V3, along};
 use crate::kinds::Kind;
 use crate::world::{EntityId, World};
 use physics3d::areas::{Gravity, Pull, Room, Surface, Thick, Water, Wind};
@@ -290,12 +290,51 @@ impl Sea3<'_> {
             }
             None => (self.level, Way::UP),
         };
+        self.ripple(at, &mut high, &mut up);
+        (high, up.three())
+    }
+
+    /// The same wherever a line `across` meets one `ahead`, so far along each of the
+    /// two `ways` from the place `from`: every one across for the first ahead, then
+    /// for the next.
+    pub fn laid(&self, from: V3, ways: [V3; 2], [across, ahead]: [&[f32]; 2]) -> Vec<(f32, V3)> {
+        let start = Place::at(Way::of(from));
+        let calm = |waves: &Waves| {
+            let all = waves.laid(self.now, (start, ways.map(Way::of)), [across, ahead]);
+            all.into_iter().map(|(high, up)| (high as f32, up))
+        };
+        let mut all: Vec<(f32, Way)> = match &self.waves {
+            Some(waves) => calm(waves).collect(),
+            None => vec![(self.level, Way::UP); across.len() * ahead.len()],
+        };
+        if self.ripples.is_some() {
+            let places = ahead
+                .iter()
+                .flat_map(|z| across.iter().map(move |x| (*x, *z)));
+            for ((x, z), (high, up)) in places.zip(&mut all) {
+                let at = along(along(from, ways[0], x), ways[1], z);
+                self.ripple(Place::at(Way::of(at)), high, up);
+            }
+        }
+        all.into_iter()
+            .map(|(high, up)| (high, up.three()))
+            .collect()
+    }
+
+    /// Adds the ripples at the place `at` to how `high` it is there and the way
+    /// `up` out of it.
+    fn ripple(&self, at: Place, high: &mut f32, up: &mut Way) {
         if let Some(ripples) = self.ripples {
             let (more, slope, _) = ripples.at(at, 0.0);
-            high += more;
-            up = (up * (1.0 / up.y.max(0.1)) - slope).unit_or(Way::UP);
+            *high += more;
+            *up = (*up * (1.0 / up.y.max(0.1)) - slope).unit_or(Way::UP);
         }
-        (high, up.three())
+    }
+
+    /// How far over where it's calm it gets at most, as made.
+    pub fn highest(&self) -> f32 {
+        let waves = self.waves.as_ref().map_or(0.0, Waves::highest);
+        waves + self.ripples.map_or(0.0, |_| physics3d::ripples::HIGHEST)
     }
 
     /// When this is of, in seconds since the level began.

@@ -245,6 +245,8 @@ struct Was {
 struct Group {
     bodies: Vec<u32>,
     near: Vec<Near>,
+    /// The slots of all those pairs, each once.
+    of_near: Vec<u32>,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -448,6 +450,8 @@ pub struct Space {
     /// What was looked at anew in this step, in the order of their names.
     was: Vec<Was>,
     groups: Vec<Option<Group>>,
+    /// Each slot with each group that has a near pair it's in.
+    rooms: BTreeSet<(u32, u32)>,
     free_groups: Vec<u32>,
     pairs: BTreeMap<(Key, Key), Pair>,
     changed: BTreeSet<(Key, Key)>,
@@ -662,8 +666,10 @@ impl Space {
             self.strays = true;
         }
         // Sleepers near it, but not touching it, slept on.
-        for parked in self.groups.iter_mut().flatten() {
-            parked.near.retain(|n| n.a != slot && n.b != slot);
+        for group in self.rooms_of(slot).collect::<Vec<_>>() {
+            if let Some(Some(parked)) = self.groups.get_mut(group as usize) {
+                parked.near.retain(|n| n.a != slot && n.b != slot);
+            }
         }
         self.names.remove(&key);
         self.up.remove(&(key, slot));
@@ -696,6 +702,19 @@ impl Space {
         self.changed.insert((id.a, id.b));
     }
 
+    /// The groups asleep with a near pair the body in `slot` is in.
+    fn rooms_of(&self, slot: u32) -> impl Iterator<Item = u32> + '_ {
+        let own = self.rooms.range((slot, 0)..=(slot, u32::MAX));
+        own.map(|(_, group)| *group)
+    }
+
+    /// The near pairs of those groups.
+    fn parked_near(&self, slot: u32) -> impl Iterator<Item = &Near> + '_ {
+        let groups = self.rooms_of(slot);
+        let groups = groups.filter_map(|g| self.groups.get(g as usize)?.as_ref());
+        groups.flat_map(|g| &g.near)
+    }
+
     /// Wakes what touches the body in `slot`.
     fn wake_round(&mut self, slot: u32) {
         let mut round: Vec<u32> = Vec::new();
@@ -707,8 +726,7 @@ impl Space {
         let near = self.near_index().of(slot).iter();
         let near = near.map(|n| &self.near[*n as usize]);
         near.filter(|n| !n.is_gone).for_each(&mut look);
-        let groups = self.groups.iter().flatten();
-        groups.flat_map(|g| &g.near).for_each(&mut look);
+        self.parked_near(slot).for_each(&mut look);
         round.sort_unstable();
         round.dedup();
         for slot in round {
@@ -739,6 +757,9 @@ impl Space {
             return;
         };
         self.free_groups.push(group);
+        for slot in room.of_near {
+            self.rooms.remove(&(slot, group));
+        }
         for slot in room.bodies {
             let Some(kept) = self.kept_mut(slot) else {
                 continue;
@@ -950,6 +971,11 @@ impl Space {
             self.part_pair(key, other);
         }
         self.rehang(slot, V3::ZERO);
+        // What falls looks round for what it may meet now by itself.
+        let around = self.kept(slot).filter(|k| k.made.kind != Kind::Falls);
+        if let Some(around) = around.and_then(|k| self.bounds(k.key)) {
+            self.stir_round(&around.grown(MARGIN));
+        }
     }
 
     /// Has the part `part` of the still body `key` be another shape, in the same
@@ -1285,12 +1311,8 @@ impl Space {
         let group = parked.and_then(|g| self.groups.get(g as usize)?.as_ref());
         // Something still or moved may have sleepers of any group on it.
         let is_loose = self.kept(slot).is_some_and(|k| k.made.kind == Kind::Falls);
-        let others = self
-            .groups
-            .iter()
-            .flatten()
-            .filter(|_| !is_loose)
-            .flat_map(|g| &g.near);
+        let others = (!is_loose).then(|| self.parked_near(slot));
+        let others = others.into_iter().flatten();
         let near = self.near_index().of(slot).iter();
         let near = near.map(|n| &self.near[*n as usize]);
         let near = near.filter(|n| !n.is_gone);
@@ -3095,6 +3117,7 @@ impl Space {
         let made = Group {
             bodies,
             near: Vec::new(),
+            of_near: Vec::new(),
         };
         if group as usize == self.groups.len() {
             self.groups.push(Some(made));
@@ -3122,6 +3145,11 @@ impl Space {
         self.near = near;
         for (group, near) in parked {
             if let Some(Some(room)) = self.groups.get_mut(group as usize) {
+                let mut slots: Vec<u32> = near.iter().flat_map(|n| [n.a, n.b]).collect();
+                slots.sort_unstable();
+                slots.dedup();
+                slots.retain(|slot| self.rooms.insert((*slot, group)));
+                room.of_near.extend(slots);
                 room.near.extend(near);
             }
         }
@@ -3144,7 +3172,14 @@ impl Space {
                 self.pairs.remove(&pair);
             }
         }
-        // Asleep again within the step isn't waking.
+        // Woken again within the step isn't sleeping, nor asleep again waking.
+        let mut slept = std::mem::take(&mut self.report.slept);
+        let mut told: BTreeSet<Key> = BTreeSet::new();
+        slept.retain(|key| {
+            let sleeps = self.state(*key).is_some_and(|state| !state.awake);
+            sleeps && told.insert(*key)
+        });
+        self.report.slept = slept;
         let slept: BTreeSet<Key> = self.report.slept.iter().copied().collect();
         let mut woke = std::mem::take(&mut self.woke);
         woke.sort_unstable();

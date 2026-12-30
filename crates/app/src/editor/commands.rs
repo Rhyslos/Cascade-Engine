@@ -306,10 +306,14 @@ impl Editor {
     }
 
     /// Lets go of every drag in the view and on the Clips page, as an undo
-    /// or redo comes, so it isn't written over by the drag going on.
+    /// or redo comes, so it isn't written over by the drag going on. What's
+    /// dragged in 3D stays so till then, and is what's undone.
     pub(super) fn let_go_of_drags(&mut self) {
         self.path_points.let_go();
-        self.dragged3 = None;
+        if let Some(drag) = self.dragged3.take() {
+            self.let_go3(&drag);
+        }
+        self.end_stroke3();
         self.area_shaping.let_go();
         self.shaping.let_go();
         self.collider_shaping.let_go();

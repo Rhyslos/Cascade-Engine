@@ -134,11 +134,17 @@ impl Editor {
         // What Listen plays counts its time from the editor's start.
         self.placed_sounds.leave(&mut self.sounds);
         self.give_models_now();
+        self.world.ready_solids3();
         self.play.start(&self.world);
-        self.keep_seconds();
         let rules = self.level_rules();
+        // Nobody looks back at a game on its own, nor changes its level by hand.
+        if !self.is_alone() {
+            self.keep_seconds();
+        }
         self.world.start_level(&rules, 0.0);
-        self.review.start(&self.world);
+        if !self.is_alone() {
+            self.review.start(&self.world);
+        }
         // The game is seen on its own tab, through its own camera.
         self.game_camera = Camera {
             centre: self.world.looking_at(0).unwrap_or(self.camera.centre),
@@ -294,6 +300,7 @@ impl Editor {
         self.placed_sounds.leave(&mut self.sounds);
         self.world = world;
         self.give_models_now();
+        self.world.ready_solids3();
         self.forget_models_elsewhere();
         self.particles.left_level();
         self.trails.clear();
@@ -917,7 +924,9 @@ impl Editor {
                 let view = [w as f32 / per_unit, h as f32 / per_unit];
                 changed.extend(self.world.follow_cameras(seconds, view, per_unit));
                 changed.extend(self.world.follow_round3(seconds));
-                self.note_second(tick);
+                if !self.is_alone() {
+                    self.note_second(tick);
+                }
                 // In another level, nothing is kept: there's no
                 // level of the editor's to keep it in.
                 if self.play.elsewhere.is_none() {

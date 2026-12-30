@@ -24,7 +24,7 @@ use physics3d::body::{Body, Hollow, Key, Kind as Goes, Part, Surface};
 use physics3d::maths::{M3, Place, Turn, V3, v3};
 use physics3d::shapes::{Shape, Unfit};
 use physics3d::solids::{Barrel, Egg, Sided};
-use physics3d::space::{Settings, Space};
+use physics3d::space::{Settings, Space, State};
 use physics3d::walker::{Goes as Moves3, On, Stands, Walker, upright};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -169,7 +169,7 @@ struct Walks3 {
     /// it stands firm.
     from: [f32; 8],
     /// The layers it's on, and its tags as the physics has them.
-    meets: (u32, u32),
+    meets: (u32, u128),
     /// What it stands on.
     on: Option<On>,
     /// For how many ticks it's been squeezed.
@@ -225,7 +225,7 @@ pub(crate) struct Bodies3 {
     /// Those that go through something: what the physics knows of it.
     pub(crate) apart: BTreeSet<EntityId>,
     /// Each tag some collider never meets, a bit each.
-    tags: BTreeMap<String, u32>,
+    tags: BTreeMap<String, u128>,
     /// What game code holds still.
     frozen: BTreeSet<EntityId>,
     /// What code moves that can be held up, and whether it is.
@@ -365,6 +365,34 @@ fn hills(ground: &Ground3, earths: &[Collider3], which: usize, by: f32) -> Shape
     Shape::from(ground.solid(which, by, surfaces))
 }
 
+/// Every piece of `ground` in turn, a wide one's worked out on all cores: a level
+/// would be long in beginning.
+fn all_hills(ground: &Ground3, earths: &[Collider3], by: f32) -> Vec<(Shape, V3)> {
+    /// Fewer than these are quicker done by one.
+    const FEW: usize = 32;
+    let all: Vec<usize> = (0..ground.count()).collect();
+    let one = |n: &usize| (hills(ground, earths, *n, by), V3::ZERO);
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    if all.len() < FEW || cores < 2 {
+        return all.iter().map(one).collect();
+    }
+    std::thread::scope(|scope| {
+        let shares = all.chunks(all.len().div_ceil(cores));
+        let shares: Vec<_> = shares
+            .map(|share| {
+                let work = move || share.iter().map(one).collect::<Vec<_>>();
+                (share, scope.spawn(work))
+            })
+            .collect();
+        // One that failed fails here, as it would have by itself.
+        let done = shares.into_iter().flat_map(|(share, work)| {
+            let again = |_| share.iter().map(one).collect();
+            work.join().unwrap_or_else(again)
+        });
+        done.collect()
+    })
+}
+
 /// What `collider` is like to touch, but for what it carries along.
 fn surface_of(collider: &Collider3) -> Surface {
     Surface {
@@ -499,6 +527,41 @@ impl World {
         let nothing = ModelIs::default();
         let own = known.map_or(&nothing, |k| &k.is);
         cut_into(collider, own, self.collider_falls3(id))
+    }
+
+    /// Has every model that's solid be so as its card says, worked out on every core
+    /// and waited for: before a level's first tick, which would do it one by one.
+    pub fn ready_solids3(&self) {
+        let mut all: Vec<(&Arc<Shell3>, Option<u8>)> = Vec::new();
+        for id in self.having(Kind::Collider3) {
+            let is = self.in3d(id);
+            let is_solid = is.is_some_and(|is| is.shape.is_none() && is.collider.is_some());
+            let Some(shell) = self.shell(id).filter(|_| is_solid) else {
+                continue;
+            };
+            let most = self.cut_into3(id);
+            if !all.iter().any(|(s, m)| Arc::ptr_eq(s, shell) && *m == most) {
+                all.push((shell, most));
+            }
+        }
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let work = || {
+            use std::sync::atomic::Ordering::Relaxed;
+            while let Some((shell, most)) = all.get(next.fetch_add(1, Relaxed)) {
+                match most {
+                    Some(most) => drop(shell.cut(*most)),
+                    None => drop(shell.ground()),
+                }
+            }
+        };
+        let cores = std::thread::available_parallelism().map_or(1, usize::from);
+        std::thread::scope(|scope| {
+            let beside = (1..cores.min(all.len())).map(|_| scope.spawn(work));
+            let beside: Vec<_> = beside.collect();
+            work();
+            // One that failed is tried again as it's met.
+            beside.into_iter().for_each(|one| drop(one.join()));
+        });
     }
 }
 
@@ -702,9 +765,7 @@ impl Bodies3 {
         for (n, from) in from.iter().enumerate() {
             let turn = turn_of(&from.turn);
             let solids = match &from.is {
-                As3::Hills(ground, earths) => (0..ground.count())
-                    .map(|n| (hills(ground, earths, n, from.by), V3::ZERO))
-                    .collect(),
+                As3::Hills(ground, earths) => all_hills(ground, earths, from.by),
                 As3::Shape(own) => solids_of(own, from.by).unwrap_or_default(),
                 As3::Bit(bit) => {
                     let sized = bit.wrapped().iter().filter_map(|own| sized(own, from.by));
@@ -753,19 +814,19 @@ impl Bodies3 {
     }
 
     /// The tags `tags`, a bit each: only those some collider never meets.
-    fn tag_bits<'a>(&self, tags: impl Iterator<Item = &'a String>) -> u32 {
+    fn tag_bits<'a>(&self, tags: impl Iterator<Item = &'a String>) -> u128 {
         let bits = tags.filter_map(|tag| self.tags.get(tag));
         bits.fold(0, |all, bit| all | bit)
     }
 
-    /// Gives every tag the collider of `id` never meets a bit, up to 32 of
+    /// Gives every tag the collider of `id` never meets a bit, up to 128 of
     /// them: whether there's a new one.
     fn learn_tags(&mut self, world: &World, id: EntityId) -> bool {
         let collider = world.in3d(id).and_then(|is| is.collider.as_ref());
         let mut learnt = false;
         for tag in collider.iter().flat_map(|c| &c.never) {
             let next = self.tags.len();
-            if next < 32 && !self.tags.contains_key(tag) {
+            if next < 128 && !self.tags.contains_key(tag) {
                 self.tags.insert(tag.clone(), 1 << next);
                 learnt = true;
             }
@@ -884,10 +945,12 @@ impl Bodies3 {
         let now = id.filter(|id| !world.hidden(*id)).and_then(|id| {
             let area = world.in3d(id)?.area.as_deref()?.clone();
             let owner = Self::owner(world, id);
-            let on = self.known.get(&owner).filter(|k| k.walks.is_none());
-            if owner != id || on.is_some() {
+            let known = self.known.get(&owner);
+            // On a character itself, it goes along as well.
+            if owner != id || known.is_some() {
                 self.aboard.insert(id, owner);
             }
+            let on = known.filter(|k| k.walks.is_none());
             Some((area, world.place3(id)?, on.map(|k| k.key)))
         });
         if self.areas.get(&slot) == now.as_ref() {
@@ -1020,7 +1083,7 @@ impl Bodies3 {
         walker: &Walker,
         feet: Place,
         weight: f32,
-        (layers, tags): (u32, u32),
+        (layers, tags): (u32, u128),
     ) -> (Body, Vec<Part>) {
         let (mut body, mut parts) = walker.body(feet, weight);
         body.tags = tags;
@@ -1222,9 +1285,9 @@ impl Bodies3 {
         });
         if steps.low != walks.is_low {
             walks.is_low = steps.low;
-            // The pill among the bodies changes with it.
+            // The pill among the bodies changes with it, in the place of the last
+            // one: what's joined to it stays so.
             let (body, parts) = Self::stand_in(walks.now(), feet, walks.from[4], walks.meets);
-            self.space.remove(key);
             self.space.put(key, body, parts).ok()?;
         }
         let by = steps.speed * seconds;
@@ -1449,11 +1512,7 @@ impl Bodies3 {
             if known.body.kind != Goes::Falls || known.walks.is_some() {
                 continue;
             }
-            let place = Place3 {
-                at: state.place.near().three(),
-                turn: turned(state.turn),
-                size: known.placed.size,
-            };
+            let place = stands_at(&state, known.placed.size);
             world.put3(id, &place);
             if let Some(body) = world
                 .get_mut(id)
@@ -1471,9 +1530,39 @@ impl Bodies3 {
             // As the level tells it, so it's only told again if something else
             // moves it.
             known.placed = world.place3(id).unwrap_or(place);
+            self.bring_below(world, id);
             moved.push(id);
         }
         moved
+    }
+
+    /// `id` was moved by the physics: what code moves below it goes along, and
+    /// what falls below it stays where it is.
+    pub(crate) fn bring_below(&mut self, world: &mut World, id: EntityId) {
+        if world.get(id).is_none_or(|e| e.children().is_empty()) {
+            return;
+        }
+        for id in Self::branch(world, id).into_iter().skip(1) {
+            let Some(known) = self.known.get_mut(&id).filter(|k| k.walks.is_none()) else {
+                continue;
+            };
+            if known.body.kind != Goes::Falls {
+                self.changed.insert(id.slot() as u32);
+            } else if let Some(state) = self.space.state(known.key) {
+                let place = stands_at(&state, known.placed.size);
+                world.put3(id, &place);
+                known.placed = world.place3(id).unwrap_or(place);
+            }
+        }
+    }
+}
+
+/// Where the level has what's in `state` to the physics, `size` times as big.
+fn stands_at(state: &State, size: f32) -> Place3 {
+    Place3 {
+        at: state.place.near().three(),
+        turn: turned(state.turn),
+        size,
     }
 }
 

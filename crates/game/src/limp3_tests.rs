@@ -328,3 +328,38 @@ fn twenty_fall_down_some_stairs_and_lie_still() {
     let low = low.fold(f32::MAX, f32::min);
     assert!(low > -0.1, "none is through the floor: {low}");
 }
+
+#[test]
+fn someone_who_lies_still_is_left_alone_till_something_happens() {
+    let (mut world, id) = someone([0.0, 0.0, 1.0]);
+    go(&mut world, 2);
+    world.go_limp3(id, Which::All, 0.0, None).unwrap();
+    go(&mut world, 900);
+    assert!(world.lies_still3(id));
+    let (stamp, bones) = (world.stamp3(id), world.bones3(id));
+    let place = world.place3(id);
+    go(&mut world, 60);
+    assert_eq!(world.stamp3(id), stamp, "nothing's done for it");
+    // Were all of it worked out anew it'd be just the same.
+    world.playing3(id).unwrap().limp.as_mut().unwrap().lies = None;
+    go(&mut world, 1);
+    assert_ne!(world.stamp3(id), stamp);
+    assert_eq!((world.bones3(id), world.place3(id)), (bones.clone(), place));
+    // A blow has it go on.
+    let limb = world.limb3(id, "Hips").unwrap();
+    let hits = crate::body_calls3::Hits::Once;
+    world.knock3(limb, [0.0, 0.3, 0.2], None, hits);
+    go(&mut world, 10);
+    assert!(!world.lies_still3(id));
+    assert_ne!(world.bones3(id), bones);
+    go(&mut world, 900);
+    assert!(world.lies_still3(id));
+    // Moved by code, its character comes back to where its limbs are.
+    let at = world.place3(id).unwrap().at;
+    world.get_mut(id).unwrap().in3d.as_mut().unwrap().position[0] += 3.0;
+    go(&mut world, 1);
+    assert!(near(world.place3(id).unwrap().at, at, 0.01));
+    assert!(world.get_up3(id, 0.2, [None, None]));
+    go(&mut world, 60);
+    assert!(!world.is_limp3(id) && world.limp_of3(id).is_none());
+}

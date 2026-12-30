@@ -349,7 +349,7 @@ impl Drive {
 }
 
 fn over(ease: f32) -> f32 {
-    if ease > 1.0e-12 { 1.0 / ease } else { 0.0 }
+    if ease > 1.0e-30 { 1.0 / ease } else { 0.0 }
 }
 
 /// What undoes `table`, leaving out the axes it's nothing on.

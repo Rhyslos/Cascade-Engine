@@ -135,8 +135,7 @@ impl BitsOnCard {
         let mut had = std::mem::take(&mut self.kept);
         let mut any = false;
         let mut new: Vec<New<'_>> = Vec::new();
-        let shapes = world.having(Kind::Shape3).into_iter();
-        for id in shapes.chain(world.having(Kind::Model3)) {
+        for id in world.having(Kind::Broken3) {
             let Some((is, bit)) = world.in3d(id).and_then(|is| Some((is, is.broken.clone()?)))
             else {
                 continue;

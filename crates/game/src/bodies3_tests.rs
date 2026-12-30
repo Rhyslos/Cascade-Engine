@@ -344,6 +344,25 @@ fn what_never_meets_goes_through() {
 }
 
 #[test]
+fn a_level_may_have_many_tags_that_things_never_meet() {
+    let mut world = first_level();
+    let mut balls = Vec::new();
+    for n in 0..60 {
+        let at = [3.0 * n as f32, 1.0, 40.0];
+        let mut shelf = solid(at, Is3::Box, [1.5, 0.2, 1.5], false);
+        shelf.collider.as_mut().unwrap().never = vec![format!("Sand{n}")];
+        put(&mut world, "Sieve", shelf);
+        let above = [at[0], 1.5, at[2]];
+        let ball = put(&mut world, "Ball", solid(above, Is3::Ball, [0.4; 3], true));
+        world.get_mut(ball).unwrap().tags.push(format!("Sand{n}"));
+        balls.push(ball);
+    }
+    steps(&mut world, 1.0);
+    let held = balls.iter().filter(|ball| at(&world, **ball)[1] > 1.0);
+    assert_eq!(held.count(), 0);
+}
+
+#[test]
 fn whats_off_isnt_there_and_whats_frozen_goes_on_where_it_was() {
     let mut world = first_level();
     let crate_ = |x: f32| solid([x, 3.0, 0.0], Is3::Box, [0.5; 3], true);
@@ -520,4 +539,21 @@ fn a_bowl_of_a_drawn_shape_holds_a_ball_and_a_pill_lies_down() {
         place.at[1].abs() < 0.02 && place.turn.0[1][1] > 0.999,
         "{place:?}"
     );
+}
+
+#[test]
+fn every_piece_of_wide_ground_is_in_its_place() {
+    use crate::hills::{Brush, Ground3};
+    let mut ground = Ground3::flat([11, 7], 1.0);
+    ground.roll(6.0, 20.0, 5);
+    ground.brush([3.0, 4.0], 3.0, Brush::Hole(true));
+    let earths = [Collider3::default(), Collider3::default()];
+    let all = all_hills(&ground, &earths, 1.5);
+    assert_eq!(all.len(), 77);
+    for (n, (piece, at)) in all.iter().enumerate() {
+        let own = hills(&ground, &earths, n, 1.5);
+        assert!(format!("{piece:?}") == format!("{own:?}"), "{n}");
+        assert_eq!(*at, V3::ZERO);
+    }
+    assert!(all_hills(&Ground3::flat([1, 1], 1.0), &earths, 1.0).len() == 1);
 }

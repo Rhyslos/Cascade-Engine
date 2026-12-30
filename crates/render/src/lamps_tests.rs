@@ -170,6 +170,11 @@ fn many_lamps_each_light_their_own_place() {
 #[test]
 fn a_lamp_keeps_its_shadows_till_something_moves() {
     let mut kept = Kept::default();
+    let of = |what: &str| {
+        let mut print = Print::default();
+        print.add(what.as_bytes());
+        print
+    };
     let (one, two) = (
         lamp([0.0; 3]),
         Lamp {
@@ -183,17 +188,51 @@ fn a_lamp_keeps_its_shadows_till_something_moves() {
         ..one
     };
     let first = kept.places([&one, &two, &cone].into_iter());
-    assert_eq!(first, [Some(0), Some(6), Some(12)]);
-    assert!(kept.is_old(6, &[b"a post"]));
-    assert!(!kept.is_old(6, &[b"a post"]));
-    assert!(kept.is_old(6, &[b"a post that moved"]));
+    assert_eq!(first, [Some(0), Some(6), Some(63)]);
+    assert!(kept.is_old(6, of("a post")));
+    assert!(!kept.is_old(6, of("a post")));
+    assert!(kept.is_old(6, of("a post that moved")));
     // Whichever's nearer now, and with one gone.
-    assert_eq!(kept.places([&cone, &two].into_iter()), [Some(12), Some(6)]);
-    assert!(!kept.is_old(6, &[b"a post that moved"]));
+    assert_eq!(kept.places([&cone, &two].into_iter()), [Some(63), Some(6)]);
+    assert!(!kept.is_old(6, of("a post that moved")));
+    // One that was out of sight for a while.
+    kept.places([&two].into_iter());
+    assert_eq!(kept.places([&one, &two].into_iter()), [Some(0), Some(6)]);
     // More than there's room for.
     let many: Vec<Lamp> = (10..30).map(|name| Lamp { name, ..one }).collect();
     let places = kept.places(many.iter());
     assert_eq!(places.iter().flatten().count(), MOST_TILES / 6);
+}
+
+#[test]
+fn a_shape_made_anew_throws_its_own_shadow() {
+    let Some(mut room) = Room::new() else {
+        return;
+    };
+    let post = {
+        let (device, queue) = (&room.device, &room.queue);
+        room.solids.add_mesh(device, queue, &box_mesh([255; 4]))
+    };
+    let post = post.unwrap();
+    room.all[1].mesh = post;
+    let one = vec![lamp([0.0, 1.0, 0.0])];
+    let lit = room.draw(one.clone());
+    let behind = [2.5, 0.0, 0.0];
+    assert!(room.there(&lit, behind)[0] < 20);
+    // As ground that's dug is: taken off the card, and another put there.
+    room.solids.forget(post);
+    let mut low = box_mesh([255; 4]);
+    for corner in &mut low.corners {
+        corner.at[1] *= 0.02;
+    }
+    let low = {
+        let (device, queue) = (&room.device, &room.queue);
+        room.solids.add_mesh(device, queue, &low)
+    };
+    room.all[1].mesh = low.unwrap();
+    let lit = room.draw(one);
+    let now = room.there(&lit, behind);
+    assert!(now[0] > 80, "{now:?}");
 }
 
 #[test]
