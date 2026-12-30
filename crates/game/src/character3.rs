@@ -804,6 +804,7 @@ impl World {
                 self.put3(id, &to);
             }
             bodies.walked(id, self.place3(id).unwrap_or(to));
+            bodies.bring_below(self, id);
             moved.push(id);
         }
         self.take_bodies3(bodies);

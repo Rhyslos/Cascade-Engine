@@ -24,7 +24,7 @@ use physics3d::body::{Body, Hollow, Key, Kind as Goes, Part, Surface};
 use physics3d::maths::{M3, Place, Turn, V3, v3};
 use physics3d::shapes::{Shape, Unfit};
 use physics3d::solids::{Barrel, Egg, Sided};
-use physics3d::space::{Settings, Space};
+use physics3d::space::{Settings, Space, State};
 use physics3d::walker::{Goes as Moves3, On, Stands, Walker, upright};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -884,10 +884,12 @@ impl Bodies3 {
         let now = id.filter(|id| !world.hidden(*id)).and_then(|id| {
             let area = world.in3d(id)?.area.as_deref()?.clone();
             let owner = Self::owner(world, id);
-            let on = self.known.get(&owner).filter(|k| k.walks.is_none());
-            if owner != id || on.is_some() {
+            let known = self.known.get(&owner);
+            // On a character itself, it goes along as well.
+            if owner != id || known.is_some() {
                 self.aboard.insert(id, owner);
             }
+            let on = known.filter(|k| k.walks.is_none());
             Some((area, world.place3(id)?, on.map(|k| k.key)))
         });
         if self.areas.get(&slot) == now.as_ref() {
@@ -1449,11 +1451,7 @@ impl Bodies3 {
             if known.body.kind != Goes::Falls || known.walks.is_some() {
                 continue;
             }
-            let place = Place3 {
-                at: state.place.near().three(),
-                turn: turned(state.turn),
-                size: known.placed.size,
-            };
+            let place = stands_at(&state, known.placed.size);
             world.put3(id, &place);
             if let Some(body) = world
                 .get_mut(id)
@@ -1471,9 +1469,39 @@ impl Bodies3 {
             // As the level tells it, so it's only told again if something else
             // moves it.
             known.placed = world.place3(id).unwrap_or(place);
+            self.bring_below(world, id);
             moved.push(id);
         }
         moved
+    }
+
+    /// `id` was moved by the physics: what code moves below it goes along, and
+    /// what falls below it stays where it is.
+    pub(crate) fn bring_below(&mut self, world: &mut World, id: EntityId) {
+        if world.get(id).is_none_or(|e| e.children().is_empty()) {
+            return;
+        }
+        for id in Self::branch(world, id).into_iter().skip(1) {
+            let Some(known) = self.known.get_mut(&id).filter(|k| k.walks.is_none()) else {
+                continue;
+            };
+            if known.body.kind != Goes::Falls {
+                self.changed.insert(id.slot() as u32);
+            } else if let Some(state) = self.space.state(known.key) {
+                let place = stands_at(&state, known.placed.size);
+                world.put3(id, &place);
+                known.placed = world.place3(id).unwrap_or(place);
+            }
+        }
+    }
+}
+
+/// Where the level has what's in `state` to the physics, `size` times as big.
+fn stands_at(state: &State, size: f32) -> Place3 {
+    Place3 {
+        at: state.place.near().three(),
+        turn: turned(state.turn),
+        size,
     }
 }
 
