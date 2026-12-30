@@ -1015,7 +1015,7 @@ impl Editor {
             ));
             return;
         };
-        shape.wear(id.as_str());
+        shape.wear_all(id.as_str());
         let step = format!("Make {name} of {}", dragged.name);
         self.commit(&step);
         self.message = Some(step);

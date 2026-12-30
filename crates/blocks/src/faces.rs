@@ -46,6 +46,8 @@ pub struct Block {
     pub corners: Vec<V3>,
     /// Its faces.
     pub faces: Vec<Face>,
+    /// Where the pictures on its faces are measured from.
+    pub from: V3,
 }
 
 /// Three corners of a face, to be drawn or bumped into.
@@ -127,7 +129,11 @@ pub(crate) fn along(out: V3) -> [V3; 2] {
 impl Block {
     /// A shape of these, if it's one that can be.
     pub fn new(corners: Vec<V3>, faces: Vec<Face>) -> Result<Self, Trouble> {
-        let made = Self { corners, faces };
+        let made = Self {
+            corners,
+            faces,
+            from: [0.0; 3],
+        };
         made.check()?;
         Ok(made)
     }
@@ -236,6 +242,7 @@ impl Block {
     /// in metres of a picture as big as its material has it.
     pub fn lies(&self, n: usize, at: V3) -> [f32; 2] {
         let laid = self.faces.get(n).map(|face| face.laid).unwrap_or_default();
+        let at = minus(at, self.from);
         let on = along(self.out(n)).map(|way| dot(way, at));
         let (sin, cos) = f64::from(laid.turn).to_radians().sin_cos();
         let turned = [on[0] * cos + on[1] * sin, on[1] * cos - on[0] * sin];

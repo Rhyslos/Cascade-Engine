@@ -132,3 +132,66 @@ fn a_wall_with_a_door_is_sliced_as_the_solids_it_is() {
     let bits = made.len();
     assert!(bits >= 2, "{bits} bits");
 }
+
+#[test]
+fn a_face_pulled_out_of_flat_is_lit_as_the_two_it_is_of() {
+    let mut block = Block::a_box([2.0; 3]);
+    let flat: usize = parts(&block).iter().map(|part| part.corners.len()).sum();
+    assert_eq!(flat, 24);
+    block.move_corners(&[0], [-0.5, 0.0, -0.5]).unwrap();
+    for part in parts(&block) {
+        for three in &part.each {
+            let [a, b, c] = three.map(|n| part.corners[n as usize].0);
+            let way = cross(along(b, a, -1.0), along(c, a, -1.0));
+            let long = dot(way, way).sqrt();
+            for n in three {
+                let out = part.corners[*n as usize].1;
+                assert!(dot(out, way) > 0.999 * long, "{out:?} {way:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_block_made_longer_keeps_the_pictures_on_its_other_sides_where_they_were() {
+    let mut shape = Shape3 {
+        size: [4.0, 2.0, 1.0],
+        ..Shape3::default()
+    };
+    let before = shape.block().unwrap();
+    let right = (0..6).find(|n| before.out(*n)[0] > 0.9).unwrap();
+    let front = (0..6).find(|n| before.out(*n)[2] < -0.9).unwrap();
+    let mut longer = before.clone();
+    let corners = longer.corners_of(&[right]);
+    longer.move_corners(&corners, [1.5, 0.0, 0.0]).unwrap();
+    let by = shape.be_block(&longer).unwrap();
+    assert_eq!(by, [0.75, 0.0, 0.0]);
+    let after = shape.block().unwrap();
+    // The same place in the level, in each one's own.
+    let was = before.lies(front, [-1.0, 0.5, -0.5]);
+    let is = after.lies(front, [-1.75, 0.5, -0.5]);
+    assert!(
+        (0..2).all(|n| (was[n] - is[n]).abs() < 1.0e-5),
+        "{was:?} {is:?}"
+    );
+}
+
+#[test]
+fn a_material_no_face_wears_any_more_is_forgotten_and_one_goes_on_all_of_it() {
+    let mut shape = wall();
+    let keys = ["0011223344556677", "8899aabbccddeeff"];
+    let mut block = shape.block().unwrap();
+    for (n, key) in keys.into_iter().enumerate() {
+        block.faces[n].wears = shape.number_of(key).unwrap();
+    }
+    shape.be_block(&block).unwrap();
+    let mut block = shape.block().unwrap();
+    block.faces[0].wears = 0;
+    shape.be_block(&block).unwrap();
+    let wears = shape.block().unwrap().faces[1].wears;
+    assert_eq!((wears, shape.worn(wears)), (1, keys[1]));
+    shape.wear_all(keys[0]);
+    let block = shape.block().unwrap();
+    assert!(block.faces.iter().all(|face| face.wears == 0));
+    assert_eq!(shape.worn(0), keys[0]);
+}

@@ -110,12 +110,14 @@ impl BlocksOnCard {
             let felt = super::view3d::stretched(world, *id);
             let ways = [0, 1, 2].map(|n| place.turn.0[n].map(|v| v * place.size * felt[n]));
             let colour = if plain { [0.5; 3] } else { shape.colour };
+            let its_own = if plain { colour } else { [1.0; 3] };
             let is_picked = is_picked(world, picked, *id);
             into.extend(kept.parts.iter().map(|(wears, mesh)| Solid {
                 mesh: *mesh,
                 wears: looks.skin(shape.worn(*wears)),
                 stands: Stands { ways, at: place.at },
-                tint: flashed(world, *id, colour),
+                // The shape's colour is for what wears the shape's own.
+                tint: flashed(world, *id, if *wears == 0 { colour } else { its_own }),
                 hooks: None,
                 shades: !shape.no_shadow,
                 picked: is_picked,

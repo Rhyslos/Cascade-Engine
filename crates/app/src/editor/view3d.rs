@@ -178,7 +178,7 @@ impl Look3 {
 
     /// Goes on with where it's gliding, `seconds` later; whether it's still on
     /// its way.
-    fn glide(&mut self, seconds: f32) -> bool {
+    pub(super) fn glide(&mut self, seconds: f32) -> bool {
         let Some(glide) = &mut self.glide else {
             return false;
         };
@@ -986,7 +986,12 @@ impl Editor {
             self.hovered = None;
             return;
         }
-        let handled = self.look3.round.is_none() && self.drag_handles3(ui, &response, view);
+        let handled = self.look3.round.is_none()
+            && if self.pulls_parts3() {
+                self.pull_parts3(ui, &response, view)
+            } else {
+                self.drag_handles3(ui, &response, view)
+            };
         if let Some(at) = response.interact_pointer_pos()
             && response.double_clicked()
             && self.take_corner3(view, at)
@@ -1040,7 +1045,12 @@ impl Editor {
         match dragged.kind {
             File::Entity => self.place_copy_at(&dragged, [0.0; 2], Some(place)),
             File::Model => self.place_model(&dragged, place),
-            File::Material => self.drop_material(&dragged, onto),
+            File::Material => {
+                let key = dragged.id.as_ref().map(|id| id.as_str().to_string());
+                if !key.is_some_and(|key| self.drop_on_face3(view, at, &key)) {
+                    self.drop_material(&dragged, onto);
+                }
+            }
             File::Code | File::Flow => {
                 if let Some(id) = onto {
                     self.drop_code(id, &dragged.path);
@@ -1391,7 +1401,9 @@ impl Editor {
                 line3(&painter, view, [place.at, to], ink);
             }
         }
-        if !self.block_tool.on {
+        if self.pulls_parts3() {
+            self.draw_parts3(ui, view);
+        } else if !self.block_tool.on {
             self.draw_handles3(ui, view);
         }
         let mut marks = self.marked3(view);
@@ -1487,6 +1499,8 @@ impl Editor {
         let mut bar = self.tool_bar3(&mut over, area);
         if self.block_tool.on {
             bar = self.block_strip3(&mut over, area, bar.top() - size::GAP);
+        } else if self.can_pull3() {
+            bar = self.pulling_strip3(&mut over, area, bar.top() - size::GAP);
         }
         if !self.sizes.hints_off {
             let hints = [
@@ -1496,6 +1510,8 @@ impl Editor {
             ];
             let hints: &[_] = if self.block_tool.on {
                 self.block_hints3()
+            } else if self.pulls_parts3() {
+                self.pulling_hints3()
             } else {
                 &hints
             };

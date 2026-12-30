@@ -137,6 +137,117 @@ fn bar_at(
     (bar, clicked, responses)
 }
 
+/// One button of a [`named_bar`].
+pub(crate) struct NamedButton<'a> {
+    pub(crate) icon: Option<Icon>,
+    pub(crate) name: &'a str,
+    /// Its key, written in its corner.
+    pub(crate) key: egui::Key,
+    /// What it does, said when it's pointed at.
+    pub(crate) what: &'a str,
+    /// Whether it's the one in hand.
+    pub(crate) on: bool,
+}
+
+/// A tool bar whose buttons have their names on them, in groups with a line between,
+/// centred across `area` with its foot at `bottom`: its place, and which was clicked,
+/// counted through all the groups.
+pub(crate) fn named_bar(
+    ui: &mut egui::Ui,
+    area: Rect,
+    bottom: f32,
+    id: &str,
+    groups: &[&[NamedButton<'_>]],
+) -> (Rect, Option<usize>) {
+    let icon_w = |button: &NamedButton<'_>| match button.icon {
+        Some(_) => size::TOOL_ICON + size::GAP,
+        None => 0.0,
+    };
+    let wide = |button: &NamedButton<'_>| {
+        let word = widgets::width_of(ui, button.name, text::tab_active());
+        (icon_w(button) + word + 2.0 * NAMED_PAD).ceil()
+    };
+    let all = || groups.iter().flat_map(|group| group.iter());
+    let gaps = all().count().saturating_sub(1) as f32 * size::TOOL_GAP;
+    let lines = groups.len().saturating_sub(1) as f32 * 2.0 * size::TOOL_PAD;
+    let room = vec2(
+        all().map(&wide).sum::<f32>() + gaps + lines + 2.0 * size::TOOL_PAD,
+        size::TOOL_BUTTON + 2.0 * size::TOOL_PAD,
+    );
+    let widths: Vec<f32> = all().map(&wide).collect();
+    let bar = Rect::from_center_size(pos2(area.center().x, bottom - room.y / 2.0), room);
+    let edge = Stroke::new(size::LINE, colour::STRONG_LINE);
+    let inside = egui::StrokeKind::Inside;
+    ui.painter()
+        .rect(bar, size::radius::CARD, colour::TOOL_BAR, edge, inside);
+    ui.interact(bar, ui.id().with((id, "bar")), Sense::click_and_drag());
+    let mut clicked = None;
+    let mut x = bar.left() + size::TOOL_PAD;
+    let mut n = 0;
+    for (which, group) in groups.iter().enumerate() {
+        if which > 0 {
+            x += size::TOOL_PAD;
+            let down = bar.y_range().shrink(2.0 * size::TOOL_PAD);
+            ui.painter().vline(x - 0.5 * size::TOOL_GAP, down, edge);
+            x += size::TOOL_PAD;
+        }
+        for button in *group {
+            let spot = Rect::from_min_size(
+                pos2(x, bar.top() + size::TOOL_PAD),
+                vec2(widths[n], size::TOOL_BUTTON),
+            );
+            let response = ui
+                .interact(spot, ui.id().with((id, button.name)), Sense::click())
+                .on_hover_text(format!("{} ({})", button.what, button.key.name()));
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(egui::WidgetType::Button, true, button.on, button.name)
+            });
+            #[cfg(test)]
+            crate::ui::test_window::note(&response, button.name);
+            if response.clicked() {
+                clicked = Some(n);
+            }
+            let painter = ui.painter();
+            let radius = size::radius::CONTROL;
+            if button.on {
+                let lit = colour::ACCENT.gamma_multiply(0.25);
+                let round = Stroke::new(size::LINE, colour::ACCENT);
+                painter.rect(spot, radius, lit, round, inside);
+            } else if response.hovered() {
+                painter.rect_filled(spot, radius, colour::HOVER);
+            }
+            let ink = colour::TEXT_PRIMARY;
+            let mut at = spot.left_center() + vec2(NAMED_PAD, 0.0);
+            if let Some(icon) = button.icon {
+                let side = egui::Vec2::splat(size::TOOL_ICON);
+                let room = Rect::from_center_size(at + vec2(0.5 * side.x, 0.0), side);
+                icons::icon(painter, room, icon, ink);
+                at.x += icon_w(button);
+            }
+            painter.text(
+                at,
+                Align2::LEFT_CENTER,
+                button.name,
+                text::tab_active(),
+                ink,
+            );
+            painter.text(
+                spot.right_bottom() - vec2(3.0, 1.0),
+                Align2::RIGHT_BOTTOM,
+                button.key.name(),
+                text::tool_key(),
+                colour::TEXT_META,
+            );
+            x = spot.right() + size::TOOL_GAP;
+            n += 1;
+        }
+    }
+    (bar, clicked)
+}
+
+/// The room at each end of a button with its name on it.
+const NAMED_PAD: f32 = 10.0;
+
 /// What the keys do in a view, on one pill at `area`'s foot, its bottom at
 /// `bottom`: each a key and what it does. Left out where it hasn't room.
 pub(crate) fn key_hints(ui: &egui::Ui, area: Rect, bottom: f32, hints: &[(&str, &str)]) {

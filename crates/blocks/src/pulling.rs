@@ -10,6 +10,7 @@ impl Block {
         for at in &mut self.corners {
             *at = plus(*at, by, 1.0);
         }
+        self.from = plus(self.from, by, 1.0);
     }
 
     /// The corners of the faces `faces`, each once.

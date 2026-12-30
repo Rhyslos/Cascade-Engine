@@ -123,7 +123,7 @@ fn crosses((from, way): (V3, V3), on: V3, out: V3) -> Option<V3> {
 }
 
 /// How far `at` is from the line between `a` and `b`.
-fn off_line(at: Pos2, a: Pos2, b: Pos2) -> f32 {
+pub(super) fn off_line(at: Pos2, a: Pos2, b: Pos2) -> f32 {
     let (by, to) = (b - a, at - a);
     let share = (to.dot(by) / by.length_sq().max(1.0e-6)).clamp(0.0, 1.0);
     (a + by * share).distance(at)
@@ -959,7 +959,7 @@ impl Editor {
                 icon: *icon,
                 name,
                 key: Some(*key),
-                on: self.tool == *tool && !self.block_tool.on,
+                on: self.tool == *tool && !self.block_tool.on && !self.pulls_parts3(),
             })
             .collect();
         let name = self.snapping.words3();
@@ -980,6 +980,7 @@ impl Editor {
         if let Some((tool, ..)) = clicked.and_then(|n| Tool::ALL.get(n)) {
             self.tool = *tool;
             self.block_tool.turn(false);
+            self.stop_pulling3();
         }
         if clicked == Some(Tool::ALL.len() + 1) {
             let on = !self.block_tool.on;

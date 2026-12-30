@@ -313,6 +313,7 @@ impl Editor {
         if let Some(drag) = self.dragged3.take() {
             self.let_go3(&drag);
         }
+        self.let_go_of_pull3();
         self.end_stroke3();
         self.area_shaping.let_go();
         self.shaping.let_go();

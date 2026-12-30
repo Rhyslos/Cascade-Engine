@@ -187,6 +187,7 @@ impl Editor {
             if crate::ui::widgets::pressed_alone(input, key) {
                 self.tool = tool;
                 self.block_tool.turn(false);
+                self.stop_pulling3();
                 return true;
             }
         }

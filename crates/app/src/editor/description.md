@@ -64,6 +64,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `cards3d.rs` | Properties in a 3D level: Place, Shape, Model, Sky and light, and Camera; and adding new things there. |
 | `camera_card.rs` | The Camera and Parallax cards. |
 | `block_tool3d.rs` | Drawing a 3D level out of blocks: a floor dragged on anything, pulled up or down, added or cut away; and making a shape a block. |
+| `block_pulling3d.rs` | Pulling a block about: its faces, edges and corners picked and dragged, pieces pulled out, smaller faces, cuts across, and what each face is made of. |
 | `blocks3d.rs` | Blocks in a 3D level's view: their triangles on the graphics card, each material's apart. |
 | `body_card.rs` | The Body card: how an entity falls and is pushed about, and giving it a body with a shape. |
 | `collider_card.rs` | The Collider and Zone cards. |

@@ -448,6 +448,18 @@ icons! {
     /// A block with an arrow out of its top: drawing them out, drawn for Cascade.
     Block = "block", Line,
         lines: ["M2 6.5L8 4l6 2.5v5L8 14l-6-2.5z", "M2 6.5L8 9l6-2.5M8 9v5", "M8 3V.8M6.9 1.9L8 .8l1.1 1.1"];
+    /// A cube, a side of it filled: a block's faces, drawn for Cascade.
+    Faces = "faces", Line,
+        lines: ["M8 1.71l5.71 3.09v6.4l-5.71 3.09l-5.71 -3.09V4.8zM2.29 4.8l5.71 3.2l5.71 -3.2M8 8v6.29"],
+        fills: ["M2.29 4.8L8 8v6.29l-5.71 -3.09z"];
+    /// A faint cube with one edge clear: a block's edges, drawn for Cascade.
+    Edges = "edges", Line,
+        lines: ["M8 8v6.29M6.6 8h2.8M6.6 14.29h2.8"],
+        faint: ["M8 1.71l5.71 3.09v6.4l-5.71 3.09l-5.71 -3.09V4.8zM2.29 4.8l5.71 3.2l5.71 -3.2"];
+    /// A faint cube with one corner filled: a block's corners, drawn for Cascade.
+    Corners = "corners", Line,
+        fills: ["M6 6h4v4h-4z"],
+        faint: ["M8 1.71l5.71 3.09v6.4l-5.71 3.09l-5.71 -3.09V4.8zM2.29 4.8l5.71 3.2l5.71 -3.2M8 8v6.29"];
     /// A barrel with two hoops: the barrel's template, drawn for Cascade.
     Barrel = "barrel", Line,
         lines: ["M4.5 2h7c1.6 4 1.6 8 0 12h-7c-1.6 -4 -1.6 -8 0 -12z", "M3.6 5.5h8.8M3.6 10.5h8.8"];
