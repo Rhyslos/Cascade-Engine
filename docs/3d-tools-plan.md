@@ -67,7 +67,7 @@ Later: the sky itself, time of day, weather and clouds; fog with light in it; re
 
 ### Five: building a level
 
-1. **The shape,** and drawing a level out, as [drawn](design/building/description.md): blocks, rooms, stairs and holes ✅; pulled about by faces, edges and corners ✅; walls one after another, with a piece of its own at each corner; and a line that shapes and the user's own things go along, bent smoothly.
+1. **The shape,** and drawing a level out, as [drawn](design/building/description.md): blocks, rooms, stairs and holes ✅; pulled about by faces, edges and corners ✅; walls one after another, with a piece of its own at each corner ✅; and a line that shapes and the user's own things go along, bent smoothly.
 2. **Putting things in place:** straight-on views and two side by side, pieces that snap together, rows and rings of copies, scattering on ground, lining up.
 3. **The starting kit:** a player seen from behind and one through his eyes, doors, bridges, lifts, carts, crates.
 4. **What follows a line:** carts, lifts, cameras.

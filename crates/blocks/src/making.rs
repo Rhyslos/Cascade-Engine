@@ -112,6 +112,8 @@ impl Block {
         if made.holds() < 0.0 {
             made.turn_out();
         }
+        let round: Vec<usize> = (2..made.faces.len()).collect();
+        made.bend(2, &round);
         made
     }
 }

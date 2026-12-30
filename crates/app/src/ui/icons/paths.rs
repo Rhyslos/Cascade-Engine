@@ -460,6 +460,21 @@ icons! {
     Corners = "corners", Line,
         fills: ["M6 6h4v4h-4z"],
         faint: ["M8 1.71l5.71 3.09v6.4l-5.71 3.09l-5.71 -3.09V4.8zM2.29 4.8l5.71 3.2l5.71 -3.2M8 8v6.29"];
+    /// Two walls meeting at a corner: drawing walls, drawn for Cascade.
+    Walls = "walls", Line,
+        lines: ["M2 4.5l6 -2.5l6 2.5v7l-6 2.5l-6 -2.5zM8 2v12"];
+    /// A room seen from above, its door open: drawing rooms, drawn for Cascade.
+    Room = "room", Line,
+        lines: ["M9.5 13.5h4v-11h-11v11h3", "M9.5 13.5v-4a4 4 0 0 0 -4 4"];
+    /// Steps going up: drawing stairs, drawn for Cascade.
+    Stairs = "stairs", Line,
+        lines: ["M2 13.5h12v-11h-3v3.7h-3v3.7h-3v3.6"];
+    /// A slope: drawing ramps, drawn for Cascade.
+    Ramp = "ramp", Line,
+        lines: ["M2 12.5h12v-8z"];
+    /// A pillar: drawing round ones, drawn for Cascade.
+    Pillar = "pillar", Line,
+        lines: ["M3 4a5 2 0 1 0 10 0a5 2 0 1 0 -10 0z", "M3 4v8a5 2 0 0 0 10 0v-8"];
     /// A barrel with two hoops: the barrel's template, drawn for Cascade.
     Barrel = "barrel", Line,
         lines: ["M4.5 2h7c1.6 4 1.6 8 0 12h-7c-1.6 -4 -1.6 -8 0 -12z", "M3.6 5.5h8.8M3.6 10.5h8.8"];

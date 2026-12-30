@@ -7,8 +7,10 @@ mod cutting;
 mod faces;
 mod making;
 mod pulling;
+mod walls;
 
 pub use faces::{Block, Face, Laid, Piece, Trouble};
+pub use walls::{Corners, Lighting};
 
 /// A place or a way: right, up and forward.
 pub type V3 = [f64; 3];

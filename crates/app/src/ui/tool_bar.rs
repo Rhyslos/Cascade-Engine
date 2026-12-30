@@ -141,8 +141,8 @@ fn bar_at(
 pub(crate) struct NamedButton<'a> {
     pub(crate) icon: Option<Icon>,
     pub(crate) name: &'a str,
-    /// Its key, written in its corner.
-    pub(crate) key: egui::Key,
+    /// Its key, written in its corner, if it has one.
+    pub(crate) key: Option<egui::Key>,
     /// What it does, said when it's pointed at.
     pub(crate) what: &'a str,
     /// Whether it's the one in hand.
@@ -150,15 +150,17 @@ pub(crate) struct NamedButton<'a> {
 }
 
 /// A tool bar whose buttons have their names on them, in groups with a line between,
-/// centred across `area` with its foot at `bottom`: its place, and which was clicked,
-/// counted through all the groups.
+/// centred across `area` with its foot at `bottom`, and room for something `after` wide
+/// at its end: its place, that room, and which was clicked, counted through all the
+/// groups.
 pub(crate) fn named_bar(
     ui: &mut egui::Ui,
     area: Rect,
     bottom: f32,
     id: &str,
     groups: &[&[NamedButton<'_>]],
-) -> (Rect, Option<usize>) {
+    after: f32,
+) -> (Rect, Rect, Option<usize>) {
     let icon_w = |button: &NamedButton<'_>| match button.icon {
         Some(_) => size::TOOL_ICON + size::GAP,
         None => 0.0,
@@ -169,7 +171,12 @@ pub(crate) fn named_bar(
     };
     let all = || groups.iter().flat_map(|group| group.iter());
     let gaps = all().count().saturating_sub(1) as f32 * size::TOOL_GAP;
-    let lines = groups.len().saturating_sub(1) as f32 * 2.0 * size::TOOL_PAD;
+    let ends = if after > 0.0 {
+        2.0 * size::TOOL_PAD + after
+    } else {
+        0.0
+    };
+    let lines = groups.len().saturating_sub(1) as f32 * 2.0 * size::TOOL_PAD + ends;
     let room = vec2(
         all().map(&wide).sum::<f32>() + gaps + lines + 2.0 * size::TOOL_PAD,
         size::TOOL_BUTTON + 2.0 * size::TOOL_PAD,
@@ -198,7 +205,10 @@ pub(crate) fn named_bar(
             );
             let response = ui
                 .interact(spot, ui.id().with((id, button.name)), Sense::click())
-                .on_hover_text(format!("{} ({})", button.what, button.key.name()));
+                .on_hover_text(match button.key {
+                    Some(key) => format!("{} ({})", button.what, key.name()),
+                    None => button.what.to_string(),
+                });
             response.widget_info(|| {
                 egui::WidgetInfo::selected(egui::WidgetType::Button, true, button.on, button.name)
             });
@@ -231,18 +241,23 @@ pub(crate) fn named_bar(
                 text::tab_active(),
                 ink,
             );
-            painter.text(
-                spot.right_bottom() - vec2(3.0, 1.0),
-                Align2::RIGHT_BOTTOM,
-                button.key.name(),
-                text::tool_key(),
-                colour::TEXT_META,
-            );
+            if let Some(key) = button.key {
+                let at = spot.right_bottom() - vec2(3.0, 1.0);
+                let ink = colour::TEXT_META;
+                painter.text(at, Align2::RIGHT_BOTTOM, key.name(), text::tool_key(), ink);
+            }
             x = spot.right() + size::TOOL_GAP;
             n += 1;
         }
     }
-    (bar, clicked)
+    if after > 0.0 {
+        let down = bar.y_range().shrink(2.0 * size::TOOL_PAD);
+        let line = x + size::TOOL_PAD - 0.5 * size::TOOL_GAP;
+        ui.painter().vline(line, down, edge);
+    }
+    let inside = bar.shrink(size::TOOL_PAD);
+    let end = Rect::from_min_max(pos2(inside.right() - after, inside.top()), inside.max);
+    (bar, end, clicked)
 }
 
 /// The room at each end of a button with its name on it.

@@ -175,6 +175,7 @@ mod unsaved;
 mod used_by;
 mod view3d;
 mod view_pills;
+mod walls3d;
 mod water3d;
 
 pub(crate) use alone::Going;

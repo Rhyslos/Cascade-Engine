@@ -778,14 +778,14 @@ impl Editor {
         let picks = ALL.map(|(of, icon, name, key, what)| NamedButton {
             icon: Some(icon),
             name,
-            key,
+            key: Some(key),
             what,
             on: self.pulling.of == of,
         });
         let does = DOES.map(|(name, key, what)| NamedButton {
             icon: None,
             name,
-            key,
+            key: Some(key),
             what,
             on: key == Key::K && self.pulling.cuts,
         });
@@ -794,7 +794,7 @@ impl Editor {
         } else {
             &[&picks]
         };
-        let (room, clicked) = tool_bar::named_bar(ui, area, foot, "pulling", groups);
+        let (room, _, clicked) = tool_bar::named_bar(ui, area, foot, "pulling", groups, 0.0);
         match clicked {
             Some(n) if n < ALL.len() => {
                 self.pulling.of = ALL[n].0;

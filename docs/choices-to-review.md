@@ -1544,3 +1544,8 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Edges and corners have three arrows, and dragged themselves go along the ground,** or along what faces you when the ground's seen edge on. *Alternative:* the arrows only.
 - **A block's colour is only for faces that wear the block's own material:** a face with its own keeps that one's colours. *Alternative:* it tints them all.
 - **A block can't lose a face:** Delete says to push it in or bring its corners together, so it always stays closed and solid. *Alternative:* open ones, that only look like something.
+- **Walls are one block, and each wall's a step to undo:** Ctrl + Z while drawing takes back the last one and goes on from there. *Alternative:* an entity for each wall.
+- **Once drawn, walls are changed by their faces and corners,** as any block: their line isn't kept. *Alternative:* it's kept until a door's cut, with corners to drag.
+- **Each run asks how high after its first wall,** starting from the last one's height, so a click keeps that. *Alternative:* it's asked once, and set on the card after that.
+- **Walls can't run through each other in one run:** it says to end there and draw the next as new ones. *Alternative:* they're joined where they cross.
+- **Round corners, and pillars, are lit as one bent side,** and bricks go on round them. *Alternative:* flat sides, as they were.

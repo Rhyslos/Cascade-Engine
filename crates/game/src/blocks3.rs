@@ -26,6 +26,9 @@ struct Face3 {
     turned: f32,
     #[serde(with = "crate::short", skip_serializing_if = "is_still")]
     moved: [f32; 2],
+    /// Lit as one with those beside it that bend too.
+    #[serde(skip_serializing_if = "is_flat")]
+    bends: bool,
 }
 
 impl Default for Face3 {
@@ -36,8 +39,13 @@ impl Default for Face3 {
             big: 1.0,
             turned: 0.0,
             moved: [0.0; 2],
+            bends: false,
         }
     }
+}
+
+fn is_flat(bends: &bool) -> bool {
+    !*bends
 }
 
 fn is_own(wears: &u16) -> bool {
@@ -102,6 +110,7 @@ fn kept(block: &Block, worn: Vec<String>) -> (Block3, V3, V3) {
         big: face.laid.size,
         turned: face.laid.turn,
         moved: face.laid.moved,
+        bends: face.bends,
     };
     let made = Block3 {
         corners: block.corners.iter().map(share).collect(),
@@ -128,6 +137,7 @@ impl Shape3 {
                         turn: face.turned,
                         moved: face.moved,
                     },
+                    bends: face.bends,
                 };
                 Block {
                     corners: own.corners.iter().map(corner).collect(),
@@ -194,6 +204,7 @@ pub fn parts(block: &Block) -> Vec<Part3> {
     let mut all: Vec<Part3> = Vec::new();
     // Which part, and which corner of it, each corner of each face became.
     let mut had: std::collections::BTreeMap<[u32; 3], u32> = std::collections::BTreeMap::new();
+    let lighting = block.lighting();
     for (own, piece) in (1..).zip(block.pieces()) {
         let face = &block.faces[piece.face as usize];
         let n = all.iter().position(|part| part.wears == face.wears);
@@ -223,6 +234,12 @@ pub fn parts(block: &Block) -> Vec<Part3> {
             *had.entry([piece.face, corner, own]).or_insert_with(|| {
                 let at = block.corners[corner as usize];
                 let on = block.lies(piece.face as usize, at);
+                let out = if is_bent {
+                    out
+                } else {
+                    let lit = block.lit(&lighting, piece.face as usize, corner);
+                    lit.map(|v| v as f32)
+                };
                 part.corners.push((at.map(|v| v as f32), out, on));
                 part.corners.len() as u32 - 1
             })
