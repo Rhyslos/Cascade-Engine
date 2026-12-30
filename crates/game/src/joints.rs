@@ -664,7 +664,9 @@ impl World {
         let Some(joint) = joint.filter(|j| j.to.is_none()) else {
             return;
         };
-        let flat = joint.there.map(|at| from(&now.flat, was.flat.into_local(at)));
+        let flat = joint
+            .there
+            .map(|at| from(&now.flat, was.flat.into_local(at)));
         let solid = joint.solid.as_deref().and_then(|solid| solid.there);
         let solid = solid
             .zip(now.solid.zip(was.solid))

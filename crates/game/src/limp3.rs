@@ -125,7 +125,10 @@ impl Limp3 {
     pub(crate) fn is_fine(&self) -> bool {
         let own = |limb: &Own| {
             let turn = limb.turn.iter().flatten();
-            let mut all = turn.chain(&limb.at).chain(&limb.moving).chain(&limb.spinning);
+            let mut all = turn
+                .chain(&limb.at)
+                .chain(&limb.moving)
+                .chain(&limb.spinning);
             all.all(|v| v.is_finite())
         };
         self.limbs.iter().all(own)

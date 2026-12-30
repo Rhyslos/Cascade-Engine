@@ -205,7 +205,10 @@ pub(super) fn renamed<'a>(
     was: &ModelIs,
     is: &ModelIs,
 ) -> Vec<(String, String)> {
-    let gone = was.mixes.keys().filter(|name| !is.mixes.contains_key(*name));
+    let gone = was
+        .mixes
+        .keys()
+        .filter(|name| !is.mixes.contains_key(*name));
     gone.filter_map(|name| {
         let mut now = name.as_str();
         for (from, to) in called.clone() {
