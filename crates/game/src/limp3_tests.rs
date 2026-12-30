@@ -254,6 +254,28 @@ fn someone_who_lies_still_lies_still_in_a_saved_game() {
 }
 
 #[test]
+fn limbs_go_with_the_model_theyre_of() {
+    let (mut world, model) = hero([0.0; 3]);
+    block(&mut world, [40.0, 1.0, 40.0], [0.0, -1.0, 0.0]);
+    let walker = In3d {
+        character: Some(Box::default()),
+        ..In3d::at([0.0; 3])
+    };
+    let walker = add(&mut world, walker);
+    world.set_parent(model, Some(walker)).unwrap();
+    go(&mut world, 1);
+    world.go_limp3(walker, Which::All, 0.0, None).unwrap();
+    go(&mut world, 5);
+    let limbs = limbs(&world, model);
+    assert!(!limbs.is_empty());
+    world.despawn(model);
+    go(&mut world, 2);
+    assert!(limbs.iter().all(|limb| !world.lives(*limb)));
+    let character = world.in3d(walker).unwrap().character.as_ref().unwrap();
+    assert!(!character.going.unwrap().limp, "it walks on without one");
+}
+
+#[test]
 fn limbs_that_are_nowhere_are_refused() {
     let (mut world, id) = someone([0.0; 3]);
     go(&mut world, 1);
