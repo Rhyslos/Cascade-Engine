@@ -1,7 +1,6 @@
 use super::*;
-use crate::editor::view3d::Eye;
 use eframe::egui::pos2;
-use game::in3d::{In3d, Is3};
+use game::in3d::{In3d, Is3, Turn3, cross};
 
 /// A level of one box 4 m wide, 2 m high and 1 m deep, picked, its faces pulled about,
 /// and a view of it from the front, up and to the right.
@@ -20,11 +19,18 @@ fn yard(of: Of) -> (Editor, EntityId, View3) {
     editor.commit("Wall");
     editor.selection.only(id);
     editor.pulling.of = of;
-    editor.look3.go([4.0, 3.0, -6.0], -30.0, -20.0);
-    editor.look3.glide(100.0);
+    let unit = |v: V3| v.map(|n| n / dot(v, v).sqrt());
+    let ahead = unit([-0.55, -0.35, 1.0]);
+    let right = unit(cross([0.0, 1.0, 0.0], ahead));
+    editor.look3.look_as(&Place3 {
+        at: [4.0, 3.5, -6.0],
+        turn: Turn3([right, cross(ahead, right), ahead]),
+        size: 1.0,
+    });
+    while editor.look3.glide(1.0) {}
     let area = Rect::from_min_size(pos2(200.0, 60.0), vec2(800.0, 500.0));
-    let eye: Eye = editor.look3.eye();
-    (editor, id, View3::over(area, eye, 1.0))
+    let view = View3::over(area, editor.look3.eye(), 1.0);
+    (editor, id, view)
 }
 
 fn shape(editor: &Editor, id: EntityId) -> Shape3 {
@@ -37,7 +43,7 @@ fn drag(editor: &mut Editor, view: &View3, [at, to]: [V3; 2], grows: bool) {
     let (id, place, block) = editor.pulled3().unwrap();
     let part = editor.part_at3(view, from, (&place, &block)).unwrap();
     editor.pulling.picked.insert(part);
-    let goes = editor.goes3(view, part, (&place, &block));
+    let goes = goes_as(view, part, (&place, &block));
     editor.begin_pull3(from, (id, place, block), goes, grows);
     let mut pull = editor.pulling.pull.take().unwrap();
     pull.by = dragged(view, &pull, now, 0.25);
@@ -78,7 +84,7 @@ fn with_shift_a_new_piece_grows_and_stays_picked() {
     );
     let block = shape(&editor, id).block().unwrap();
     assert_eq!(block.faces.len(), faces + 4);
-    assert!((block.holds() - 10.0).abs() < 1.0e-3, "{}", block.holds());
+    assert!((block.holds() - 12.0).abs() < 1.0e-3, "{}", block.holds());
     let picked = editor.pulling.faces();
     assert_eq!(picked.len(), 1);
     assert!(block.out(picked[0])[2] < -0.999);
@@ -130,7 +136,7 @@ fn an_edge_makes_a_roof_and_a_corner_goes_along_the_ground() {
 #[test]
 fn the_keys_pull_out_make_smaller_and_go_back_to_the_whole() {
     let (mut editor, id, _) = yard(Of::Faces);
-    editor.snapping.steps3_mut().step = 0.5;
+    editor.snapping.in_3d.step = 0.5;
     editor.do_to_faces3(0);
     assert!(editor.message.as_ref().unwrap().starts_with("Pick a face"));
     let top = |editor: &Editor| {
@@ -142,7 +148,7 @@ fn the_keys_pull_out_make_smaller_and_go_back_to_the_whole() {
     };
     let n = top(&editor);
     editor.pulling.picked = BTreeSet::from([Part::Face(n)]);
-    editor.snapping.steps3_mut().step = 0.25;
+    editor.snapping.in_3d.step = 0.25;
     editor.do_to_faces3(1);
     let size = shape(&editor, id).size;
     assert_eq!(size, [4.0, 2.0, 1.0]);
@@ -151,7 +157,7 @@ fn the_keys_pull_out_make_smaller_and_go_back_to_the_whole() {
     // A step in all round, then up: 3.5 by 0.5, 0.25 high.
     assert!((block.holds() - 8.4375).abs() < 1.0e-3, "{}", block.holds());
     // With no room left it says so, and nothing's changed.
-    editor.snapping.steps3_mut().step = 2.0;
+    editor.snapping.in_3d.step = 2.0;
     editor.do_to_faces3(1);
     assert!(
         editor
@@ -197,7 +203,7 @@ fn a_material_goes_on_the_face_it_is_let_go_over_and_fits_it() {
     let wearing: Vec<usize> = (0..6).filter(|n| block.faces[*n].wears > 0).collect();
     assert_eq!(wearing.len(), 1);
     assert_eq!(now.worn(1), key);
-    assert_eq!(now.colour, [1.0; 3], "its own colours, not made greyer");
+    assert_eq!(now.colour, Shape3::default().colour);
     let mut fits = block.clone();
     fits.faces[wearing[0]].laid = fitted(&block, wearing[0], 2.0);
     let lies = |at| fits.lies(wearing[0], at);

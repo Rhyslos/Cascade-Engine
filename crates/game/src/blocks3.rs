@@ -153,8 +153,17 @@ impl Shape3 {
         self.size = size;
         self.rounded = 0.0;
         self.points.clear();
-        self.block = Some(Box::new(made));
+        self.block = Some(Box::new(made.without_unworn()));
         Ok(by)
+    }
+
+    /// Has all of it wear the material `key`, its faces that had their own as well.
+    pub fn wear_all(&mut self, key: &str) {
+        self.wear(key);
+        if let Some(own) = &mut self.block {
+            own.faces.iter_mut().for_each(|face| face.wears = 0);
+            own.worn.clear();
+        }
     }
 
     /// The key of the material `wears` stands for on a block's faces: empty for none.
@@ -224,6 +233,23 @@ pub fn parts(block: &Block) -> Vec<Part3> {
 }
 
 impl Block3 {
+    /// It without the materials no face of it wears any more.
+    fn without_unworn(mut self) -> Self {
+        let mut left = Vec::new();
+        for face in self.faces.iter_mut().filter(|face| face.wears > 0) {
+            let key = self.worn.get(usize::from(face.wears) - 1);
+            let key = key.cloned().unwrap_or_default();
+            let at = left.iter().position(|had| *had == key);
+            let at = at.unwrap_or_else(|| {
+                left.push(key);
+                left.len() - 1
+            });
+            face.wears = at as u16 + 1;
+        }
+        self.worn = left;
+        self
+    }
+
     /// Its triangles, as shares of its size.
     pub(crate) fn triangles(&self) -> Triangles {
         let unit = Shape3 {

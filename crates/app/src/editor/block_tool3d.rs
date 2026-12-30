@@ -111,8 +111,10 @@ impl Sheet {
         } else {
             unit(cross(up, out))
         };
+        // To a tenth of a millimetre: where a line met it is off by a hair.
+        let far = (dot(out, at) * 1.0e4).round() / 1.0e4;
         Self {
-            at: out.map(|v| v * dot(out, at)),
+            at: out.map(|v| v * far + 0.0),
             right,
             up,
             out,

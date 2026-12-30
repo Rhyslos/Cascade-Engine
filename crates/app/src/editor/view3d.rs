@@ -178,7 +178,7 @@ impl Look3 {
 
     /// Goes on with where it's gliding, `seconds` later; whether it's still on
     /// its way.
-    fn glide(&mut self, seconds: f32) -> bool {
+    pub(super) fn glide(&mut self, seconds: f32) -> bool {
         let Some(glide) = &mut self.glide else {
             return false;
         };

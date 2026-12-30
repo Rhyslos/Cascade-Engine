@@ -1540,3 +1540,7 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Cuts away goes right through what's under it unless the mouse says how deep,** and through a room's one wall, not the one across from it. *Alternative:* it asks how deep each time.
 - **The Block tool stays in hand after each block,** for the next. Esc, or another tool, puts it down. *Alternative:* it's put down after one.
 - **A new block has no picture yet, only grey:** a checked one that shows metres comes with the starting kit. *Alternative:* now.
+- **Faces, Edges and Corners show for boxes, ramps, stairs and pillars too,** which become blocks once one's pulled. A ball, a pill and a drawn shape can't be. *Alternative:* a button that makes it a block first.
+- **Edges and corners have three arrows, and dragged themselves go along the ground,** or along what faces you when the ground's seen edge on. *Alternative:* the arrows only.
+- **A block's colour is only for faces that wear the block's own material:** a face with its own keeps that one's colours. *Alternative:* it tints them all.
+- **A block can't lose a face:** Delete says to push it in or bring its corners together, so it always stays closed and solid. *Alternative:* open ones, that only look like something.

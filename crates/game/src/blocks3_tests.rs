@@ -175,3 +175,23 @@ fn a_block_made_longer_keeps_the_pictures_on_its_other_sides_where_they_were() {
         "{was:?} {is:?}"
     );
 }
+
+#[test]
+fn a_material_no_face_wears_any_more_is_forgotten_and_one_goes_on_all_of_it() {
+    let mut shape = wall();
+    let keys = ["0011223344556677", "8899aabbccddeeff"];
+    let mut block = shape.block().unwrap();
+    for (n, key) in keys.into_iter().enumerate() {
+        block.faces[n].wears = shape.number_of(key).unwrap();
+    }
+    shape.be_block(&block).unwrap();
+    let mut block = shape.block().unwrap();
+    block.faces[0].wears = 0;
+    shape.be_block(&block).unwrap();
+    let wears = shape.block().unwrap().faces[1].wears;
+    assert_eq!((wears, shape.worn(wears)), (1, keys[1]));
+    shape.wear_all(keys[0]);
+    let block = shape.block().unwrap();
+    assert!(block.faces.iter().all(|face| face.wears == 0));
+    assert_eq!(shape.worn(0), keys[0]);
+}

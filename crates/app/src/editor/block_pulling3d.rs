@@ -419,6 +419,7 @@ impl Editor {
             return false;
         };
         if self.pulling.cuts {
+            (self.pulling.over, self.pulling.arrow) = (None, None);
             self.cut_across3(response, view, at, (id, &place, &block));
             return true;
         }
@@ -453,7 +454,7 @@ impl Editor {
                 }
                 self.pulling.picked.insert(part);
             }
-            let goes = self.goes3(view, part, (&place, &block));
+            let goes = goes_as(view, part, (&place, &block));
             self.begin_pull3(from, (id, place, block), goes, shift);
             return true;
         }
@@ -482,19 +483,6 @@ impl Editor {
             return true;
         }
         (self.pulling.over.is_some() || arrow.is_some()) && !alt
-    }
-
-    /// The ways `part` goes as it's dragged itself: a face straight out.
-    fn goes3(&self, view: &View3, part: Part, (place, block): (&Place3, &Block)) -> Goes {
-        let own = |at: blocks::V3| place.point(near(at));
-        match part {
-            Part::Face(n) => Goes::Along(own(block.middle(n)), place.turn.turn(near(block.out(n)))),
-            Part::Edge(ends) => {
-                let [a, b] = ends.map(|n| own(block.corners[n as usize]));
-                on_the_flattest(view, along(a, along(b, a, -1.0), 0.5))
-            }
-            Part::Corner(n) => on_the_flattest(view, own(block.corners[n as usize])),
-        }
     }
 
     /// Takes hold of what's picked, at the window point `from`, to go as `goes`: a new
@@ -737,7 +725,8 @@ impl Editor {
                 }
             }
         }
-        for part in &self.pulling.picked {
+        let cuts = self.pulling.cuts;
+        for part in self.pulling.picked.iter().filter(|_| !cuts) {
             show(part, colour::ACCENT, 0.3);
         }
         if let Some(part) = self
@@ -758,7 +747,7 @@ impl Editor {
         let arrows = self.arrows3(&place, &block).into_iter();
         let seen = self.seen_arrows3(view, &place, &block);
         for (n, ((.., ink), ends)) in arrows.zip(seen).enumerate() {
-            let Some([a, b]) = ends else {
+            let Some([a, b]) = ends.filter(|_| !cuts) else {
                 continue;
             };
             let lit = self.pulling.arrow == Some(n) && self.pulling.pull.is_none();
@@ -963,15 +952,10 @@ impl Editor {
             self.message = Some(why.words().to_string());
             return;
         }
-        let made = game::in3d::Shape3::default().colour;
         let Some(number) = shape.number_of(key) else {
             self.message = Some("A block can have 64 materials: make another block".into());
             return;
         };
-        if shape.material.is_empty() && shape.colour == made {
-            // Its grey would only darken what it wears.
-            shape.colour = [1.0; 3];
-        }
         for n in faces {
             if let Some(face) = block.faces.get_mut(*n) {
                 face.wears = number;
@@ -1016,11 +1000,24 @@ fn ways_out(block: &Block, faces: &[usize]) -> blocks::V3 {
     sum.map(|v| v / long)
 }
 
+/// The ways `part` goes as it's dragged itself: a face straight out.
+fn goes_as(view: &View3, part: Part, (place, block): (&Place3, &Block)) -> Goes {
+    let own = |at: blocks::V3| place.point(near(at));
+    match part {
+        Part::Face(n) => Goes::Along(own(block.middle(n)), place.turn.turn(near(block.out(n)))),
+        Part::Edge(ends) => {
+            let [a, b] = ends.map(|n| own(block.corners[n as usize]));
+            on_the_flattest(view, along(a, along(b, a, -1.0), 0.5))
+        }
+        Part::Corner(n) => on_the_flattest(view, own(block.corners[n as usize])),
+    }
+}
+
 /// Any way on the level's flat place that's seen most from the front, through `at`.
 fn on_the_flattest(view: &View3, at: V3) -> Goes {
     let ahead = view.eye.ways[2];
     // The ground first, unless it's hardly seen.
-    let seen = [ahead[1].abs() * 1.6, ahead[0].abs(), ahead[2].abs()];
+    let seen = [ahead[1].abs() * 3.0, ahead[0].abs(), ahead[2].abs()];
     let out = if seen[0] >= seen[1] && seen[0] >= seen[2] {
         [0.0, 1.0, 0.0]
     } else if seen[1] >= seen[2] {
