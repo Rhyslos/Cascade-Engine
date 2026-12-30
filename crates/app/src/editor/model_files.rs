@@ -8,7 +8,7 @@ use eframe::{egui, egui_wgpu};
 use game::borrowed::names_beside;
 use game::bridge::ClipNames;
 use game::broken3::Broken3;
-use game::in3d::{Known3, Shell3, Shells};
+use game::in3d::{Known3, Shell3, Shells, length};
 use game::kinds::Kind;
 use game::model_is::ModelIs;
 use game::moves3::{Moves3, code_names};
@@ -700,6 +700,8 @@ struct Worn {
     /// Where its skeleton's hooks have what hangs on them with nothing done to
     /// it: none for a model without one.
     rest: Vec<Rows>,
+    /// How far the farthest corner on each of those is from the bone it's on.
+    held: Vec<f32>,
     /// Its triangles, for the bits it breaks into, and its colour inside.
     model: Model,
     inside: [u8; 4],
@@ -718,6 +720,13 @@ impl OnCard {
     pub(super) fn rest(&self, file: &str) -> &[Rows] {
         let known = AssetId::parse(file).and_then(|id| self.models.get(&id));
         known.map_or(&[], |worn| &worn.rest)
+    }
+
+    /// How far the farthest corner on each hook of the model `file` is from the bone
+    /// that's on.
+    pub(super) fn held(&self, file: &str) -> &[f32] {
+        let known = AssetId::parse(file).and_then(|id| self.models.get(&id));
+        known.map_or(&[], |worn| &worn.held)
     }
 
     /// The triangles of the model `file` where its `hooks` have them.
@@ -878,6 +887,7 @@ fn put(gpu: &egui_wgpu::RenderState, solids: &mut Solids, whole: &Whole, serial:
         rest: (model.skeleton.as_ref()).map_or(Vec::new(), |skeleton| {
             skeleton.hung(&skeleton.places(&skeleton.rest())).collect()
         }),
+        held: held_by(model),
         inside: inside_of(model),
         model: Model {
             parts: model.parts.clone(),
@@ -891,6 +901,21 @@ fn put(gpu: &egui_wgpu::RenderState, solids: &mut Solids, whole: &Whole, serial:
             ..Model::default()
         },
     }
+}
+
+/// How far the farthest corner on each hook of `model` is from the bone that's on.
+fn held_by(model: &Model) -> Vec<f32> {
+    let hooks = model.skeleton.as_ref().map_or(&[][..], |s| &s.hooks);
+    let mut held = vec![0.0_f32; hooks.len()];
+    for hung in model.parts.iter().flat_map(|part| &part.hung) {
+        for (hook, _) in hung.hooks.iter().zip(hung.shares).filter(|(_, s)| *s > 0) {
+            let hook = usize::from(*hook);
+            if let (Some(held), Some(own)) = (held.get_mut(hook), hooks.get(hook)) {
+                *held = held.max(length(models::put(&own.own, hung.at)));
+            }
+        }
+    }
+    held
 }
 
 fn mesh_of(part: &models::Part, skin: Option<SkinId>) -> Mesh {

@@ -254,3 +254,54 @@ fn scale3_a_big_level_drawn() {
         editor.let_go_of_view(&gpu);
     }
 }
+
+/// Plays the project in the folder `PROJECT` names for ten seconds: how long its
+/// frames take before the graphics card, and a number made of all their dots, the
+/// same for the same pictures.
+#[test]
+#[ignore = "plays the project in the folder PROJECT names"]
+fn scale3_a_project_played() {
+    let (Some(gpu), Ok(folder)) = (crate::scale_tests::hidden_gpu(), std::env::var("PROJECT"))
+    else {
+        return;
+    };
+    let mut editor = Editor::new(&gpu).unwrap();
+    editor.open_project(std::path::Path::new(&folder)).unwrap();
+    let ctx = egui::Context::default();
+    crate::ui::theme::apply(&ctx);
+    let (mut times, mut print) = (Vec::new(), 0xcbf2_9ce4_8422_2325_u64);
+    for n in 0..620 {
+        if n == 20 {
+            editor.play_for_scale();
+        }
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1200.0, 700.0))),
+            // Now and then between two ticks.
+            time: Some(n as f64 / 60.0 + 0.004 * f64::from(n % 3)),
+            focused: true,
+            ..Default::default()
+        };
+        let start = std::time::Instant::now();
+        let _ = ctx.run_ui(input, |ui| editor.ui(ui, &gpu));
+        let took = start.elapsed().as_secs_f64() * 1.0e3;
+        let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        if n < 30 {
+            continue;
+        }
+        times.push(took);
+        if let Some(shown) = editor.shown.as_ref().filter(|_| n % 10 == 0) {
+            let pixels = shown.target.pixels(&gpu.device, &gpu.queue);
+            for byte in pixels.iter().flatten() {
+                print = (print ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3);
+            }
+            println!("print {n} {print:x}");
+        }
+    }
+    times.sort_by(f64::total_cmp);
+    println!(
+        "scale | {folder}, a frame | {:.2} ms, {:.2} the slowest",
+        times[times.len() / 2],
+        times[times.len() - 1]
+    );
+    editor.let_go_of_view(&gpu);
+}

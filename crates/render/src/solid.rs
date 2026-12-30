@@ -1751,6 +1751,33 @@ fn is_within(sides: &[(V3, f32)], ball: &Ball) -> bool {
     sides.iter().all(inside)
 }
 
+/// What tells whether something changes a picture at all, before it's worked out.
+pub struct Shows<'a> {
+    sides: Vec<(V3, f32)>,
+    sun: Sun,
+    lamps: &'a [Lamp],
+}
+
+impl<'a> Shows<'a> {
+    /// For a picture `size` big of `scene`, lit by `lamps` too.
+    pub fn over(scene: &Scene, size: [u32; 2], lamps: &'a [Lamp]) -> Self {
+        Self {
+            sides: sides(&scene.eye, size),
+            // Its dots only move it by less than one of them.
+            sun: Sun::over(scene, 1024),
+            lamps,
+        }
+    }
+
+    /// Whether anything within `round` of `at` may be seen in it, or throw a shadow
+    /// that is.
+    pub fn may_show(&self, at: V3, round: f32) -> bool {
+        let ball = Ball { of: 0, at, round };
+        let near = |lamp: &Lamp| lamp.shades && lamp.reaches(at, round);
+        is_within(&self.sides, &ball) || self.sun.meets(&ball) || self.lamps.iter().any(near)
+    }
+}
+
 /// The sun's own picture of the level, which shadows are read from.
 struct Sun {
     /// Its right, up, and the way its light goes.

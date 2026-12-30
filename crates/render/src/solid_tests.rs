@@ -847,3 +847,18 @@ fn scale_lamps_in_a_level_of_20000() {
         }
     }
 }
+
+#[test]
+fn what_may_show_is_all_thats_seen_or_throws_a_shadow_that_is() {
+    let size = [160, 120];
+    let eye = Eye::looking([0.0, 2.0, 0.0], 0.0, 0.0, Width::Angle(60.0));
+    let scene = scene(eye);
+    let lamps = [lamp(1, [0.0, 2.0, -300.0], true)];
+    let shows = Shows::over(&scene, size, &lamps);
+    assert!(shows.may_show([0.0, 1.0, 900.0], 1.0), "far ahead");
+    assert!(shows.may_show([5.0, 1.0, -6.0], 1.0), "its shadow may be");
+    assert!(shows.may_show([0.0, 1.0, -305.0], 1.0), "by a lamp");
+    assert!(!shows.may_show([0.0, 1.0, -330.0], 1.0), "far behind");
+    assert!(shows.may_show([0.0, 1.0, -330.0], 340.0), "but big");
+    assert!(shows.may_show([0.0, 1.0, -330.0], f32::INFINITY));
+}

@@ -23,7 +23,9 @@ use game::kinds::Kind;
 use game::shown3::Goes;
 use game::world::{EntityId, World};
 use render::eye::{Eye, Width};
-use render::solid::{Behind, Day, Grid, Mesh, MeshId, Scene, Skin, SkinId, Solid, Solids, Stands};
+use render::solid::{
+    Behind, Day, Grid, Mesh, MeshId, Scene, Shows, Skin, SkinId, Solid, Solids, Stands,
+};
 
 /// How much the view sees from top to bottom, in degrees.
 const ANGLE: f32 = 50.0;
@@ -653,6 +655,37 @@ impl Editor {
         }
         let waters = &drawn.waters;
         let models = &drawn.models;
+        let grid = (edit && self.snapping.show_grid).then(|| Grid {
+            height: 0.0,
+            cell: self.snapping.in_3d.cell,
+            axes: [shares(colour::AXIS_X), shares(colour::AXIS_Z)],
+        });
+        let in_game_light = !edit || self.look3.shown == Shown3::Lit;
+        let scene = Scene {
+            eye: view.eye,
+            day: match (in_game_light, self.entity_file) {
+                (false, _) => WORK_LIGHT,
+                (true, true) => Day::default(),
+                (true, false) => day_of(world),
+            },
+            behind: (!in_game_light).then(|| Behind {
+                top: shares(colour::VIEW_TOP),
+                foot: shares(colour::VIEW_FOOT),
+                under: shares(colour::VIEW_UNDER),
+            }),
+            grid,
+            outline: (shares(colour::ACCENT), 1.5 * view.per_point),
+            plain,
+            dry: super::water3d::dry_rooms(world, place_of, view.eye.at),
+        };
+        let lamps = if in_game_light {
+            // A flame's still while the level's worked on.
+            let time = if edit { 0.0 } else { self.clock.time() };
+            lamps_of(world, &place_of, time)
+        } else {
+            Vec::new()
+        };
+        let shows = Shows::over(&scene, view.size, &lamps);
         // Where each model's hooks are, all of them once for as many as stand
         // with nothing done to them.
         let mut hooks: Vec<render::solid::Rows> = Vec::new();
@@ -667,50 +700,51 @@ impl Editor {
                 hooks.extend(own);
             }
         }
-        // And of each that's playing something, its own.
-        let mut posed: std::collections::HashMap<EntityId, u32> = std::collections::HashMap::new();
         for id in world.having(Kind::Model3) {
-            let seen = world.in3d(id).is_some_and(|is| is.broken.is_none()) && !world.hidden(id);
-            let Some((moves, pose)) = world.moves3(id).zip(world.pose3(id, late)) else {
+            let is = world.in3d(id).filter(|is| is.broken.is_none());
+            let model = is.and_then(|is| is.model.as_ref());
+            let Some(model) = model.filter(|_| !world.hidden(id)) else {
                 continue;
             };
-            if seen {
-                posed.insert(id, hooks.len() as u32);
-                hooks.extend(moves.skeleton.hung(&moves.skeleton.places(&pose)));
+            let (Some(place), known) = (place_of(id), world.known3(id)) else {
+                continue;
+            };
+            let felt = stretched(world, id);
+            let ways = [0, 1, 2].map(|n| place.turn.0[n].map(|v| v * place.size * felt[n]));
+            // How it stands is only worked out if any of it may be seen.
+            let bends = known.filter(|k| k.moves.is_some() && !world.strays3(id));
+            let is_seen = bends.is_none_or(|known| {
+                let widest = place.size.abs() * felt[0].abs().max(felt[1].abs());
+                let far = known.farthest(models.held(&model.file)) * widest;
+                shows.may_show(place.at, far)
+            });
+            if !is_seen {
+                continue;
             }
+            // Its own hooks if it's playing something.
+            let bones = world.moves3(id).zip(world.bones_of3(id, late));
+            let hangs = match bones {
+                Some((moves, bones)) => {
+                    hooks.extend(moves.skeleton.hung(&bones));
+                    Some((hooks.len() - moves.skeleton.hooks.len()) as u32)
+                }
+                None => rest.get(model.file.as_str()).copied(),
+            };
+            let is_picked = is_picked(world, picked, id);
+            let wears = |own: &str| looks.skin(model.wears(&known?.is, own)?);
+            let tint = flashed(world, id, if plain { [0.5; 3] } else { [1.0; 3] });
+            let parts = models.parts(&model.file).iter();
+            solids.extend(parts.map(|(part, own)| Solid {
+                mesh: *part,
+                wears: wears(own),
+                stands: Stands { ways, at: place.at },
+                tint,
+                hooks: hangs,
+                shades: !model.no_shadow,
+                picked: is_picked,
+                stays_out: false,
+            }));
         }
-        let of_models = world.having(Kind::Model3);
-        let of_models = of_models
-            .into_iter()
-            .filter(|id| !world.hidden(*id))
-            .filter_map(|id| {
-                let is = world.in3d(id).filter(|is| is.broken.is_none())?;
-                let model = is.model.as_ref()?;
-                let place = place_of(id)?;
-                let felt = stretched(world, id);
-                let ways = [0, 1, 2].map(|n| place.turn.0[n].map(|v| v * place.size * felt[n]));
-                let is_picked = is_picked(world, picked, id);
-                let known = world.known3(id);
-                let wears = move |own: &str| looks.skin(model.wears(&known?.is, own)?);
-                let rest = || rest.get(model.file.as_str());
-                let hangs = posed.get(&id).or_else(rest).copied();
-                Some(
-                    models
-                        .parts(&model.file)
-                        .iter()
-                        .map(move |(part, own)| Solid {
-                            mesh: *part,
-                            wears: wears(own),
-                            stands: Stands { ways, at: place.at },
-                            tint: flashed(world, id, if plain { [0.5; 3] } else { [1.0; 3] }),
-                            hooks: hangs,
-                            shades: !model.no_shadow,
-                            picked: is_picked,
-                            stays_out: false,
-                        }),
-                )
-            })
-            .flatten();
         let grounds = world.having(Kind::Ground3);
         let grounds = grounds
             .into_iter()
@@ -817,38 +851,7 @@ impl Editor {
                 stays_out: true,
             })
         });
-        let others = of_models.chain(grounds).chain(pools).chain(bits);
-        solids.extend(others);
-        let grid = (edit && self.snapping.show_grid).then(|| Grid {
-            height: 0.0,
-            cell: self.snapping.in_3d.cell,
-            axes: [shares(colour::AXIS_X), shares(colour::AXIS_Z)],
-        });
-        let in_game_light = !edit || self.look3.shown == Shown3::Lit;
-        let scene = Scene {
-            eye: view.eye,
-            day: match (in_game_light, self.entity_file) {
-                (false, _) => WORK_LIGHT,
-                (true, true) => Day::default(),
-                (true, false) => day_of(world),
-            },
-            behind: (!in_game_light).then(|| Behind {
-                top: shares(colour::VIEW_TOP),
-                foot: shares(colour::VIEW_FOOT),
-                under: shares(colour::VIEW_UNDER),
-            }),
-            grid,
-            outline: (shares(colour::ACCENT), 1.5 * view.per_point),
-            plain,
-            dry: super::water3d::dry_rooms(world, place_of, view.eye.at),
-        };
-        let lamps = if in_game_light {
-            // A flame's still while the level's worked on.
-            let time = if edit { 0.0 } else { self.clock.time() };
-            lamps_of(world, &place_of, time)
-        } else {
-            Vec::new()
-        };
+        solids.extend(grounds.chain(pools).chain(bits));
         let same = !made_again
             && drawn.solids.is_lit_by(&lamps)
             && drawn

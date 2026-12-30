@@ -928,6 +928,8 @@ pub struct Worked3 {
     pub(crate) into: OnceLock<Vec<Vec<usize>>>,
     /// Its bones that sway.
     pub(crate) sways: OnceLock<Vec<crate::sways3::Swayer>>,
+    /// How far from its place any of it gets.
+    pub(crate) farthest: OnceLock<f32>,
 }
 
 /// The sun and the sky: its light goes the way its entity's turned.

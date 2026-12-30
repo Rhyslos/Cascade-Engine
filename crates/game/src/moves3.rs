@@ -4,7 +4,7 @@
 //! each free to change what the one before it said.
 
 use crate::animation_is::{Facts, MomentAt, Own};
-use crate::in3d::{Known3, Place3, V3, along};
+use crate::in3d::{Known3, Place3, V3, along, length};
 use crate::kinds::Kind;
 use crate::limp3::Limp3;
 use crate::mixes::{Mix, Number, Plays};
@@ -745,6 +745,73 @@ pub(crate) fn cant(world: &World, id: EntityId, what: &str) -> String {
     )
 }
 
+/// How much farther than its animations take it something's taken to get, for what
+/// its hips sink and what's left of how far an animation travels.
+const FARTHER: f32 = 3.0;
+
+impl Known3 {
+    /// How far from its place any of its skin gets, at its own size, whatever it
+    /// plays, unless it's limp: `held` is how far the farthest corner on each of its
+    /// skeleton's hooks is from the bone that's on.
+    pub fn farthest(&self, held: &[f32]) -> f32 {
+        *self.worked.farthest.get_or_init(|| {
+            let far = |moves: &Arc<Moves3>| moves.farthest(held);
+            self.moves.as_ref().map_or(f32::INFINITY, far)
+        })
+    }
+}
+
+impl Moves3 {
+    fn farthest(&self, held: &[f32]) -> f32 {
+        let most = |all: &mut dyn Iterator<Item = V3>, of: fn(V3) -> f32| {
+            all.map(of).fold(0.0_f32, f32::max)
+        };
+        let widest = |[x, y, z]: V3| x.abs().max(y.abs()).max(z.abs());
+        // How far each is from the one it's on, and how much bigger, at most.
+        let bones = self.skeleton.bones.iter();
+        let mut own: Vec<[f32; 2]> = bones
+            .map(|bone| [length(bone.stands.at), widest(bone.stands.size)])
+            .collect();
+        for track in self.animations.iter().flat_map(|one| &one.tracks) {
+            let Some([far, wide]) = own.get_mut(track.bone) else {
+                continue;
+            };
+            // Between two keys a curve goes past them by no more than the ways into and
+            // out of them take it.
+            let long = track.times.windows(2).map(|w| w[1] - w[0]);
+            let long = long.fold(0.0, f32::max);
+            let widest_of = |all: &[V3], of: fn(V3) -> f32| match track.between {
+                models::Between::Curve => {
+                    let part = |n: usize| all.iter().skip(n).step_by(3).copied();
+                    let ways = most(&mut part(0).chain(part(2)), of);
+                    most(&mut part(1), of) + 0.3 * long * ways
+                }
+                _ => most(&mut all.iter().copied(), of),
+            };
+            match &track.moves {
+                models::Moves::At(all) => *far = far.max(widest_of(all, length)),
+                models::Moves::Size(all) => *wide = wide.max(widest_of(all, widest)),
+                models::Moves::Turn(_) => {}
+            }
+        }
+        let root = &self.skeleton.root;
+        let wide = root.iter().map(|[x, y, z, _]| x * x + y * y + z * z);
+        let root = [length(root.map(|row| row[3])), wide.sum::<f32>().sqrt()];
+        // The same from the model's place.
+        let mut all: Vec<[f32; 2]> = Vec::with_capacity(own.len());
+        for (bone, [far, wide]) in self.skeleton.bones.iter().zip(own) {
+            let on = bone.on.and_then(|on| all.get(on)).unwrap_or(&root);
+            all.push([on[0] + on[1] * far, on[1] * wide]);
+        }
+        let hooks = self.skeleton.hooks.iter().zip(held).map(|(hook, held)| {
+            let on = hook.bone.and_then(|bone| all.get(bone)).unwrap_or(&root);
+            on[0] + on[1] * held
+        });
+        let bones = all.iter().map(|[far, _]| *far);
+        FARTHER * hooks.chain(bones).fold(root[0], f32::max)
+    }
+}
+
 /// Where the bones of models are, each till its model changes. Not copied with
 /// the world.
 #[derive(Debug, Default)]
@@ -1278,6 +1345,28 @@ impl World {
             None if model.animation.is_empty() && grips.is_empty() => None,
             None => Some(Playing3::in_one(&model.animation).pose(known, 0.0, grips)),
         }
+    }
+
+    /// Where each bone of the model `id` shows is in it, `late` seconds ago: none for
+    /// one with nothing done to it, and one without bones.
+    pub fn bones_of3(&self, id: EntityId, late: f32) -> Option<Arc<Vec<Rows>>> {
+        let model = self.in3d(id)?.model.as_ref()?;
+        let does = model.playing.is_some() || !model.animation.is_empty();
+        if !does && !self.grips3.contains_key(&id) {
+            return None;
+        }
+        if late == 0.0 {
+            return self.bones3(id);
+        }
+        let skeleton = &self.moves3(id)?.skeleton;
+        Some(Arc::new(skeleton.places(&self.pose3(id, late)?)))
+    }
+
+    /// Whether what the model `id` shows may be anywhere, some of it being limp.
+    pub fn strays3(&self, id: EntityId) -> bool {
+        let model = self.in3d(id).and_then(|is| is.model.as_ref());
+        let playing = model.and_then(|model| model.playing.as_deref());
+        playing.is_some_and(|playing| playing.limp.is_some())
     }
 
     /// Where each bone of the model `id` shows is in it now: none for one without

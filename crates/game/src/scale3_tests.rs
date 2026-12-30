@@ -471,3 +471,54 @@ fn scale_a_big_model_breaks_in_3d() {
         world.step_bodies3(TICK);
     });
 }
+
+#[test]
+fn no_bone_gets_farther_than_its_model_is_said_to() {
+    let mut stretches = walker();
+    let stretch = |bone, moves, between| Track {
+        bone,
+        times: vec![0.0, 1.0],
+        between,
+        moves,
+    };
+    stretches.animations[0].tracks.extend([
+        stretch(
+            3,
+            models::Moves::Size(vec![[1.0; 3], [2.0, 1.0, 1.5]]),
+            Between::Line,
+        ),
+        stretch(
+            5,
+            models::Moves::At(vec![
+                [0.0; 3],
+                [0.0, 0.3, 0.0],
+                [4.0, 0.0, 0.0],
+                [-4.0, 0.0, 0.0],
+                [0.0, 0.5, 0.0],
+                [0.0; 3],
+            ]),
+            Between::Curve,
+        ),
+    ]);
+    let far = |moves: &Moves3| {
+        let known = Known3 {
+            called: String::new(),
+            worked: Default::default(),
+            shell: Arc::new(Shell3::new(models::Shell::new(Vec::new()))),
+            is: Arc::default(),
+            moves: Some(Arc::new(moves.clone())),
+        };
+        known.farthest(&[])
+    };
+    assert!(far(&walker()) < 14.0, "{}", far(&walker()));
+    let far = far(&stretches);
+    let mut most = 0.0_f32;
+    for n in 0..=100 {
+        let mut pose = stretches.skeleton.rest();
+        stretches.animations[0].put(n as f32 * 0.01, &mut pose);
+        for rows in stretches.skeleton.places(&pose) {
+            most = most.max(crate::in3d::length(rows.map(|row| row[3])));
+        }
+    }
+    assert!(most <= far && far < 12.0 * most, "{most} {far}");
+}
