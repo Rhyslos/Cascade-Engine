@@ -5,6 +5,7 @@
 
 use game::world::{EntityId, World};
 use render::Sprite;
+use rustc_hash::FxHashSet;
 
 /// A sprite's outline in the world: its four corners, anticlockwise from
 /// the bottom left, standing on its feet and turned about them.
@@ -85,6 +86,8 @@ pub(crate) fn inside_box(shapes: &[(EntityId, Quad)], a: [f32; 2], b: [f32; 2]) 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Selection {
     ids: Vec<EntityId>,
+    /// The same, for asking whether one's among many.
+    known: FxHashSet<EntityId>,
 }
 
 impl Selection {
@@ -95,17 +98,17 @@ impl Selection {
 
     /// Whether `id` is picked.
     pub(crate) fn has(&self, id: EntityId) -> bool {
-        self.ids.contains(&id)
+        self.known.contains(&id)
     }
 
     /// Picks only `id`.
     pub(crate) fn only(&mut self, id: EntityId) {
-        self.ids = vec![id];
+        self.set(vec![id]);
     }
 
     /// Picks exactly `ids`.
     pub(crate) fn set(&mut self, ids: Vec<EntityId>) {
-        self.ids.clear();
+        self.clear();
         for id in ids {
             self.add(id);
         }
@@ -113,17 +116,17 @@ impl Selection {
 
     /// Adds `id`, if it isn't picked already.
     pub(crate) fn add(&mut self, id: EntityId) {
-        if !self.has(id) {
+        if self.known.insert(id) {
             self.ids.push(id);
         }
     }
 
     /// Picks `id` if it wasn't, unpicks it if it was.
     pub(crate) fn toggle(&mut self, id: EntityId) {
-        if self.has(id) {
+        if self.known.remove(&id) {
             self.ids.retain(|x| *x != id);
         } else {
-            self.ids.push(id);
+            self.add(id);
         }
     }
 
@@ -142,24 +145,27 @@ impl Selection {
     /// Unpicks everything.
     pub(crate) fn clear(&mut self) {
         self.ids.clear();
+        self.known.clear();
     }
 
     /// Lets go of anything no longer in `world` (after an undo, say).
     pub(crate) fn keep_in(&mut self, world: &World) {
         self.ids.retain(|id| world.get(*id).is_some());
+        self.known.retain(|id| world.get(*id).is_some());
     }
 }
 
 /// Of `ids`, those with no ancestor also in `ids`: moving a parent moves
 /// its children, so they aren't moved twice.
 pub(crate) fn tops(world: &World, ids: &[EntityId]) -> Vec<EntityId> {
+    let known: FxHashSet<EntityId> = ids.iter().copied().collect();
     ids.iter()
         .copied()
         .filter(|id| {
             let mut up = world.get(*id).and_then(|e| e.parent());
             let mut steps = 0;
             while let Some(parent) = up {
-                if ids.contains(&parent) || steps > world.len() {
+                if known.contains(&parent) || steps > world.len() {
                     return false;
                 }
                 steps += 1;
