@@ -1535,3 +1535,4 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Water's seen into 5 m, foams and ripples a little unless its card says,** so water made before looks deeper than it did. *Alternative:* old water stays one see-through colour until it's changed.
 - **Water doesn't bend what's seen through it, and mirrors the sky only,** never what stands in it: both need the level drawn once more. *Alternative:* a mirror for one flat water, at about twice the work.
 - **Its ripples are only to look at:** what floats doesn't feel them, as it does its waves. *Alternative:* small waves in the physics too.
+- **A material says what it's like inside: another material,** chosen on its Broken card, or a colour as before. A colour set on the thing's own Breaks card still comes first. *Alternative:* a picture of the inside only.

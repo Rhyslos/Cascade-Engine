@@ -798,6 +798,12 @@ impl Editor {
                 let wears = move |of: &Of| match (of, &is.model, &is.shape) {
                     (Of::Shape, _, Some(shape)) => looks.skin(&shape.material),
                     (Of::Own(own), Some(model), _) => looks.skin(model.wears(&known?.is, own)?),
+                    // Its own colour inside is just that.
+                    (Of::Inside, _, _) if bit.inside.is_some() => None,
+                    (Of::Inside, Some(_), _) => looks.skin(looks.inside_like(world.worn3(id)?)?),
+                    (Of::Inside, None, Some(shape)) => {
+                        looks.skin(looks.inside_like(&shape.material)?)
+                    }
                     _ => None,
                 };
                 Some(drawn.bits.parts(id).iter().map(move |(part, of)| Solid {

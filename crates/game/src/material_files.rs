@@ -100,6 +100,10 @@ pub struct Look {
     /// Its colour inside, as it breaks: none for its own.
     #[serde(with = "crate::short", skip_serializing_if = "Option::is_none")]
     pub inside: Option<[f32; 3]>,
+    /// The material it's made of inside, by its key, in place of a colour: empty for
+    /// none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub inside_like: String,
 }
 
 impl Default for MaterialFile {
@@ -132,6 +136,7 @@ impl Default for Look {
             both_sides: false,
             size: 1.0,
             inside: None,
+            inside_like: String::new(),
         }
     }
 }
@@ -255,6 +260,7 @@ mod tests {
                 bump_picture: "8899aabbccddeeff".into(),
                 size: 0.0,
                 inside: Some([0.5, 0.25, 0.0]),
+                inside_like: "0123456789abcdef".into(),
                 ..Look::default()
             },
             ..MaterialFile::default()

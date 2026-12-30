@@ -282,7 +282,15 @@ impl MaterialLooks {
 
     /// The colour inside what's worn the material `key`, where it broke.
     pub(super) fn inside(&self, key: &str) -> Option<[f32; 3]> {
-        self.look(key)?.inside
+        // One that's like another has that one's colours, multiplied with this.
+        let like = self.inside_like(key).map(|_| [1.0; 3]);
+        like.or(self.look(key)?.inside)
+    }
+
+    /// The material that what's worn the material `key` is like inside.
+    pub(super) fn inside_like(&self, key: &str) -> Option<&str> {
+        let like = self.look(key)?.inside_like.as_str();
+        self.look(like).is_some().then_some(like)
     }
 
     /// The skin of the material `key`, if it's on the card.
@@ -453,6 +461,13 @@ impl Editor {
             return;
         };
         let mut wanted = worn_in(&self.world);
+        // What they're like inside too, or it'd be waited for as they break.
+        let looks = &self.material_looks;
+        let inside = wanted
+            .iter()
+            .filter_map(|id| looks.inside_like(id.as_str()));
+        let inside: Vec<AssetId> = inside.filter_map(AssetId::parse).collect();
+        wanted.extend(inside);
         if self.front() == Front::Material {
             wanted.extend(self.material_page.seen());
         }
@@ -524,6 +539,24 @@ mod tests {
             let v = of(x, y);
             image::Rgba([v, v, v, 255])
         })
+    }
+
+    #[test]
+    fn a_material_is_like_another_inside_while_thats_there() {
+        let ids = ["0011223344556677", "8899aabbccddeeff"];
+        let [wall, brick] = ids.map(|id| AssetId::parse(id).unwrap());
+        let mut looks = MaterialLooks::default();
+        let red = Look {
+            inside: Some([1.0, 0.0, 0.0]),
+            inside_like: ids[1].into(),
+            ..Look::default()
+        };
+        looks.try_on(wall, Some(red));
+        assert_eq!(looks.inside_like(ids[0]), None);
+        assert_eq!(looks.inside(ids[0]), Some([1.0, 0.0, 0.0]));
+        looks.try_on(brick, Some(Look::default()));
+        assert_eq!(looks.inside_like(ids[0]), Some(ids[1]));
+        assert_eq!(looks.inside(ids[0]), Some([1.0; 3]));
     }
 
     #[test]
