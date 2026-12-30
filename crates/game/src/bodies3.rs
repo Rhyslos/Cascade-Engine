@@ -169,7 +169,7 @@ struct Walks3 {
     /// it stands firm.
     from: [f32; 8],
     /// The layers it's on, and its tags as the physics has them.
-    meets: (u32, u32),
+    meets: (u32, u128),
     /// What it stands on.
     on: Option<On>,
     /// For how many ticks it's been squeezed.
@@ -225,7 +225,7 @@ pub(crate) struct Bodies3 {
     /// Those that go through something: what the physics knows of it.
     pub(crate) apart: BTreeSet<EntityId>,
     /// Each tag some collider never meets, a bit each.
-    tags: BTreeMap<String, u32>,
+    tags: BTreeMap<String, u128>,
     /// What game code holds still.
     frozen: BTreeSet<EntityId>,
     /// What code moves that can be held up, and whether it is.
@@ -753,19 +753,19 @@ impl Bodies3 {
     }
 
     /// The tags `tags`, a bit each: only those some collider never meets.
-    fn tag_bits<'a>(&self, tags: impl Iterator<Item = &'a String>) -> u32 {
+    fn tag_bits<'a>(&self, tags: impl Iterator<Item = &'a String>) -> u128 {
         let bits = tags.filter_map(|tag| self.tags.get(tag));
         bits.fold(0, |all, bit| all | bit)
     }
 
-    /// Gives every tag the collider of `id` never meets a bit, up to 32 of
+    /// Gives every tag the collider of `id` never meets a bit, up to 128 of
     /// them: whether there's a new one.
     fn learn_tags(&mut self, world: &World, id: EntityId) -> bool {
         let collider = world.in3d(id).and_then(|is| is.collider.as_ref());
         let mut learnt = false;
         for tag in collider.iter().flat_map(|c| &c.never) {
             let next = self.tags.len();
-            if next < 32 && !self.tags.contains_key(tag) {
+            if next < 128 && !self.tags.contains_key(tag) {
                 self.tags.insert(tag.clone(), 1 << next);
                 learnt = true;
             }
@@ -1020,7 +1020,7 @@ impl Bodies3 {
         walker: &Walker,
         feet: Place,
         weight: f32,
-        (layers, tags): (u32, u32),
+        (layers, tags): (u32, u128),
     ) -> (Body, Vec<Part>) {
         let (mut body, mut parts) = walker.body(feet, weight);
         body.tags = tags;

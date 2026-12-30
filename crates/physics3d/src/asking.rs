@@ -21,7 +21,7 @@ pub struct Among<'a> {
     /// Only what doesn't fall.
     pub only_firm: bool,
     /// What asks is any of these: not what never meets that.
-    pub tags: u32,
+    pub tags: u128,
 }
 
 impl Default for Among<'_> {
@@ -105,6 +105,7 @@ impl Space {
         let is_firm = kept.made.kind != Kind::Falls || kept.made.held;
         (is_firm || !among.only_firm)
             && kept.parts[part].made.layers & among.layers != 0
+            && kept.made.never_tags & among.tags == 0
             && !among.but.contains(&kept.key)
     }
 

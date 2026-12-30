@@ -344,6 +344,25 @@ fn what_never_meets_goes_through() {
 }
 
 #[test]
+fn a_level_may_have_many_tags_that_things_never_meet() {
+    let mut world = first_level();
+    let mut balls = Vec::new();
+    for n in 0..60 {
+        let at = [3.0 * n as f32, 1.0, 40.0];
+        let mut shelf = solid(at, Is3::Box, [1.5, 0.2, 1.5], false);
+        shelf.collider.as_mut().unwrap().never = vec![format!("Sand{n}")];
+        put(&mut world, "Sieve", shelf);
+        let above = [at[0], 1.5, at[2]];
+        let ball = put(&mut world, "Ball", solid(above, Is3::Ball, [0.4; 3], true));
+        world.get_mut(ball).unwrap().tags.push(format!("Sand{n}"));
+        balls.push(ball);
+    }
+    steps(&mut world, 1.0);
+    let held = balls.iter().filter(|ball| at(&world, **ball)[1] > 1.0);
+    assert_eq!(held.count(), 0);
+}
+
+#[test]
 fn whats_off_isnt_there_and_whats_frozen_goes_on_where_it_was() {
     let mut world = first_level();
     let crate_ = |x: f32| solid([x, 3.0, 0.0], Is3::Box, [0.5; 3], true);

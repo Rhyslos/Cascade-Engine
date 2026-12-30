@@ -745,3 +745,19 @@ fn an_animation_leads_it_across_and_up_and_no_wall_lets_it_through() {
         "up, with nothing pulling: {at:?}"
     );
 }
+
+#[test]
+fn it_goes_through_what_never_meets_its_tag() {
+    for (tag, stops) in [("Ghost", false), ("Knight", true)] {
+        let mut game = Game::new([0.0; 3]);
+        let mut wall = solid(Is3::Box, [6.0, 3.0, 0.4], [0.0, 0.0, 2.0]);
+        wall.collider.as_mut().unwrap().never = vec!["Ghost".into()];
+        add(&mut game.world, "Curtain", wall);
+        let hero = game.hero;
+        game.world.get_mut(hero).unwrap().tags.push(tag.into());
+        game.keys.set("W", true);
+        game.ticks(90);
+        let far = game.world.place3(hero).unwrap().at[2];
+        assert_eq!(far < 2.0, stops, "{tag}: {far}");
+    }
+}
