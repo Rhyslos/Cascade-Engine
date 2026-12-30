@@ -33,6 +33,7 @@ fn two_boxes_are_joined_keep_what_they_wear_and_what_was_on_them() {
     editor.world.set_parent(lamp, Some(shelf)).unwrap();
     let was = editor.world.place3(lamp).unwrap().at;
     editor.commit("All");
+    let count = editor.world.iter().count();
     editor.join_blocks3(wall, &[shelf]);
     assert!(editor.world.get(shelf).is_none());
     let shape = editor.world.in3d(wall).unwrap().shape.clone().unwrap();
@@ -50,8 +51,9 @@ fn two_boxes_are_joined_keep_what_they_wear_and_what_was_on_them() {
         (0..3).all(|n| (now[n] - was[n]).abs() < 1.0e-5),
         "{was:?} {now:?}"
     );
+    assert_eq!(editor.world.iter().count(), count - 1);
     editor.step(true);
-    assert_eq!(editor.world.iter().count(), 3);
+    assert_eq!(editor.world.iter().count(), count);
 }
 
 #[test]
