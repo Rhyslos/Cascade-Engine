@@ -15,3 +15,4 @@ Mock-ups the project lead signed off, one folder each, kept so what's built foll
 | `animations/` | An animation of a 3D model, mixes of them, and a page of states (2026-12-27). |
 | `limbs/` | A 3D model's limbs for going limp, and its hair and tails (2026-12-28). |
 | `look/` | How a 3D level's picture is finished: brightness, glow and colours, as a file levels share (2026-12-30). |
+| `building/` | Drawing a level out of blocks, pulling them about, walls, and things along a line (2026-12-30). |
