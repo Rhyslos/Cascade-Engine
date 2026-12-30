@@ -931,16 +931,13 @@ impl World {
     /// gives them: found through lists kept current as entities change,
     /// so asking costs what those entities cost, not the whole level.
     pub fn having(&self, kind: crate::kinds::Kind) -> Vec<EntityId> {
-        let slots = {
-            let mut kinds = self.kinds.lock();
-            kinds.slots(kind, self.slots.len(), |slot| {
-                self.slots.get(slot)?.entity.as_ref()
-            })
-        };
-        slots
-            .into_iter()
-            .filter_map(|slot| self.at_slot(slot as usize))
-            .collect()
+        let mut kinds = self.kinds.lock();
+        let slots = kinds.slots(kind, self.slots.len(), |slot| {
+            self.slots.get(slot)?.entity.as_ref()
+        });
+        let mut all = Vec::with_capacity(slots.len());
+        all.extend(slots.iter().filter_map(|slot| self.at_slot(*slot as usize)));
+        all
     }
 
     /// Whether any entity has a `kind` of part, without listing them.

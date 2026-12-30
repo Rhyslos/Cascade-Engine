@@ -521,3 +521,20 @@ fn a_bowl_of_a_drawn_shape_holds_a_ball_and_a_pill_lies_down() {
         "{place:?}"
     );
 }
+
+#[test]
+fn every_piece_of_wide_ground_is_in_its_place() {
+    use crate::hills::{Brush, Ground3};
+    let mut ground = Ground3::flat([11, 7], 1.0);
+    ground.roll(6.0, 20.0, 5);
+    ground.brush([3.0, 4.0], 3.0, Brush::Hole(true));
+    let earths = [Collider3::default(), Collider3::default()];
+    let all = all_hills(&ground, &earths, 1.5);
+    assert_eq!(all.len(), 77);
+    for (n, (piece, at)) in all.iter().enumerate() {
+        let own = hills(&ground, &earths, n, 1.5);
+        assert!(format!("{piece:?}") == format!("{own:?}"), "{n}");
+        assert_eq!(*at, V3::ZERO);
+    }
+    assert!(all_hills(&Ground3::flat([1, 1], 1.0), &earths, 1.0).len() == 1);
+}

@@ -257,7 +257,7 @@ fn scale3_a_big_level_drawn() {
 
 /// Plays the project in the folder `PROJECT` names for ten seconds: how long its
 /// frames take before the graphics card, and a number made of all their dots, the
-/// same for the same pictures.
+/// same for the same pictures. With `ALONE`, as the player plays it.
 #[test]
 #[ignore = "plays the project in the folder PROJECT names"]
 fn scale3_a_project_played() {
@@ -265,14 +265,25 @@ fn scale3_a_project_played() {
     else {
         return;
     };
-    let mut editor = Editor::new(&gpu).unwrap();
-    editor.open_project(std::path::Path::new(&folder)).unwrap();
+    let is_alone = std::env::var_os("ALONE").is_some();
+    let since = std::time::Instant::now();
+    let path = std::path::Path::new(&folder);
+    let mut editor = if is_alone {
+        Editor::alone(&gpu, path, None, None).unwrap()
+    } else {
+        let mut editor = Editor::new(&gpu).unwrap();
+        editor.open_project(path).unwrap();
+        editor
+    };
     let ctx = egui::Context::default();
     crate::ui::theme::apply(&ctx);
     let (mut times, mut print) = (Vec::new(), 0xcbf2_9ce4_8422_2325_u64);
     for n in 0..620 {
-        if n == 20 {
+        if n == 20 && !is_alone {
             editor.play_for_scale();
+        }
+        if n == 0 && is_alone {
+            editor.alone_starts();
         }
         let input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1200.0, 700.0))),
@@ -282,8 +293,20 @@ fn scale3_a_project_played() {
             ..Default::default()
         };
         let start = std::time::Instant::now();
-        let _ = ctx.run_ui(input, |ui| editor.ui(ui, &gpu));
+        let _ = ctx.run_ui(input, |ui| {
+            if is_alone {
+                editor.alone_frame(ui, &gpu);
+            } else {
+                editor.ui(ui, &gpu);
+            }
+        });
         let took = start.elapsed().as_secs_f64() * 1.0e3;
+        if n == 0 {
+            println!(
+                "scale | {folder}, till its first frame | {:.0} ms",
+                since.elapsed().as_secs_f64() * 1.0e3
+            );
+        }
         let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
         if n < 30 {
             continue;
@@ -297,11 +320,64 @@ fn scale3_a_project_played() {
             println!("print {n} {print:x}");
         }
     }
+    editor.heard().iter().for_each(|said| println!("{said:?}"));
     times.sort_by(f64::total_cmp);
     println!(
         "scale | {folder}, a frame | {:.2} ms, {:.2} the slowest",
         times[times.len() / 2],
         times[times.len() - 1]
     );
+    editor.let_go_of_view(&gpu);
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale3_water_and_hills_drawn() {
+    use game::areas::What;
+    use game::areas3::Area3;
+    let Some(gpu) = crate::scale_tests::hidden_gpu() else {
+        return;
+    };
+    let sea = |at: V3, size: V3, waves: f32| In3d {
+        area: Some(Box::new(Area3 {
+            size,
+            waves,
+            ..Area3::new(What::Water)
+        })),
+        ..In3d::at(at)
+    };
+    let mut editor = editor();
+    add(
+        &mut editor.world,
+        sea([0.0, -4.0, 60.0], [200.0, 3.0, 200.0], 0.4),
+    );
+    let tick = |editor: &mut Editor, n: usize| {
+        // As water looks a little earlier each time.
+        editor.between.draw_at(1.0 - 0.01 * n as f64, [0.0; 2]);
+    };
+    timed_frames("a sea with waves, a frame", (&mut editor, &gpu), 40, tick);
+    for n in 0..8 {
+        let at = [n as f32 * 30.0 - 100.0, -4.0, -300.0];
+        add(&mut editor.world, sea(at, [20.0, 3.0, 20.0], 0.2));
+    }
+    let what = "the same and 8 lakes out of sight, a frame";
+    timed_frames(what, (&mut editor, &gpu), 40, tick);
+    editor.let_go_of_view(&gpu);
+
+    let mut editor = self::editor();
+    let ground = game::hills::Ground3::flat([32, 32], 1.0);
+    let is = In3d {
+        ground: Some(Box::new(ground)),
+        collider: Some(Default::default()),
+        ..In3d::at([0.0; 3])
+    };
+    let id = add(&mut editor.world, is);
+    timed_frames("wide ground, a frame", (&mut editor, &gpu), 20, |_, _| {});
+    let dig = |editor: &mut Editor, n: usize| {
+        let is = editor.world.get_mut(id).unwrap().in3d.as_mut().unwrap();
+        let ground = is.ground.as_mut().unwrap();
+        ground.brush([n as f32 * 0.3, 5.0], 3.0, game::hills::Brush::Raise(0.05));
+    };
+    timed_frames("wide ground dug, a frame", (&mut editor, &gpu), 40, dig);
     editor.let_go_of_view(&gpu);
 }

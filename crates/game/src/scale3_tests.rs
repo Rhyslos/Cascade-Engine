@@ -522,3 +522,33 @@ fn no_bone_gets_farther_than_its_model_is_said_to() {
     }
     assert!(most <= far && far < 12.0 * most, "{most} {far}");
 }
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_digging_wide_ground_in_3d() {
+    use crate::hills::{Brush, Ground3};
+    let mut world = World::default();
+    let is = In3d {
+        ground: Some(Box::new(Ground3::flat([32, 32], 1.0))),
+        collider: Some(Collider3::default()),
+        ..In3d::at([0.0; 3])
+    };
+    let id = add(&mut world, is);
+    world.tick = TICK;
+    crates(&mut world, 100);
+    timed(
+        "telling the physics of ground of 32 by 32 pieces",
+        1,
+        || {
+            world.step_bodies3(TICK);
+        },
+    );
+    let mut n = 0.0;
+    timed("that ground dug, a tick", 100, || {
+        n += 0.3;
+        let is = world.get_mut(id).unwrap().in3d.as_mut().unwrap();
+        let ground = is.ground.as_mut().unwrap();
+        ground.brush([n, 40.0], 3.0, Brush::Raise(-0.05));
+        world.step_bodies3(TICK);
+    });
+}

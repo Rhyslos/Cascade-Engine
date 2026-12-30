@@ -365,6 +365,34 @@ fn hills(ground: &Ground3, earths: &[Collider3], which: usize, by: f32) -> Shape
     Shape::from(ground.solid(which, by, surfaces))
 }
 
+/// Every piece of `ground` in turn, a wide one's worked out on all cores: a level
+/// would be long in beginning.
+fn all_hills(ground: &Ground3, earths: &[Collider3], by: f32) -> Vec<(Shape, V3)> {
+    /// Fewer than these are quicker done by one.
+    const FEW: usize = 32;
+    let all: Vec<usize> = (0..ground.count()).collect();
+    let one = |n: &usize| (hills(ground, earths, *n, by), V3::ZERO);
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    if all.len() < FEW || cores < 2 {
+        return all.iter().map(one).collect();
+    }
+    std::thread::scope(|scope| {
+        let shares = all.chunks(all.len().div_ceil(cores));
+        let shares: Vec<_> = shares
+            .map(|share| {
+                let work = move || share.iter().map(one).collect::<Vec<_>>();
+                (share, scope.spawn(work))
+            })
+            .collect();
+        // One that failed fails here, as it would have by itself.
+        let done = shares.into_iter().flat_map(|(share, work)| {
+            let again = |_| share.iter().map(one).collect();
+            work.join().unwrap_or_else(again)
+        });
+        done.collect()
+    })
+}
+
 /// What `collider` is like to touch, but for what it carries along.
 fn surface_of(collider: &Collider3) -> Surface {
     Surface {
@@ -499,6 +527,41 @@ impl World {
         let nothing = ModelIs::default();
         let own = known.map_or(&nothing, |k| &k.is);
         cut_into(collider, own, self.collider_falls3(id))
+    }
+
+    /// Has every model that's solid be so as its card says, worked out on every core
+    /// and waited for: before a level's first tick, which would do it one by one.
+    pub fn ready_solids3(&self) {
+        let mut all: Vec<(&Arc<Shell3>, Option<u8>)> = Vec::new();
+        for id in self.having(Kind::Collider3) {
+            let is = self.in3d(id);
+            let is_solid = is.is_some_and(|is| is.shape.is_none() && is.collider.is_some());
+            let Some(shell) = self.shell(id).filter(|_| is_solid) else {
+                continue;
+            };
+            let most = self.cut_into3(id);
+            if !all.iter().any(|(s, m)| Arc::ptr_eq(s, shell) && *m == most) {
+                all.push((shell, most));
+            }
+        }
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let work = || {
+            use std::sync::atomic::Ordering::Relaxed;
+            while let Some((shell, most)) = all.get(next.fetch_add(1, Relaxed)) {
+                match most {
+                    Some(most) => drop(shell.cut(*most)),
+                    None => drop(shell.ground()),
+                }
+            }
+        };
+        let cores = std::thread::available_parallelism().map_or(1, usize::from);
+        std::thread::scope(|scope| {
+            let beside = (1..cores.min(all.len())).map(|_| scope.spawn(work));
+            let beside: Vec<_> = beside.collect();
+            work();
+            // One that failed is tried again as it's met.
+            beside.into_iter().for_each(|one| drop(one.join()));
+        });
     }
 }
 
@@ -702,9 +765,7 @@ impl Bodies3 {
         for (n, from) in from.iter().enumerate() {
             let turn = turn_of(&from.turn);
             let solids = match &from.is {
-                As3::Hills(ground, earths) => (0..ground.count())
-                    .map(|n| (hills(ground, earths, n, from.by), V3::ZERO))
-                    .collect(),
+                As3::Hills(ground, earths) => all_hills(ground, earths, from.by),
                 As3::Shape(own) => solids_of(own, from.by).unwrap_or_default(),
                 As3::Bit(bit) => {
                     let sized = bit.wrapped().iter().filter_map(|own| sized(own, from.by));
