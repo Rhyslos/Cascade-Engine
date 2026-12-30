@@ -138,15 +138,22 @@ fn differing_at(world: &World, id: EntityId, file: &World, top: EntityId) -> Opt
     let mut own = differing(mine, theirs);
     let hung = |world: &World, id: EntityId| {
         let mut joint = world.get(id)?.joint.as_deref()?.settings();
-        let there = joint.there.take()?;
-        Some((joint, world.world_transform(id)?.into_local(there)))
+        let solid = joint.solid.as_mut().and_then(|solid| solid.there.take());
+        let from = match (solid, joint.there.take()) {
+            (Some(there), _) => world.place3(id)?.into_own(there),
+            (None, there) => {
+                let [x, y] = world.world_transform(id)?.into_local(there?);
+                [x, y, 0.0]
+            }
+        };
+        Some((joint, from))
     };
     let to = |e: &game::world::Entity| e.joint.as_deref().and_then(|j| j.to);
     if to(mine).is_none()
         && to(theirs).is_none()
         && let (Some((mine, a)), Some((theirs, b))) = (hung(world, id), hung(file, top))
         && mine == theirs
-        && (a[0] - b[0]).abs() + (a[1] - b[1]).abs() < 1.0e-3
+        && a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1.0e-3)
     {
         own.retain(|part| *part != Part::Joint);
     }
@@ -399,7 +406,7 @@ impl Editor {
         let last_read = self.copy_files.get(&file);
         let changed = last_read.and_then(|(w, top)| differing_at(&self.world, id, w, *top));
         let changed = changed.unwrap_or_default();
-        let stood = last_read.and_then(|(w, top)| w.world_transform(*top));
+        let stood = last_read.and_then(|(w, top)| w.stood(*top));
         let in_3d = self.world.in3d(id).is_some();
         let mut reset = None;
         let mut open = false;
@@ -686,7 +693,6 @@ impl Editor {
                 own: Vec::new(),
             });
         }
-        self.world.graft(&file_world, top, copy);
         if let Some(position) = in_3d
             && let Some(entity) = self.world.get_mut(copy)
         {
@@ -694,6 +700,7 @@ impl Editor {
             is.position = position;
             entity.in3d = Some(Box::new(is));
         }
+        self.world.graft(&file_world, top, copy);
         self.put_under_the_top(copy);
         let step = format!("Place {name}");
         self.commit(&step);
@@ -767,7 +774,7 @@ impl Editor {
             waiting.extend(entity.children().iter().rev().map(|c| (*c, made)));
         }
         for (id, made) in &mapped {
-            if let Some(stood) = self.world.world_transform(*id) {
+            if let Some(stood) = self.world.stood(*id) {
                 alone.hang_as(*made, &stood);
             }
             let Some(entity) = alone.get_mut(*made) else {

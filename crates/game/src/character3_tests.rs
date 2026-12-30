@@ -272,6 +272,40 @@ fn it_crouches_under_a_table_and_stands_up_once_theres_room() {
 }
 
 #[test]
+fn a_camera_thats_nowhere_is_refused() {
+    let mut round = Round3::default();
+    assert_eq!(round3_problem(&round), None);
+    round.now = Some(Looks3 {
+        high: f32::NAN,
+        ..Looks3::default()
+    });
+    assert!(round3_problem(&round).is_some());
+}
+
+#[test]
+fn it_stays_down_under_a_table_when_its_loaded_or_changed() {
+    let mut game = Game::new([0.0, 0.0, 2.6]);
+    game.keys.set("C", true);
+    game.ticks(10);
+    let table = solid(Is3::Box, [4.0, 0.2, 3.0], [0.0, 1.3, 3.5]);
+    add(&mut game.world, "Table", table);
+    game.keys.set("C", false);
+    game.ticks(10);
+    assert!(game.goes().low);
+    let (text, order) = crate::level::write_played(&game.world, 0.0).unwrap();
+    let (loaded, ids) = crate::level::read_numbered(&text).unwrap();
+    let hero = ids[order.iter().position(|o| *o == game.hero).unwrap()];
+    let entity = game.world.get_mut(game.hero).unwrap();
+    let is = entity.in3d.as_deref_mut().unwrap();
+    is.character.as_mut().unwrap().pushes = 1.0;
+    game.ticks(10);
+    assert!(game.goes().low, "made to push less");
+    (game.world, game.hero) = (loaded, hero);
+    game.ticks(10);
+    assert!(game.goes().low, "loaded");
+}
+
+#[test]
 fn flying_it_goes_where_the_camera_looks_and_stays_there() {
     let mut game = Game::new([0.0; 3]);
     let hero = game.world.state_mut(game.hero).unwrap();

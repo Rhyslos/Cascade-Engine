@@ -177,6 +177,14 @@ impl Skeleton {
         self.bones.iter().map(|bone| bone.stands).collect()
     }
 
+    /// Whether all of it is somewhere, as it stands with nothing done to it.
+    pub(crate) fn is_fine(&self) -> bool {
+        const FAR: f32 = 1.0e12;
+        let hooks = self.hooks.iter().map(|hook| hook.own);
+        let mut all = self.places(&self.rest()).into_iter().chain(hooks);
+        all.all(|rows| rows.iter().flatten().all(|v| v.abs() < FAR))
+    }
+
     /// Where each bone is in the model, in `pose`.
     pub fn places(&self, pose: &[Stand]) -> Vec<Rows> {
         let mut places: Vec<Rows> = Vec::with_capacity(self.bones.len());

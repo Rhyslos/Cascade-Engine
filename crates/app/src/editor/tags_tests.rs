@@ -36,6 +36,24 @@ fn renaming_or_deleting_a_tag_changes_the_level_s_entities() {
 }
 
 #[test]
+fn what_a_collider_in_3d_never_meets_follows_its_tag() {
+    let mut world = World::default();
+    let wall = world.spawn("Wall", Transform::default());
+    world.get_mut(wall).unwrap().in3d = Some(Box::new(game::in3d::In3d {
+        collider: Some(game::solid3::Collider3 {
+            never: vec!["Enemy".into()],
+            ..Default::default()
+        }),
+        ..Default::default()
+    }));
+    let never = |world: &World| world.in3d(wall).unwrap().collider.clone().unwrap().never;
+    assert!(retag(&mut world, "Enemy", Some("Foe")));
+    assert_eq!(never(&world), ["Foe"]);
+    assert!(retag(&mut world, "Foe", None));
+    assert!(never(&world).is_empty());
+}
+
+#[test]
 fn tag_names_are_ones_game_code_can_use_each_once() {
     let tags = vec!["Enemy".to_string(), "Flying".to_string()];
     assert_eq!(tag_name_trouble(&tags, "Enemy", "Enemy"), None);

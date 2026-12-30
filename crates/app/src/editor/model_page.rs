@@ -74,6 +74,9 @@ pub(super) struct ModelPage {
     pub(super) moving: Moving,
     first: First,
     alone: Option<Alone>,
+    /// Each mix called something else since its model was opened: whose, what it
+    /// was called and what it is.
+    pub(super) mixes_called: Vec<(AssetId, String, String)>,
 }
 
 impl ModelPage {
@@ -143,6 +146,7 @@ impl Editor {
             self.put_behind(Front::Model);
         }
         if let Some(id) = closed.id {
+            self.model_page.mixes_called.retain(|(of, ..)| *of != id);
             self.models.try_on(id, None);
         }
     }

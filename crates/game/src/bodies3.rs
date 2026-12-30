@@ -1053,7 +1053,10 @@ impl Bodies3 {
         let Some((walker, low)) = c.walker(size).ok().zip(c.crouched(size).ok()) else {
             return;
         };
-        let (body, parts) = Self::stand_in(&walker, feet, c.weight, meets);
+        // Down already, with no room to stand up perhaps.
+        let is_low = c.going.is_some_and(|goes| goes.low);
+        let stands = if is_low { &low } else { &walker };
+        let (body, parts) = Self::stand_in(stands, feet, c.weight, meets);
         let key = self.born(0);
         if self.space.put(key, body.clone(), parts).is_err() {
             return;
@@ -1071,7 +1074,7 @@ impl Bodies3 {
                 walks: Some(Walks3 {
                     walker,
                     low,
-                    is_low: false,
+                    is_low,
                     from,
                     meets,
                     on: None,
@@ -1488,6 +1491,10 @@ impl World {
     pub(crate) fn lend_bodies3(&mut self) -> Box<Bodies3> {
         let gravity = v(self.gravity3());
         let bodies = self.bodies3.0.take();
+        if bodies.is_none() {
+            // What's fastened is in nobody's way from the first.
+            self.hang3();
+        }
         let mut bodies = bodies.unwrap_or_else(|| Box::new(Bodies3::new(gravity)));
         let settings = *bodies.space.settings();
         if settings.gravity != gravity {

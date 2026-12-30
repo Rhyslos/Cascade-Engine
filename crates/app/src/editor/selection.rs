@@ -333,7 +333,7 @@ pub(crate) fn copies_in_grid(
             }
             let pairs = paired(world, id, copy);
             for (one, copy) in &pairs {
-                if let Some(stood) = world.world_transform(*one) {
+                if let Some(stood) = world.stood(*one) {
                     world.hang_as(*copy, &stood);
                 }
             }

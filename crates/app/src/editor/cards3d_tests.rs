@@ -56,6 +56,31 @@ fn only_what_changed_of_a_shape_goes_to_the_others() {
 }
 
 #[test]
+fn whatever_a_card_changes_of_one_is_changed() {
+    let was = In3d {
+        shape: Some(Shape3::default()),
+        model: Some(Model3::default()),
+        ..In3d::default()
+    };
+    let changes: [fn(&mut In3d); 9] = [
+        |is| is.shape.as_mut().unwrap().rounded = 0.2,
+        |is| is.shape.as_mut().unwrap().size[1] = 3.0,
+        |is| is.shape.as_mut().unwrap().no_shadow = true,
+        |is| is.model.as_mut().unwrap().states = "page".into(),
+        |is| is.model.as_mut().unwrap().animation = "Walk".into(),
+        |is| is.model.as_mut().unwrap().eases = 0.5,
+        |is| is.bone = "Hand".into(),
+        |is| is.held_by = "Hand".into(),
+        |is| is.size = 2.0,
+    ];
+    for (n, change) in changes.into_iter().enumerate() {
+        let mut now = was.clone();
+        change(&mut now);
+        assert_eq!(carried3(&was, &was, &now, false), now, "the change {n}");
+    }
+}
+
+#[test]
 fn new_things_stand_where_the_view_looks_and_are_one_step_to_undo() {
     let mut editor = Editor::headless();
     editor.world = in3d::first_level();

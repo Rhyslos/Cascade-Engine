@@ -19,6 +19,7 @@ use models::{Pose, Rows, Spin};
 use physics3d::maths::{Turn, V3 as Way};
 use physics3d::walker::upright;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 /// How quickly a limb stops spinning by itself.
 const SPIN_SLOWS: f32 = 1.5;
@@ -120,6 +121,19 @@ pub struct Limp3 {
 }
 
 impl Limp3 {
+    /// Whether it's made of numbers.
+    pub(crate) fn is_fine(&self) -> bool {
+        let own = |limb: &Own| {
+            let turn = limb.turn.iter().flatten();
+            let mut all = turn
+                .chain(&limb.at)
+                .chain(&limb.moving)
+                .chain(&limb.spinning);
+            all.all(|v| v.is_finite())
+        };
+        self.limbs.iter().all(own)
+    }
+
     /// How much its limbs have it, `ago` of the last tick ago: less and less as
     /// it gets up.
     fn share(&self, ago: f32) -> f32 {
@@ -396,7 +410,8 @@ impl World {
             ..Limp3::default()
         };
         if let Some(was) = was.as_ref().filter(|was| was.rising.is_none()) {
-            limp.been = was.been;
+            // One who only had an arm limp falls from now on.
+            limp.been = if whole && !was.whole { 0.0 } else { was.been };
             limp.was_on = was.was_on;
             // All limp already, a blow doesn't have it get up.
             if was.whole {
@@ -598,6 +613,9 @@ impl World {
             limb.body = Some(id);
             bodies.push((n, id));
         }
+        if limp.whole && limp.been >= FALLEN {
+            self.rub_limbs3(&limp);
+        }
         if let Some(playing) = self.playing3(model) {
             playing.limp = Some(Box::new(limp));
         }
@@ -628,9 +646,38 @@ impl World {
         all
     }
 
+    /// Takes away the limbs of models that are gone, or show something else now:
+    /// whoever those were of walks again.
+    fn lose_limbs3(&mut self) {
+        let is_limb = |id: EntityId| self.in3d(id).is_some_and(|is| is.limb.is_some());
+        let mut lost: Vec<(EntityId, EntityId)> = (self.kin.iter())
+            .filter(|(limb, _)| is_limb(**limb))
+            .map(|(limb, whose)| (*limb, *whose))
+            .collect();
+        if lost.is_empty() {
+            return;
+        }
+        let limps = self.limp_models3();
+        let limps = limps.iter().filter_map(|model| self.limp_of3(*model));
+        let kept = limps.flat_map(|limp| limp.limbs.iter().filter_map(|limb| limb.body));
+        let kept: BTreeSet<EntityId> = kept.collect();
+        lost.retain(|(limb, _)| !kept.contains(limb));
+        for (limb, whose) in lost {
+            self.kin.remove(&limb);
+            self.despawn(limb);
+            let character = self
+                .get_mut(whose)
+                .and_then(|e| e.in3d.as_deref_mut()?.character.as_mut());
+            if let Some(goes) = character.and_then(|c| c.going.as_mut()) {
+                goes.limp = false;
+            }
+        }
+    }
+
     /// Before the physics steps: holds what's partly limp to its animation, and
     /// has stiff limbs pull towards it, for a tick of `seconds`.
     pub(crate) fn hold_limbs3(&mut self, seconds: f32) {
+        self.lose_limbs3();
         for model in self.limp_models3() {
             let Some(limp) = self.limp_of3(model).filter(|l| l.rising.is_none()) else {
                 continue;

@@ -12,6 +12,7 @@ use base64::Engine as _;
 use gltf::accessor::{DataType, Dimensions};
 use gltf::mesh::Mode;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 /// The most pieces a file's scene may have.
 const MOST_PIECES: usize = 200_000;
@@ -357,8 +358,11 @@ struct OnBones {
     /// For each corner, up to four bones and how much of each.
     by: Vec<([u16; 4], [f32; 4])>,
     /// Where each bone puts what hangs on it.
-    bones: Vec<Table>,
+    bones: Rc<Vec<Table>>,
 }
+
+/// Where the bones of each skin put what hangs on them, once they're asked for.
+type SkinTables = HashMap<usize, Rc<Vec<Table>>>;
 
 impl OnBones {
     /// Where corner `n` is put, all its bones together.
@@ -465,6 +469,7 @@ pub(crate) fn read(bytes: &[u8], files: &dyn Files, limits: &Limits) -> Result<M
     let pieces = pieces(&file)?;
     let stands: HashMap<usize, Table> = pieces.iter().map(|p| (p.node.index(), p.stands)).collect();
     let mut hangs = Hangs::of(&file, &pieces, &buffers);
+    let mut tables = SkinTables::new();
     let mut all = (0usize, 0usize);
     for (n, piece) in pieces.iter().enumerate() {
         let Some(mesh) = piece.node.mesh() else {
@@ -488,7 +493,7 @@ pub(crate) fn read(bytes: &[u8], files: &dyn Files, limits: &Limits) -> Result<M
             let skin = piece.node.skin();
             let mut hung = skin
                 .as_ref()
-                .and_then(|skin| hung_on(skin, &shape, &buffers, &stands));
+                .and_then(|skin| hung_on(skin, &shape, &buffers, (&stands, &mut tables)));
             let hook = hangs.as_mut().and_then(|h| h.hook_of(n, piece));
             if let (Some(hung), Some(skin), Some(hangs)) = (&mut hung, &skin, &hangs) {
                 hung.first = hangs.skins.get(skin.index()).copied().unwrap_or(0);
@@ -572,14 +577,15 @@ impl Hangs {
                 is_bone[on] = true;
             }
         }
+        // Whether each is on a bone, however far up.
+        let mut on_bone = vec![false; pieces.len()];
+        for n in 0..pieces.len() {
+            on_bone[n] = pieces[n].on.is_some_and(|on| is_bone[on] || on_bone[on]);
+        }
         for n in 0..pieces.len() {
             let node = &pieces[n].node;
             let is_loose = node.mesh().is_some() && node.skin().is_none();
-            let mut up = pieces[n].on.filter(|_| is_loose);
-            while let Some(at) = up.filter(|at| !is_bone[*at]) {
-                up = pieces[at].on;
-            }
-            let mut left = up.is_some().then_some(n);
+            let mut left = (is_loose && on_bone[n]).then_some(n);
             while let Some(at) = left.filter(|at| !is_bone[*at]) {
                 is_bone[at] = true;
                 left = pieces[at].on;
@@ -615,7 +621,7 @@ impl Hangs {
             });
             let undone: Vec<Table> = (skin.reader(get).read_inverse_bind_matrices())
                 .filter(|_| undone_ok)
-                .map(Iterator::collect)
+                .map(|all| all.take(skin.joints().len()).collect())
                 .unwrap_or_default();
             for (n, joint) in skin.joints().enumerate() {
                 made.hooks.push(Hook {
@@ -751,7 +757,7 @@ fn hung_on(
     skin: &gltf::Skin<'_>,
     shape: &gltf::Primitive<'_>,
     buffers: &[Vec<u8>],
-    stands: &HashMap<usize, Table>,
+    (stands, tables): (&HashMap<usize, Table>, &mut SkinTables),
 ) -> Option<OnBones> {
     let get = |buffer: gltf::Buffer<'_>| buffers.get(buffer.index()).map(Vec::as_slice);
     let is_kind = |semantic: gltf::Semantic, kinds: &[DataType]| {
@@ -777,23 +783,23 @@ fn hung_on(
     let which = reader.read_joints(0)?.into_u16();
     let shares = reader.read_weights(0)?.into_f32();
     let by = which.zip(shares).collect();
-    let undone: Vec<Table> = skin
-        .reader(get)
-        .read_inverse_bind_matrices()
-        .map(Iterator::collect)
-        .unwrap_or_default();
-    let bones = skin
-        .joints()
-        .enumerate()
-        .map(|(n, bone)| {
+    let made = || {
+        let undone: Vec<Table> = skin
+            .reader(get)
+            .read_inverse_bind_matrices()
+            .map(|all| all.take(skin.joints().len()).collect())
+            .unwrap_or_default();
+        let bones = skin.joints().enumerate().map(|(n, bone)| {
             let stands = stands.get(&bone.index()).unwrap_or(&STRAIGHT);
             then(stands, undone.get(n).unwrap_or(&STRAIGHT))
-        })
-        .collect();
+        });
+        Rc::new(bones.collect())
+    };
+    let bones = tables.entry(skin.index()).or_insert_with(made);
     Some(OnBones {
         first: 0,
         by,
-        bones,
+        bones: Rc::clone(bones),
     })
 }
 

@@ -111,6 +111,14 @@ impl Pack {
         self.index.contains_key(path)
     }
 
+    /// The file called `path` but for which letters are capitals, as a disk may
+    /// find it.
+    pub fn spelt(&self, path: &str) -> Option<&str> {
+        let small = path.to_lowercase();
+        let mut names = self.index.keys().map(|name| name.as_str());
+        names.find(|name| name.to_lowercase() == small)
+    }
+
     /// How many bytes the file `path` has.
     pub fn size_of(&self, path: &str) -> Option<u64> {
         self.index.get(path).map(|place| place.full)
