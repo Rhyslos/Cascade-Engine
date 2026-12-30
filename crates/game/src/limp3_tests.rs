@@ -222,7 +222,9 @@ fn someone_with_a_limp_arm_falls_as_loosely_as_anyone() {
     let (mut other, one) = someone([0.0; 3]);
     go(&mut world, 1);
     go(&mut other, 121);
-    world.go_limp3(id, Which::From("LeftArm"), 0.0, None).unwrap();
+    world
+        .go_limp3(id, Which::From("LeftArm"), 0.0, None)
+        .unwrap();
     go(&mut world, 120);
     for (world, id) in [(&mut world, id), (&mut other, one)] {
         world.go_limp3(id, Which::All, 0.0, None).unwrap();

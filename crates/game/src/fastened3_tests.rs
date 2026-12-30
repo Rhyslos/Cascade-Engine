@@ -122,7 +122,12 @@ fn whats_in_a_hand_is_still_in_nobodys_way_in_a_saved_game() {
     let there = |id: EntityId| ids[order.iter().position(|o| *o == id).unwrap()];
     for _ in 0..3 {
         again.step_bodies3(TICK);
-        assert!(again.bodies3.get().is_none_or(|b| b.key_of(there(sword)).is_none()));
+        assert!(
+            again
+                .bodies3
+                .get()
+                .is_none_or(|b| b.key_of(there(sword)).is_none())
+        );
         again.step_tried3(TICK);
         let (now, was) = (at(&again, there(sword)), at(&world, sword));
         assert!(near(now, was), "{now:?} {was:?}");

@@ -379,11 +379,17 @@ pub(super) fn retag(world: &mut World, was: &str, now: Option<&str>) -> bool {
     for id in &ids {
         if let Some(entity) = world.get_mut(*id) {
             let never = entity.collider.as_mut().map(|c| &mut c.never);
-            let solid = entity.in3d.as_deref_mut().and_then(|is| is.collider.as_mut());
+            let solid = entity
+                .in3d
+                .as_deref_mut()
+                .and_then(|is| is.collider.as_mut());
             let solid = solid.map(|c| &mut c.never);
             let area = entity.zone.as_mut().and_then(|z| z.area.as_deref_mut());
             let moved = area.map(|a| &mut a.tags);
-            for names in [Some(&mut entity.tags), never, solid, moved].into_iter().flatten() {
+            for names in [Some(&mut entity.tags), never, solid, moved]
+                .into_iter()
+                .flatten()
+            {
                 let had = names.iter().any(|t| t == was);
                 names.retain(|t| t != was);
                 if let Some(now) = now.filter(|now| had && !names.iter().any(|t| t == now)) {

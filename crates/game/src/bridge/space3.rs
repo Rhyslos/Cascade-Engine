@@ -1237,10 +1237,7 @@ fn turned(degrees: V3) -> V3 {
 }
 
 /// The same of numbers there may be none of.
-fn kept_if(
-    tool: &str,
-    three: (Option<f64>, Option<f64>, Option<f64>),
-) -> mlua::Result<Option<V3>> {
+fn kept_if(tool: &str, three: (Option<f64>, Option<f64>, Option<f64>)) -> mlua::Result<Option<V3>> {
     let (Some(x), Some(y), Some(z)) = three else {
         return Ok(None);
     };
