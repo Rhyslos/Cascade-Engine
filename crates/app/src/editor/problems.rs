@@ -642,6 +642,16 @@ pub(crate) fn file_problems(
                             crate::library::AssetId::parse(file)
                                 .is_none_or(|id| library.get(&id).is_none())
                         };
+                        let like = material.look.inside_like.as_str();
+                        if !like.is_empty() && is_gone(&like) {
+                            problem(
+                                Weight::Warning,
+                                format!(
+                                    "{} is like a material inside that's gone from the project: open it and choose another, or none.",
+                                    entry.name()
+                                ),
+                            );
+                        }
                         if material.look.pictures().any(|file| is_gone(&file)) {
                             problem(
                                 Weight::Warning,

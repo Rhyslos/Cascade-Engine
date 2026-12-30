@@ -249,6 +249,7 @@ impl Editor {
         let mut pictures = self.picture_choices();
         // The first's none, which a row has of its own.
         pictures.remove(0);
+        let materials = self.material_file_choices();
         let Some(open) = self.material_page.files.front_mut() else {
             return;
         };
@@ -271,7 +272,9 @@ impl Editor {
                     touch_rows(ui, &mut open.file.touch, &moments, &sounds);
                 });
                 ui.add_space(size::CARD_GAP);
-                fields::card(ui, "Broken", |ui| inside_rows(ui, &mut open.file.look));
+                fields::card(ui, "Broken", |ui| {
+                    inside_rows(ui, &mut open.file.look, &materials)
+                });
                 ui.add_space(size::CARD_GAP);
                 opened = open.used.card(ui);
             });
@@ -429,7 +432,11 @@ fn touch_rows(
     );
 }
 
-fn inside_rows(ui: &mut Ui, look: &mut Look) {
+fn inside_rows(ui: &mut Ui, look: &mut Look, materials: &[(String, String)]) {
+    file_row(ui, "Inside like", &mut look.inside_like, materials);
+    if !look.inside_like.is_empty() {
+        return;
+    }
     let mut other = look.inside.is_some();
     if fields::checkbox_row(ui, "Another colour inside", &mut other).changed() {
         look.inside = other.then_some([0.4, 0.3, 0.25]);
