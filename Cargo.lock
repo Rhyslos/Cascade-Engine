@@ -572,6 +572,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "blocks"
+version = "0.0.1"
+
+[[package]]
 name = "bstr"
 version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
