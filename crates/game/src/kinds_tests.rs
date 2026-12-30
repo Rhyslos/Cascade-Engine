@@ -37,6 +37,7 @@ fn slow(world: &World, kind: Kind) -> Vec<crate::world::EntityId> {
             Kind::Character3 => e.in3d.as_ref().is_some_and(|i| i.character.is_some()),
             Kind::Sun3 => e.in3d.as_ref().is_some_and(|i| i.sun.is_some()),
             Kind::Light3 => e.in3d.as_ref().is_some_and(|i| i.light.is_some()),
+            Kind::Broken3 => e.in3d.as_ref().is_some_and(|i| i.broken.is_some()),
             Kind::Camera3 => e.in3d.as_ref().is_some_and(|i| i.camera.is_some()),
         })
         .map(|(id, _)| id)
@@ -140,4 +141,25 @@ fn changed_entities_are_given_once_to_who_asks() {
     world.despawn(b);
     assert!(world.take_changed().is_empty());
     assert_eq!(world.clone().take_changed(), [a], "every one in a copy");
+}
+
+#[test]
+fn a_stamp_is_new_after_any_change_to_it_or_what_its_on_and_never_anothers() {
+    let mut world = World::default();
+    let [on, id, other] = ["On", "It", "Other"].map(|n| world.spawn(n, Transform::default()));
+    world.set_parent(id, Some(on)).unwrap();
+    let was = world.stamp3(id);
+    assert!(was.is_some());
+    world.get_mut(other).unwrap().hidden = true;
+    assert_eq!(world.stamp3(id), was, "nothing to do with it");
+    let mut copy = world.clone();
+    assert_eq!(copy.stamp3(id), was, "the same in a copy");
+    world.get_mut(on).unwrap().hidden = true;
+    copy.get_mut(on).unwrap().hidden = true;
+    let all = [was, world.stamp3(id), copy.stamp3(id)];
+    assert!(all[0] < all[1] && all[1] < all[2], "{all:?}");
+    world.set_parent(id, None).unwrap();
+    assert!(world.stamp3(id) > all[1]);
+    world.despawn(id);
+    assert_eq!(world.stamp3(id), None);
 }

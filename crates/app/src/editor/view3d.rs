@@ -9,6 +9,7 @@ use super::held_mouse::{hold_arrow, keep_arrow};
 use super::joint_handles3d::Joint3;
 use super::model_files::OnCard;
 use super::selection::Selection;
+use super::shapes3d::{How, ShapesOnCard, mesh_of};
 use super::view_pills::pill_at;
 use super::water3d::Waters;
 use crate::ui::icons::{self, Icon};
@@ -22,9 +23,7 @@ use game::kinds::Kind;
 use game::shown3::Goes;
 use game::world::{EntityId, World};
 use render::eye::{Eye, Width};
-use render::solid::{
-    Behind, Corner, Day, Grid, Mesh, MeshId, Scene, Skin, SkinId, Solid, Solids, Stands,
-};
+use render::solid::{Behind, Day, Grid, Mesh, MeshId, Scene, Skin, SkinId, Solid, Solids, Stands};
 
 /// How much the view sees from top to bottom, in degrees.
 const ANGLE: f32 = 50.0;
@@ -251,19 +250,19 @@ impl View3 {
 #[derive(Debug)]
 pub(super) struct Drawn3 {
     solids: Solids,
-    shapes: Vec<Option<MeshId>>,
+    shapes: ShapesOnCard,
     /// A box of calm water, how water looks, and the surfaces with waves.
     water: Option<MeshId>,
     water_skin: Option<SkinId>,
     waters: Waters,
-    /// Shapes with triangles of their own: rounded and drawn ones.
-    own: std::collections::BTreeMap<OwnShape, Option<MeshId>>,
     grounds: super::ground_card3d::GroundsOnCard,
     pub(super) models: OnCard,
     bits: super::bits3d::BitsOnCard,
     last: Option<(Scene, Vec<Solid>, Vec<render::solid::Rows>)>,
     /// A material changed this frame: what wears it is drawn again.
     pub(super) changed: bool,
+    /// How many times one did.
+    looks_changed: u64,
 }
 
 /// How far off what's solid is outlined, in units, and how much of it.
@@ -274,49 +273,11 @@ pub(super) const WITHIN: f32 = 0.01;
 /// How much water hides of what's in it.
 const WATER_SOLID: f32 = 0.6;
 
-/// What tells a shape's own triangles from others'.
-type OwnShape = (Is3, Vec<u32>);
-
-/// What `shape`'s own triangles are known by: none for one drawn as an even one
-/// pulled to its size.
-fn own_shape(shape: &game::in3d::Shape3) -> Option<OwnShape> {
-    if shape.is == Is3::Drawn {
-        let points = shape.drawn().iter().flatten().map(|v| v.to_bits());
-        return Some((shape.is, points.collect()));
-    }
-    let edge = shape.edges();
-    let numbers = || shape.size.into_iter().chain([edge]).map(f32::to_bits);
-    (edge > 0.0).then(|| (shape.is, numbers().collect()))
-}
-
-/// The triangles of the shape `is`, one unit each way.
-fn mesh_of(is: Is3) -> Mesh {
-    mesh_from(is.known())
-}
-
-fn mesh_from(known: &game::in3d::Triangles) -> Mesh {
-    let corners = known.corners.iter().map(|(at, out)| Corner {
-        at: *at,
-        out: *out,
-        colour: [255; 4],
-        on: [0.0; 2],
-    });
-    Mesh {
-        corners: corners.collect(),
-        triangles: known.each.clone(),
-        holds: Vec::new(),
-        skin: None,
-    }
-}
-
 impl Drawn3 {
     pub(super) fn new(gpu: &egui_wgpu::RenderState) -> Self {
         let without = crate::graphics::is_without_a_card(&gpu.adapter);
         let mut solids = Solids::new(&gpu.device, &gpu.queue, without);
-        let shapes = Is3::ALL
-            .iter()
-            .map(|is| solids.add_mesh(&gpu.device, &gpu.queue, &mesh_of(*is)))
-            .collect();
+        let shapes = ShapesOnCard::new(gpu, &mut solids);
         let clear = solids.add_skin(
             &gpu.device,
             &gpu.queue,
@@ -342,18 +303,18 @@ impl Drawn3 {
             water,
             water_skin: Some(clear),
             waters: Waters::default(),
-            own: std::collections::BTreeMap::new(),
             grounds: Default::default(),
             models: OnCard::default(),
             bits: super::bits3d::BitsOnCard::default(),
             last: None,
             changed: false,
+            looks_changed: 0,
         }
     }
 
     /// One of the shapes there are, a unit each way.
     pub(super) fn shape_of(&self, is: Is3) -> Option<MeshId> {
-        self.shapes[Is3::ALL.iter().position(|one| *one == is)?]
+        self.shapes.known(is)
     }
 
     /// Draws `things` into a picture of their own.
@@ -394,39 +355,13 @@ impl Drawn3 {
     /// Notes that a material on the card changed.
     pub(super) fn material_changed(&mut self) {
         self.changed = true;
+        self.looks_changed += 1;
         self.last = None;
     }
 
     /// The card's own part, to put things on it.
     pub(super) fn solids(&mut self) -> &mut Solids {
         &mut self.solids
-    }
-
-    /// Has the triangles of every shape of `world` that has its own on the
-    /// graphics card, and lets go of what's no longer shown.
-    fn keep_own_shapes(&mut self, gpu: &egui_wgpu::RenderState, world: &World) {
-        let mut had = std::mem::take(&mut self.own);
-        for id in world.having(Kind::Shape3) {
-            let shape = world.in3d(id).and_then(|is| is.shape.as_ref());
-            let Some((shape, own)) = shape.and_then(|shape| Some((shape, own_shape(shape)?)))
-            else {
-                continue;
-            };
-            if self.own.contains_key(&own) {
-                continue;
-            }
-            let mesh = had.remove(&own).unwrap_or_else(|| {
-                // A mesh let go of may have had the same number.
-                self.last = None;
-                let made = shape.own_triangles()?;
-                self.solids
-                    .add_mesh(&gpu.device, &gpu.queue, &mesh_from(&made))
-            });
-            self.own.insert(own, mesh);
-        }
-        for mesh in had.into_values().flatten() {
-            self.solids.forget(mesh);
-        }
     }
 
     /// Lets go of the models `world` doesn't show.
@@ -560,13 +495,13 @@ pub(super) fn kind_of(entity: &game::world::Entity) -> (Icon, &'static str) {
 }
 
 /// How much a moment stretches the look of `id`: across, up and forward.
-fn stretched(world: &World, id: EntityId) -> V3 {
+pub(super) fn stretched(world: &World, id: EntityId) -> V3 {
     let felt = world.felt(id).map_or([1.0; 2], |felt| felt.stretch);
     [felt[0], felt[1], felt[0]]
 }
 
 /// `colour` with the flash of a moment on `id` over it.
-fn flashed(world: &World, id: EntityId, colour: [f32; 3]) -> [f32; 3] {
+pub(super) fn flashed(world: &World, id: EntityId, colour: [f32; 3]) -> [f32; 3] {
     match world.felt(id).and_then(|felt| felt.flash) {
         Some([r, g, b, a]) => [0, 1, 2].map(|n| colour[n] + ([r, g, b][n] - colour[n]) * a),
         None => colour,
@@ -669,7 +604,6 @@ impl Editor {
         let drawn = self.drawn3.get_or_insert_with(|| Drawn3::new(gpu));
         let shown = (&self.world, self.model_page.seen());
         drawn.put_models_of(&mut self.models, shown, gpu);
-        drawn.keep_own_shapes(gpu, &self.world);
         let on_card = (&mut drawn.solids, &drawn.models, &self.material_looks);
         if drawn.bits.follow(gpu, on_card, &self.world) {
             drawn.last = None;
@@ -704,8 +638,20 @@ impl Editor {
         {
             drawn.last = None;
         }
-        let waters = &drawn.waters;
         let looks = &self.material_looks;
+        let mut solids: Vec<Solid> = Vec::new();
+        let how = How {
+            looks,
+            looks_changed: drawn.looks_changed,
+            plain,
+            picked,
+            between: (!edit).then_some(&self.between),
+        };
+        let on_card = (gpu, &mut drawn.solids);
+        if drawn.shapes.follow(on_card, world, &how, &mut solids) {
+            drawn.last = None;
+        }
+        let waters = &drawn.waters;
         let models = &drawn.models;
         // Where each model's hooks are, all of them once for as many as stand
         // with nothing done to them.
@@ -787,8 +733,7 @@ impl Editor {
                 }))
             })
             .flatten();
-        let of_bits = world.having(Kind::Shape3).into_iter();
-        let of_bits = of_bits.chain(world.having(Kind::Model3));
+        let of_bits = world.having(Kind::Broken3).into_iter();
         let bits = of_bits
             .filter(|id| !world.hidden(*id))
             .filter_map(|id| {
@@ -872,45 +817,8 @@ impl Editor {
                 stays_out: true,
             })
         });
-        let solids: Vec<Solid> = world
-            .having(Kind::Shape3)
-            .into_iter()
-            .filter(|id| !world.hidden(*id))
-            .filter_map(|id| {
-                let is = world.in3d(id).filter(|is| is.broken.is_none())?;
-                let shape = is.shape.as_ref()?;
-                let place = place_of(id)?;
-                let own = own_shape(shape).map(|own| drawn.own.get(&own).copied().flatten());
-                let mesh = match own {
-                    Some(own) => own?,
-                    None => drawn.shapes[Is3::ALL.iter().position(|is| *is == shape.is)?]?,
-                };
-                // Its own triangles are as big as it is, but for a drawn one's.
-                let measures = match own {
-                    Some(_) if shape.is != Is3::Drawn => [1.0; 3],
-                    _ => shape.size,
-                };
-                let felt = stretched(world, id);
-                let size = [0, 1, 2].map(|n| measures[n] * place.size * felt[n]);
-                Some(Solid {
-                    mesh,
-                    wears: looks.skin(&shape.material),
-                    stands: Stands {
-                        ways: [0, 1, 2].map(|n| place.turn.0[n].map(|v| v * size[n])),
-                        at: place.at,
-                    },
-                    tint: flashed(world, id, if plain { [0.5; 3] } else { shape.colour }),
-                    hooks: None,
-                    shades: !shape.no_shadow,
-                    picked: is_picked(world, picked, id),
-                    stays_out: false,
-                })
-            })
-            .chain(of_models)
-            .chain(grounds)
-            .chain(pools)
-            .chain(bits)
-            .collect();
+        let others = of_models.chain(grounds).chain(pools).chain(bits);
+        solids.extend(others);
         let grid = (edit && self.snapping.show_grid).then(|| Grid {
             height: 0.0,
             cell: self.snapping.in_3d.cell,

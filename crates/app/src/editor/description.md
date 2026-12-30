@@ -45,6 +45,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `area_card3d.rs` | The Area card in a 3D level (water, wind, gravity of its own, a pull, thick air), adding one, and its room drawn in the view. |
 | `solid_cards3d.rs` | The Collider, Body and Trace cards of what's in a 3D level. |
 | `view3d.rs` | A 3D level's view: flying, going round, picking, its compass, pills and markers, and the game seen through its camera. |
+| `shapes3d.rs` | A 3D level's shapes as they're drawn: their triangles on the graphics card, and what each was last drawn as, kept till it changes. |
 | `water3d.rs` | Water with waves in a 3D level's view: its surface laid out finely by the eye, as high as the physics has it. |
 | `view_pills.rs` | The pills along the view's top: the zoom, Show, and the game's state. |
 | `selection.rs` | What's picked, and picking, moving, duplicating and deleting. |

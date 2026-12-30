@@ -383,6 +383,8 @@ pub struct World {
     kinds: crate::kinds::Shared,
     /// The entities changed since [`World::take_changed`] last gave them.
     changed: crate::kinds::Changed,
+    /// When each slot last changed in any way but its 2D place.
+    pub(crate) stamps: crate::kinds::Stamps,
     /// The physics, while anything in the world needs it (`bodies.rs`).
     /// Never copied with the world.
     pub(crate) bodies: crate::bodies::Lent,
@@ -900,6 +902,7 @@ impl World {
         }
         self.kinds_mut().mark(slot);
         self.changed.mark(slot);
+        self.stamps.mark(slot);
         self.bodies.mark(slot as u32);
         self.bodies3.mark(slot as u32);
         self.areas.mark(slot as u32);

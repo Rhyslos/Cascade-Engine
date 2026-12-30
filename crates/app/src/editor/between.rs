@@ -25,14 +25,27 @@ const JUMP_3D: f32 = 7.0;
 #[derive(Debug, Default)]
 pub(super) struct Between {
     was: FxHashMap<EntityId, ([f32; 2], f32)>,
-    /// The same for shapes and cameras in a 3D level.
-    was3: FxHashMap<EntityId, Place3>,
+    /// The same for shapes and cameras in a 3D level, by their slots.
+    was3: Vec<Option<Was3>>,
+    /// How many times that was noted.
+    notes: u64,
     camera: Option<[f32; 2]>,
     /// How far back the camera is drawn.
     camera_by: [f32; 2],
     /// How much of the way back things are drawn: 1 just as a tick has run,
     /// 0 as the next is due.
     back: f32,
+}
+
+/// Where something of a 3D level was a tick ago.
+#[derive(Debug, Clone, Copy)]
+struct Was3 {
+    id: EntityId,
+    /// When it last changed then ([`World::stamp3`]).
+    stamp: Option<u64>,
+    /// Which time it was noted last.
+    note: u64,
+    place: Place3,
 }
 
 impl Between {
@@ -54,33 +67,69 @@ impl Between {
             Some((*id, (placed.position, placed.rotation)))
         }));
         self.camera = Some(camera);
-        self.was3.clear();
+        self.notes += 1;
+        let note = self.notes;
         for kind in [Kind::Shape3, Kind::Model3, Kind::Camera3] {
-            let all = world.having(kind).into_iter();
-            self.was3
-                .extend(all.filter_map(|id| Some((id, world.place3(id)?))));
+            for id in world.having(kind) {
+                let (slot, stamp) = (id.slot(), world.stamp3(id));
+                if self.was3.len() <= slot {
+                    self.was3.resize(slot + 1, None);
+                }
+                // Most things stand where they stood.
+                let is_same = |was: &Was3| stamp.is_some() && was.id == id && was.stamp == stamp;
+                if let Some(was) = self.was3[slot].as_mut().filter(|was| is_same(was)) {
+                    was.note = note;
+                    continue;
+                }
+                self.was3[slot] = world.place3(id).map(|place| Was3 {
+                    id,
+                    stamp,
+                    note,
+                    place,
+                });
+            }
         }
+    }
+
+    /// Where `id` of a 3D level was a tick ago.
+    fn was3(&self, id: EntityId) -> Option<&Was3> {
+        let was = self.was3.get(id.slot())?.as_ref();
+        was.filter(|was| was.id == id && was.note == self.notes)
+    }
+
+    /// Whether `id` of a 3D level, last changed at `stamp`, is drawn where it is.
+    pub(super) fn is_still3(&self, id: EntityId, stamp: u64) -> bool {
+        let was = self.was3(id).filter(|_| self.back > 0.0);
+        was.is_none_or(|was| was.stamp == Some(stamp))
     }
 
     /// Where `id` of a 3D level is drawn, on its way.
     pub(super) fn place3(&self, world: &World, id: EntityId) -> Option<Place3> {
-        let now = world.place3(id)?;
-        let was = self.was3.get(&id).filter(|_| self.back > 0.0);
-        let Some(was) = was.filter(|was| **was != now) else {
-            return Some(now);
+        let was = self.was3(id);
+        if let Some(was) = was.filter(|was| was.stamp.is_some() && was.stamp == world.stamp3(id)) {
+            return Some(was.place);
+        }
+        Some(self.on_its_way3(id, world.place3(id)?))
+    }
+
+    /// Where `id` of a 3D level is drawn, on its way to `now`, where it is.
+    pub(super) fn on_its_way3(&self, id: EntityId, now: Place3) -> Place3 {
+        let was = self.was3(id).filter(|_| self.back > 0.0);
+        let Some(was) = was.map(|was| was.place).filter(|was| *was != now) else {
+            return now;
         };
         let by = along(was.at, now.at, -1.0);
         // The same way still, near enough, for each of its own ways.
         let cos = SPUN.cos();
         let turns = was.turn.0.iter().zip(now.turn.0);
         if length(by) > JUMP_3D || turns.into_iter().any(|(a, b)| dot(*a, b) < cos) {
-            return Some(now);
+            return now;
         }
-        Some(Place3 {
+        Place3 {
             at: along(now.at, by, self.back),
             turn: now.turn.towards(&was.turn, self.back),
             size: now.size,
-        })
+        }
     }
 
     /// A frame is drawn `share` of the way from the last tick to the next,
