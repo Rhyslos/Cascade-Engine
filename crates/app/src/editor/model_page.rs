@@ -16,7 +16,7 @@ use super::open_files::OpenFiles;
 use super::solid_cards3d::{STILL_CUTTING, solid_rows};
 use super::stage3d::{Set, Sight, Stage};
 use super::view3d::Drawn3;
-use crate::library::{AssetId, Kind};
+use crate::library::{AssetId, Kind, Library};
 use crate::ui::fields::{self, Number};
 use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
@@ -176,6 +176,19 @@ impl Editor {
             self.follow_animations(id, &was.unwrap_or_default(), &is);
         }
         true
+    }
+
+    /// Why the model `id` isn't seen on its page.
+    fn why_unseen(&self, id: AssetId) -> String {
+        let is_there = |library: &Library| library.get(&id).is_some();
+        if !self.library.as_ref().is_some_and(is_there) {
+            return "Its file is gone from the project. Put it back, or close this tab."
+                .to_string();
+        }
+        self.models.wrong(id.as_str()).map_or_else(
+            || "Being read…".to_string(),
+            |why| format!("It can't be read. {why}"),
+        )
     }
 
     /// Has every one of the model in front seen as it is now.
@@ -372,10 +385,7 @@ impl Editor {
         }
         let page = &mut self.model_page;
         let (Some(about), Some(open)) = (self.models.about(id.as_str()), page.files.front()) else {
-            let words = match self.models.wrong(id.as_str()) {
-                Some(why) => format!("It can't be read. {why}"),
-                None => "Being read…".to_string(),
-            };
+            let words = self.why_unseen(id);
             frame::empty_note(ui, area, &words);
             return;
         };

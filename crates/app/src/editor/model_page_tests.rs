@@ -197,3 +197,28 @@ fn it_has_another_files_animations_till_thats_gone() {
     assert_eq!(names(&editor), ["Walk"]);
     let _ = std::fs::remove_dir_all(&base);
 }
+
+#[test]
+fn a_model_whose_file_is_gone_says_so_on_its_page() {
+    let (mut editor, base) = page("gone");
+    let ctx = egui::Context::default();
+    let id = editor.model_page.seen().unwrap();
+    assert_eq!(editor.why_unseen(id), "Being read…");
+    let wait = |editor: &mut Editor, there: bool| {
+        for _ in 0..500 {
+            editor.keep_models(&ctx);
+            if editor.models.about(id.as_str()).is_some() == there {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        false
+    };
+    assert!(wait(&mut editor, true));
+    std::fs::remove_file(base.join("Yard").join("two.obj")).unwrap();
+    editor.library.as_mut().unwrap().rescan();
+    assert!(wait(&mut editor, false));
+    let said = editor.why_unseen(id);
+    assert!(said.contains("gone from the project"), "{said}");
+    let _ = std::fs::remove_dir_all(&base);
+}
