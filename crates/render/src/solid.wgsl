@@ -2,7 +2,8 @@
 
 struct World {
     clip: mat4x4<f32>,
-    // From the world to the sun's own picture of it.
+    // From the world to something else's picture of it: the sun's, a lamp's or the
+    // eye's own.
     sun_clip: mat4x4<f32>,
     // The eye's place; and 1 if it's a flat view.
     eye: vec4<f32>,
@@ -11,7 +12,7 @@ struct World {
     right: vec4<f32>,
     up: vec4<f32>,
     ahead: vec4<f32>,
-    // Towards the sun; and how big one of its picture's dots is, in units.
+    // Towards the sun.
     sun_way: vec4<f32>,
     sun: vec4<f32>,
     // The sky straight up and at its foot, as they're written; and the light
@@ -19,8 +20,7 @@ struct World {
     top: vec4<f32>,
     foot: vec4<f32>,
     ground: vec4<f32>,
-    // Where fog begins and is thickest, whether there's any, and how much a
-    // dot of the sun's picture is of all of it.
+    // Where fog begins and is thickest, and whether there's any.
     fog: vec4<f32>,
     // How wide a cell of the grid is, how high it lies and how far it goes;
     // and the colours of its lines through the middle.
@@ -35,6 +35,18 @@ struct World {
     // place in the world to how far in the room it is, 1 at its sides.
     dry_count: vec4<f32>,
     dry: array<vec4<f32>, 24>,
+    // The right and up of the sun's pictures; how many there are, how much of all of
+    // them one is, across and down, and a dot of one.
+    suns_right: vec4<f32>,
+    suns_up: vec4<f32>,
+    suns: vec4<f32>,
+    // Of each: how far off its middle is, one over how far it reaches, and how big a
+    // dot is; and how near it is for how far along, what's added, and its corner.
+    sun_lies: array<vec4<f32>, 4>,
+    sun_deep: array<vec4<f32>, 4>,
+    // How dark corners are, how much of the picture's size the one of them is, and
+    // what takes a depth to how far ahead it is.
+    corners: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> world: World;
@@ -72,6 +84,9 @@ struct Lamps {
 // across, down and away.
 @group(1) @binding(3) var<uniform> cells: array<vec4<u32>, 3456>;
 @group(1) @binding(4) var lamp_shadows: texture_depth_2d;
+// How far off what's seen is, and how open it is there: half as big as the picture.
+@group(1) @binding(5) var far_off: texture_depth_2d;
+@group(1) @binding(6) var opened: texture_2d<f32>;
 const CELLS = vec3<f32>(16.0, 9.0, 24.0);
 
 struct Skin {
@@ -118,7 +133,8 @@ struct Solid {
 
 struct Seen {
     @builtin(position) clip: vec4<f32>,
-    @location(0) at: vec3<f32>,
+    // Never past the edge of what it's on, where it'd be inside what's beside it.
+    @location(0) @interpolate(perspective, centroid) at: vec3<f32>,
     @location(1) out: vec3<f32>,
     @location(2) colour: vec4<f32>,
     @location(3) on: vec2<f32>,
@@ -281,23 +297,83 @@ fn sky(way: vec3<f32>) -> vec3<f32> {
     return select(world.foot.rgb, up, h > 0.0);
 }
 
-// How much of the sun gets to `at`, whose side is turned `out`: 0 to 1.
-fn sunlit(at: vec3<f32>, out: vec3<f32>) -> f32 {
-    // A little off the side, so it doesn't shade itself.
-    let p = world.sun_clip * vec4(at + out * world.sun_way.w * 2.5, 1.0);
-    let uv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
-    let dot_size = world.fog.w;
+// How much of the sun gets to `at`, whose side is turned `out`, by its picture `n`;
+// and how near that picture's edge it is, 1 being there.
+fn sunlit_in(n: i32, at: vec3<f32>, out: vec3<f32>) -> vec2<f32> {
+    let lies = world.sun_lies[n];
+    let deep = world.sun_deep[n];
+    // A little off the side, so it doesn't shade itself: more, the flatter light
+    // falls along it.
+    let flat = 1.0 - clamp(dot(out, world.sun_way.xyz), 0.0, 1.0);
+    let p = at + out * lies.w * (1.0 + 2.0 * flat) + world.sun_way.xyz * lies.w;
+    let on = vec2(dot(world.suns_right.xyz, p) + lies.x, dot(world.suns_up.xyz, p) + lies.y) * lies.z;
+    let edge = max(abs(on.x), abs(on.y));
+    if edge >= 1.0 {
+        return vec2(1.0, edge);
+    }
+    let near = -dot(world.sun_way.xyz, p) * deep.x + deep.y;
+    let own = (on * vec2(0.5, -0.5) + 0.5);
+    let dot_size = world.suns.w;
     var lit = 0.0;
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
-            let by = vec2(f32(x), f32(y)) * dot_size;
-            lit += textureSampleCompareLevel(shadow, shadow_reader, uv + by, p.z);
+            let by = clamp(own + vec2(f32(x), f32(y)) * dot_size, vec2(dot_size), vec2(1.0 - dot_size));
+            lit += textureSampleCompareLevel(shadow, shadow_reader, deep.zw + by * world.suns.yz, near);
         }
     }
-    // Past the edge of the sun's picture there are no shadows, and they fade
-    // out before it.
-    let edge = max(abs(p.x), abs(p.y));
-    return mix(lit / 9.0, 1.0, smoothstep(0.85, 1.0, edge));
+    return vec2(lit / 9.0, edge);
+}
+
+// The same by the sharpest of its pictures it's in, going over into the next at the
+// edge. Past the last there are no shadows.
+fn sunlit(at: vec3<f32>, out: vec3<f32>) -> f32 {
+    let count = i32(world.suns.x);
+    for (var n = 0; n < count; n++) {
+        let one = sunlit_in(n, at, out);
+        if one.y >= 1.0 {
+            continue;
+        }
+        let over = smoothstep(0.85, 0.98, one.y);
+        if over <= 0.0 {
+            return one.x;
+        }
+        var next = 1.0;
+        if n + 1 < count {
+            next = sunlit_in(n + 1, at, out).x;
+        }
+        return mix(one.x, next, over);
+    }
+    return 1.0;
+}
+
+// How much of the light from all round gets to what's seen at a dot, that's at `at`.
+fn open_at(clip: vec2<f32>, at: vec3<f32>) -> f32 {
+    if world.corners.x <= 0.0 {
+        return 1.0;
+    }
+    let ahead = dot(at - world.eye.xyz, world.ahead.xyz);
+    let near = 0.05 * abs(ahead) + 0.02 + 3.0 * fwidth(ahead);
+    let on = clip * world.corners.yz - 0.5;
+    let low = floor(on);
+    let by = on - low;
+    let most = vec2<i32>(textureDimensions(opened)) - 1;
+    var sum = 0.0;
+    var all = 0.0;
+    for (var n = 0; n < 4; n++) {
+        let step = vec2(n & 1, n >> 1u);
+        let to = clamp(vec2<i32>(low) + step, vec2(0), most);
+        let d = textureLoad(far_off, to, 0);
+        let far = select(world.corners.w / max(d, 1.0e-10), (0.5 - d) * world.corners.w, world.eye.w > 0.0);
+        let beside = mix(1.0 - by, by, vec2<f32>(step));
+        let share = beside.x * beside.y * max(1.0 - abs(far - ahead) / near, 0.0);
+        sum += share * textureLoad(opened, to, 0).r;
+        all += share;
+    }
+    if all < 0.01 {
+        return 1.0;
+    }
+    let open = sum / all;
+    return mix(1.0, open * sqrt(open), world.corners.x);
 }
 
 // Where on the pictures a place is, and how that changes from dot to dot.
@@ -525,7 +601,7 @@ fn seen_in_light(s: Seen, w: Worn, flat_out: vec3<f32>) -> vec3<f32> {
     let colour = w.colour.rgb;
     let out = w.out;
     let feel = w.feel;
-    let open = mix(1.0, feel.r, skin.feel.w);
+    let open = mix(1.0, feel.r, skin.feel.w) * open_at(s.clip.xy, s.at);
     let metal = skin.feel.y * feel.b;
     // Bumps too fine to see one by one make it rougher, not sparkle.
     let by_x = dpdx(out);

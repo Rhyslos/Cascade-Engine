@@ -15,6 +15,15 @@ pub enum Width {
     Flat(f32),
 }
 
+/// How a depth says how far ahead something is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Deep {
+    /// This over it.
+    Near(f32),
+    /// This times how much less than a half it is.
+    Flat(f32),
+}
+
 /// Where the world's seen from.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Eye {
@@ -93,6 +102,20 @@ impl Eye {
 
     fn shape([w, h]: [u32; 2]) -> f32 {
         w.max(1) as f32 / h.max(1) as f32
+    }
+
+    /// How far out the right and the top edge of a picture `size` pixels are, one
+    /// unit ahead: anywhere, seen flat.
+    pub(crate) fn edges(&self, size: [u32; 2]) -> [f32; 2] {
+        self.reach(Self::shape(size))
+    }
+
+    /// What says how far ahead something of a depth is.
+    pub(crate) fn deep(&self) -> Deep {
+        match self.width {
+            Width::Angle(_) => Deep::Near(NEAR),
+            Width::Flat(_) => Deep::Flat(2.0 * FLAT),
+        }
     }
 
     /// What takes a point of the world to the graphics card's own places in a

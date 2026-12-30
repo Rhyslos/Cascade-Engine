@@ -287,24 +287,26 @@ impl Editor {
     }
 }
 
-/// A row with a share on a slider, and its number.
-pub(super) fn slid(ui: &mut Ui, label: &str, value: &mut f32, most: f64) {
+/// A row with a share on a slider, and its number: what was done to either.
+pub(super) fn slid(ui: &mut Ui, label: &str, value: &mut f32, most: f64) -> egui::Response {
     fields::row(ui, label, |ui| {
         let width = fields::share_of(ui, 3);
         let room = vec2(ui.available_width() - width - size::GAP, size::FIELD_H);
         let mut wide = f64::from(*value);
-        ui.allocate_ui(room, |ui| {
-            if fields::slider(ui, label, &mut wide, 0.0, most).changed() {
+        let slides = ui.allocate_ui(room, |ui| {
+            let slides = fields::slider(ui, label, &mut wide, 0.0, most);
+            if slides.changed() {
                 *value = ((wide * 100.0).round() / 100.0) as f32;
             }
+            slides
         });
         let number = Number {
             range: 0.0..=most,
             speed: 0.01,
             ..Number::default()
         };
-        fields::number_box(ui, label, value, &number, width);
-    });
+        fields::number_box(ui, label, value, &number, width).union(slides.inner)
+    })
 }
 
 /// A row with a colour.

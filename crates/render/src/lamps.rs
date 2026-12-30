@@ -143,7 +143,7 @@ impl Print {
     }
 
     /// The number: never 0, which is for none.
-    fn done(self) -> u64 {
+    pub(crate) fn done(self) -> u64 {
         let [a, b] = self.0;
         Self::mixed(a ^ 0xA076_1D64_78BD_642F, b ^ 0xE703_7ED1_A0B4_28DB).max(1)
     }

@@ -52,14 +52,14 @@ These are built properly, once, before what leans on them.
 
 ### Three: ragdolls, and the physics finished
 
-Steps 25 and 26, as the last layer of the pose: from a skeleton in one press, its limits shown and dragged on the model page; limp all over or an arm alone; staggering from a hit; getting up again, chest up or down, once there's room; hair and tails. ✅ All but the reviews; the page for limbs, hair and tails is as [drawn](design/limbs/description.md). Then the two rounds of reviews. *Ends when:* twenty fall down some stairs and lie still, and the project lead sets one up unaided.
+Steps 25 and 26, as the last layer of the pose: from a skeleton in one press, its limits shown and dragged on the model page; limp all over or an arm alone; staggering from a hit; getting up again, chest up or down, once there's room; hair and tails. ✅ The page for limbs, hair and tails is as [drawn](design/limbs/description.md). Then the two rounds of reviews. ✅ *Ends when:* twenty fall down some stairs and lie still, and the project lead sets one up unaided.
 
 ### Four: light
 
 From the earlier engine's research, and the looks the project lead ranked for it: warm and cosy first, never flat.
 
 1. **The frame:** ✅ lamps, spotlights and their shadows; still to come, a picture kept in more light than a screen shows, which glow and the rest stand on.
-2. **Light with a shape:** from the sky above and the ground below, darker corners, shadows sharp near and reaching far.
+2. **Light with a shape:** from the sky above and the ground below, darker corners, shadows sharp near and reaching far. ✅
 3. **The finished picture:** brightness that settles as eyes do, glow, colours graded.
 4. **Water's own look,** and the insides of broken things.
 

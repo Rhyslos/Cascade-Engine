@@ -1,17 +1,21 @@
 //! Drawing in 3D: solid shapes in the light of a sun, with their shadows, a
 //! sky, fog, a grid lying in the level and a line round what's picked.
 
-use crate::eye::{Eye, V3, Width, along, cross, dot, unit};
+use crate::corners::{Corners, Half};
+use crate::eye::{Deep, Eye, V3, Width, along, dot, unit};
 use crate::lamps::{self, Lamp};
+use crate::suns::{MOST_SUNS, Sheet, Sun, Told};
 use crate::{FORMAT, Target};
 use bytemuck::{Pod, Zeroable};
 
-const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+pub(crate) const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const MASK: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
-/// How far round what's looked at things throw shadows, in units.
-const SHADOWS: f32 = 45.0;
-/// How far towards the sun something may be and still throw one.
-const SUN_FAR: f32 = 400.0;
+/// How many ways the world's seen besides the eye's own: by each picture of a
+/// lamp's, each of the sun's, and the eye once more for how far off things are.
+const OTHER_WORLDS: usize = FROM_THE_EYE + 1;
+/// Which of those are the sun's, from this one on, and which is the eye's.
+const FROM_THE_SUN: usize = lamps::MOST_TILES;
+const FROM_THE_EYE: usize = FROM_THE_SUN + MOST_SUNS;
 
 /// A corner of a shape.
 #[repr(C)]
@@ -215,7 +219,12 @@ pub struct Day {
     pub ground: [f32; 3],
     /// Where fog begins and where it's thickest, in units.
     pub fog: Option<[f32; 2]>,
+    /// How dark it gets where things meet, from 0 to 1.
+    pub corners: f32,
 }
+
+/// How dark corners are, unless a level says.
+pub const CORNERS: f32 = 0.6;
 
 impl Default for Day {
     fn default() -> Self {
@@ -227,6 +236,7 @@ impl Default for Day {
             foot: [0.82, 0.88, 0.89],
             ground: [0.62, 0.58, 0.45],
             fog: Some([30.0, 150.0]),
+            corners: CORNERS,
         }
     }
 }
@@ -311,6 +321,8 @@ struct Uniforms {
     behind_under: [f32; 4],
     dry_count: [f32; 4],
     dry: [[f32; 4]; 3 * MOST_DRY],
+    suns: Told,
+    corners: [f32; 4],
 }
 
 #[repr(C)]
@@ -374,6 +386,10 @@ struct Pictures {
     depth: wgpu::TextureView,
     mask: wgpu::TextureView,
     outlined: wgpu::BindGroup,
+    /// How far off things are and how dark their corners, half as big.
+    half: Half,
+    /// The shadows, the lamps and those.
+    lit_by: wgpu::BindGroup,
 }
 
 /// Neighbours in the list drawn together: a shape in a skin, and which of the
@@ -409,8 +425,8 @@ struct Hooks {
     picture: wgpu::Texture,
     /// The world, and them.
     group: wgpu::BindGroup,
-    /// The same for each picture a lamp has, of the world as that sees it.
-    of_lamps: Vec<wgpu::BindGroup>,
+    /// The same for each other way it's seen.
+    others: Vec<wgpu::BindGroup>,
 }
 
 /// What the card needs to draw in 3D, made once.
@@ -431,10 +447,15 @@ pub struct Solids {
     hooks: Hooks,
     outline_layout: wgpu::BindGroupLayout,
     outline_colour: wgpu::Buffer,
+    shadow_layout: wgpu::BindGroupLayout,
+    shadow_reader: wgpu::Sampler,
+    /// The sun's pictures, all on one, how they lie there, and what each is of.
     shadow_view: wgpu::TextureView,
-    shadow_group: wgpu::BindGroup,
-    /// How many dots the sun's picture is, each way.
-    shadow_dots: u32,
+    sheet: Sheet,
+    sun_kept: [Option<([[f32; 4]; 4], u64)>; MOST_SUNS],
+    corners: Corners,
+    /// Corners are never darker: there's no graphics card to spare for them.
+    no_corners: bool,
     /// The lamps, and which light which part of the picture.
     lamps: [wgpu::Buffer; 2],
     /// Those what's drawn is lit by.
@@ -444,8 +465,8 @@ pub struct Solids {
     lamp_view: wgpu::TextureView,
     lamp_dots: u32,
     kept: lamps::Kept,
-    /// The world as each of those sees it.
-    lamp_worlds: Vec<wgpu::Buffer>,
+    /// The world as it's seen each other way.
+    other_worlds: Vec<wgpu::Buffer>,
     /// Has a picture be of nothing again.
     wipe: wgpu::RenderPipeline,
     meshes: Vec<Option<Loaded>>,
@@ -462,9 +483,10 @@ pub struct Solids {
     ready_ms: f64,
     /// How many of the lamps' pictures were drawn again for it.
     lamps_again: usize,
+    suns_again: usize,
 }
 
-fn texture(
+pub(crate) fn texture(
     device: &wgpu::Device,
     label: &str,
     size: [u32; 2],
@@ -492,6 +514,16 @@ fn texture(
             view_formats: &[],
         })
         .create_view(&wgpu::TextureViewDescriptor::default())
+}
+
+/// Room for `size` bytes that a drawing program reads.
+pub(crate) fn buffer(device: &wgpu::Device, label: &str, size: u64) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(label),
+        size,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
 }
 
 fn entry(binding: u32, ty: wgpu::BindingType) -> wgpu::BindGroupLayoutEntry {
@@ -703,7 +735,7 @@ fn instance_room(device: &wgpu::Device, count: usize) -> wgpu::Buffer {
 fn hooks_room(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
-    (world, of_lamps): (&wgpu::Buffer, &[wgpu::Buffer]),
+    (world, others): (&wgpu::Buffer, &[wgpu::Buffer]),
     rows: u32,
 ) -> Hooks {
     let picture = device.create_texture(&wgpu::TextureDescriptor {
@@ -737,10 +769,10 @@ fn hooks_room(
             ],
         })
     };
-    let of_lamps = of_lamps.iter().map(&group).collect();
+    let others = others.iter().map(&group).collect();
     Hooks {
         group: group(world),
-        of_lamps,
+        others,
         picture,
     }
 }
@@ -812,7 +844,7 @@ impl Solids {
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, without_a_card: bool) -> Self {
         let samples = if without_a_card { 1 } else { 4 };
         let most = device.limits().max_texture_dimension_2d;
-        let shadow_dots = (if without_a_card { 1024 } else { 4096 }).min(most);
+        let sheet = Sheet::new(without_a_card, most);
         let shader = device.create_shader_module(wgpu::include_wgsl!("solid.wgsl"));
         let layout_of = |label, entries: &[wgpu::BindGroupLayoutEntry]| {
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -833,6 +865,8 @@ impl Solids {
                 entry(2, UNIFORM),
                 entry(3, UNIFORM),
                 entry(4, read_as(wgpu::TextureSampleType::Depth)),
+                entry(5, read_as(wgpu::TextureSampleType::Depth)),
+                entry(6, numbers),
             ],
         );
         let mask = read_as(wgpu::TextureSampleType::Float { filterable: false });
@@ -933,16 +967,9 @@ impl Solids {
         ];
         let over = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
         use wgpu::CompareFunction::{Always, Greater, GreaterEqual};
-        let buffer = |label, size| {
-            device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(label),
-                size,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            })
-        };
+        let buffer = |label, size| buffer(device, label, size);
         let world = buffer("3D world", std::mem::size_of::<Uniforms>() as u64);
-        let shadow_view = texture(device, "shadows", [shadow_dots; 2], 1, DEPTH);
+        let shadow_view = texture(device, "shadows", sheet.size(), 1, DEPTH);
         let lamp_dots = if without_a_card { 128 } else { 512 };
         let lamp_wide = lamps::Kept::wide(lamp_dots);
         let lamp_view = texture(device, "lamps' shadows", [lamp_wide; 2], 1, DEPTH);
@@ -951,8 +978,13 @@ impl Solids {
             buffer("lamps", lamps_size),
             buffer("lamps' cells", cells_size),
         ];
-        let lamp_worlds: Vec<wgpu::Buffer> = (0..lamps::MOST_TILES)
-            .map(|_| buffer("a lamp's world", std::mem::size_of::<Uniforms>() as u64))
+        let other_worlds: Vec<wgpu::Buffer> = (0..OTHER_WORLDS)
+            .map(|_| {
+                buffer(
+                    "3D world, seen otherwise",
+                    std::mem::size_of::<Uniforms>() as u64,
+                )
+            })
             .collect();
         let compares = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("shadows"),
@@ -1047,51 +1079,31 @@ impl Solids {
                 1,
             ),
             wipe: program("wipe", &[], "vs_all", None, &[], Some((true, Always)), 1),
-            hooks: hooks_room(device, &world_layout, (&world, &lamp_worlds), 1),
+            hooks: hooks_room(device, &world_layout, (&world, &other_worlds), 1),
             world_layout,
             world,
             outline_colour: buffer("outline", 16),
             outline_layout,
-            shadow_group: device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("shadows"),
-                layout: &shadow_layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(&shadow_view),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::Sampler(&compares),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: lamp_buffers[0].as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: lamp_buffers[1].as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 4,
-                        resource: wgpu::BindingResource::TextureView(&lamp_view),
-                    },
-                ],
-            }),
             lamps: lamp_buffers,
             lit: Vec::new(),
             lamp_view,
             lamp_dots,
             kept: lamps::Kept::default(),
-            lamp_worlds,
+            other_worlds,
+            shadow_layout,
+            shadow_reader: compares,
             shadow_view,
-            shadow_dots,
+            sheet,
+            sun_kept: [None; MOST_SUNS],
+            corners: Corners::new(device),
+            no_corners: without_a_card,
             meshes: Vec::new(),
             named: 0,
             instances: instance_room(device, 64),
             pictures: None,
             ready_ms: 0.0,
             lamps_again: 0,
+            suns_again: 0,
             skin_layout,
             skins: Vec::new(),
             plain: false,
@@ -1301,6 +1313,11 @@ impl Solids {
         self.lamps_again
     }
 
+    /// The same of the sun's.
+    pub fn suns_again(&self) -> usize {
+        self.suns_again
+    }
+
     /// The ball round `solid` where it stands, bent as `hooks` have it.
     fn ball(&self, solid: &Solid, hooks: &[Rows]) -> Option<(V3, f32)> {
         let loaded = self.meshes.get(solid.mesh.0)?.as_ref()?;
@@ -1336,7 +1353,7 @@ impl Solids {
             self.hooks = hooks_room(
                 device,
                 &self.world_layout,
-                (&self.world, &self.lamp_worlds),
+                (&self.world, &self.other_worlds),
                 room,
             );
         }
@@ -1377,7 +1394,9 @@ impl Solids {
         self.plain = scene.plain;
         let mut kept = std::mem::take(&mut self.kept);
         let size = target.size();
-        let sun = Sun::over(scene, self.shadow_dots);
+        let edges = scene.eye.edges(size);
+        let suns = Sun::all(&scene.eye, edges, scene.day.to_sun, self.sheet);
+        let has_corners = scene.day.corners > 0.0 && !self.no_corners;
         let sides = sides(&scene.eye, size);
         let (balls, alike) = self.sorted(solids, hooks);
         let mut list: Vec<Instance> = Vec::with_capacity(balls.len());
@@ -1397,7 +1416,6 @@ impl Solids {
         };
         let of = |ball: &Ball| &solids[ball.of as usize];
         let seen = runs(&is_seen, false);
-        let shading = runs(&|ball| sun.meets(ball) && of(ball).shades, false);
         let picked = if solids.iter().any(|s| s.picked) {
             runs(&|ball| of(ball).picked && is_seen(ball), true)
         } else {
@@ -1419,6 +1437,54 @@ impl Solids {
                 (look_of(solid), n..n + 1)
             })
             .collect();
+
+        // What each picture of the sun's shows, drawn again only if that's changed.
+        let has_sun = scene.day.sun_bright > 0.0;
+        let suns = if has_sun { &suns[..] } else { &[] };
+        let mut by_sun: Vec<(usize, Vec<Run>)> = Vec::new();
+        for (n, sun) in suns.iter().enumerate() {
+            let clip = sun.to_clip();
+            let from = list.len();
+            // One that sees elsewhere than it did is drawn whatever's there: what it's
+            // of is found out once it stays.
+            let was = self.sun_kept[n].filter(|(was, _)| *was == clip);
+            let mut print = was.map(|_| lamps::Print::default());
+            let mut runs: Vec<Run> = Vec::new();
+            for own in alike.iter().filter(|own| !own.is_clear) {
+                let start = list.len() as u32;
+                for ball in &balls[own.all.clone()] {
+                    let solid = of(ball);
+                    if !solid.shades || !sun.meets(ball.at, ball.round) {
+                        continue;
+                    }
+                    let instance = Instance::of(solid);
+                    if let Some(print) = &mut print {
+                        self.add_to(print, &instance, solid, hooks);
+                    }
+                    list.push(instance);
+                }
+                let run = (own.look, start..list.len() as u32);
+                if !run.1.is_empty() {
+                    if let Some(print) = &mut print {
+                        print.add(bytemuck::cast_slice(&self.names_of(&run)));
+                    }
+                    runs.push(run);
+                }
+            }
+            let now = print.map_or(0, lamps::Print::done);
+            if now != 0 && was.is_some_and(|(_, was)| was == now) {
+                list.truncate(from);
+                continue;
+            }
+            self.sun_kept[n] = Some((clip, now));
+            self.see_otherwise(queue, FROM_THE_SUN + n, clip);
+            by_sun.push((n, runs));
+        }
+        self.suns_again = by_sun.len();
+        if has_corners {
+            self.see_otherwise(queue, FROM_THE_EYE, scene.eye.to_clip(size));
+            self.corners.ready(queue, &scene.eye, size);
+        }
 
         // What each lamp sees, drawn again only where that's changed.
         let dots = self.lamp_dots;
@@ -1450,15 +1516,7 @@ impl Solids {
                             continue;
                         }
                         let instance = Instance::of(solid);
-                        // Which hooks it starts at makes no difference, what those
-                        // say does.
-                        print.add(bytemuck::bytes_of(&Instance {
-                            hooks: 0,
-                            ..instance
-                        }));
-                        if let Some(rows) = self.hooks_of(solid, hooks) {
-                            print.add(bytemuck::cast_slice(rows));
-                        }
+                        self.add_to(&mut print, &instance, solid, hooks);
                         list.push(instance);
                     }
                     let run = (own.look, start as u32..list.len() as u32);
@@ -1468,11 +1526,7 @@ impl Solids {
                     }
                 }
                 if kept.is_old(tile.n, print) {
-                    let world = Uniforms {
-                        sun_clip: tile.clip,
-                        ..Uniforms::zeroed()
-                    };
-                    queue.write_buffer(&self.lamp_worlds[tile.n], 0, bytemuck::bytes_of(&world));
+                    self.see_otherwise(queue, tile.n, tile.clip);
                     round_lamps.push((tile.n, runs));
                 } else {
                     list.truncate(from);
@@ -1492,10 +1546,11 @@ impl Solids {
             queue.write_buffer(&self.instances, 0, bytes);
         }
         self.put_hooks(device, queue, hooks);
+        let told = Told::of(suns, self.sheet);
         queue.write_buffer(
             &self.world,
             0,
-            bytemuck::bytes_of(&uniforms(scene, &sun, size)),
+            bytemuck::bytes_of(&uniforms(scene, told, has_corners, size)),
         );
         self.ready_ms = start.elapsed().as_secs_f64() * 1.0e3;
         let ([r, g, b], wide) = scene.outline;
@@ -1529,60 +1584,99 @@ impl Solids {
                 },
             })
         };
-        let mut pass_over =
-            |label, colours: &[_], depth, draw: &dyn Fn(&mut wgpu::RenderPass<'_>)| {
-                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some(label),
-                    color_attachments: colours,
-                    depth_stencil_attachment: depth,
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                pass.set_bind_group(0, &self.hooks.group, &[]);
-                draw(&mut pass);
-            };
+        let pass_over = |encoder: &mut wgpu::CommandEncoder,
+                         label,
+                         colours: &[_],
+                         depth,
+                         draw: &dyn Fn(&mut wgpu::RenderPass<'_>)| {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some(label),
+                color_attachments: colours,
+                depth_stencil_attachment: depth,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_bind_group(0, &self.hooks.group, &[]);
+            draw(&mut pass);
+        };
         let clear = wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT);
-        pass_over(
-            "shadows",
-            &[],
-            Some(depth(&self.shadow_view, wgpu::StoreOp::Store)),
-            &|pass| {
-                self.draw_worn(pass, &shading, 1, |worn| {
-                    &self.shadow[usize::from(worn.is_cut)]
-                });
-            },
-        );
-        if !round_lamps.is_empty() {
-            let mut attachment = depth(&self.lamp_view, wgpu::StoreOp::Store);
+        // What's in a part of a picture that's shared, wiped and drawn again.
+        let part = |view| {
+            let mut attachment = depth(view, wgpu::StoreOp::Store);
             attachment.depth_ops = Some(wgpu::Operations {
                 load: wgpu::LoadOp::Load,
                 store: wgpu::StoreOp::Store,
             });
-            pass_over("lamps' shadows", &[], Some(attachment), &|pass| {
-                for (n, runs) in &round_lamps {
-                    let [x, y] = lamps::Kept::corner(*n, dots);
-                    pass.set_viewport(x as f32, y as f32, dots as f32, dots as f32, 0.0, 1.0);
-                    pass.set_scissor_rect(x, y, dots, dots);
-                    pass.set_pipeline(&self.wipe);
-                    pass.draw(0..3, 0..1);
-                    pass.set_bind_group(0, &self.hooks.of_lamps[*n], &[]);
-                    self.draw_worn(pass, runs, 1, |worn| &self.shadow[usize::from(worn.is_cut)]);
-                }
+            Some(attachment)
+        };
+        let again = |pass: &mut wgpu::RenderPass<'_>,
+                     [x, y]: [u32; 2],
+                     wide: u32,
+                     of: usize,
+                     runs: &[Run]| {
+            pass.set_viewport(x as f32, y as f32, wide as f32, wide as f32, 0.0, 1.0);
+            pass.set_scissor_rect(x, y, wide, wide);
+            pass.set_pipeline(&self.wipe);
+            pass.draw(0..3, 0..1);
+            pass.set_bind_group(0, &self.hooks.others[of], &[]);
+            self.draw_worn(pass, runs, 1, |worn| &self.shadow[usize::from(worn.is_cut)]);
+        };
+        if !by_sun.is_empty() {
+            pass_over(
+                &mut encoder,
+                "shadows",
+                &[],
+                part(&self.shadow_view),
+                &|pass| {
+                    for (n, runs) in &by_sun {
+                        again(
+                            pass,
+                            self.sheet.corner(*n),
+                            self.sheet.dots,
+                            FROM_THE_SUN + n,
+                            runs,
+                        );
+                    }
+                },
+            );
+        }
+        if !round_lamps.is_empty() {
+            pass_over(
+                &mut encoder,
+                "lamps' shadows",
+                &[],
+                part(&self.lamp_view),
+                &|pass| {
+                    for (n, runs) in &round_lamps {
+                        again(pass, lamps::Kept::corner(*n, dots), dots, *n, runs);
+                    }
+                },
+            );
+        }
+        if has_corners {
+            let far = depth(&pictures.half.depth, wgpu::StoreOp::Store);
+            pass_over(&mut encoder, "how far off", &[], Some(far), &|pass| {
+                pass.set_bind_group(0, &self.hooks.others[FROM_THE_EYE], &[]);
+                self.draw_worn(pass, &seen, 1, |worn| {
+                    &self.shadow[usize::from(worn.is_cut)]
+                });
             });
+            self.corners.draw(&mut encoder, &pictures.half);
         }
         let (into, then) = match &pictures.many {
             Some(many) => (many, Some(target.view())),
             None => (target.view(), None),
         };
         pass_over(
+            &mut encoder,
             "3D",
             &[colour(into, then, clear)],
             Some(depth(&pictures.depth, wgpu::StoreOp::Discard)),
             &|pass| {
                 pass.set_pipeline(&self.sky);
                 pass.draw(0..3, 0..1);
-                pass.set_bind_group(1, &self.shadow_group, &[]);
+                pass.set_bind_group(1, &pictures.lit_by, &[]);
                 let solid = |worn: &Worn| {
                     let how = if worn.is_clear {
                         2
@@ -1596,12 +1690,13 @@ impl Solids {
                     pass.set_pipeline(&self.grid);
                     pass.draw(0..4, 0..1);
                 }
-                pass.set_bind_group(1, &self.shadow_group, &[]);
+                pass.set_bind_group(1, &pictures.lit_by, &[]);
                 self.draw_worn(pass, &through, 2, solid);
             },
         );
         if !picked.is_empty() && wide > 0.0 {
             pass_over(
+                &mut encoder,
                 "picked",
                 &[colour(&pictures.mask, None, clear)],
                 None,
@@ -1614,6 +1709,7 @@ impl Solids {
             );
             let load = wgpu::LoadOp::Load;
             pass_over(
+                &mut encoder,
                 "outline",
                 &[colour(target.view(), None, load)],
                 None,
@@ -1712,6 +1808,28 @@ impl Solids {
         (balls, alike)
     }
 
+    /// The world as something else than the eye sees it is what `clip` makes of it:
+    /// `which` of those there are.
+    fn see_otherwise(&self, queue: &wgpu::Queue, which: usize, clip: [[f32; 4]; 4]) {
+        let world = Uniforms {
+            sun_clip: clip,
+            ..Uniforms::zeroed()
+        };
+        queue.write_buffer(&self.other_worlds[which], 0, bytemuck::bytes_of(&world));
+    }
+
+    /// `solid`, drawn as `instance`, is in the picture `print` is of.
+    fn add_to(&self, print: &mut lamps::Print, instance: &Instance, solid: &Solid, hooks: &[Rows]) {
+        // Which hooks it starts at makes no difference, what those say does.
+        print.add(bytemuck::bytes_of(&Instance {
+            hooks: 0,
+            ..*instance
+        }));
+        if let Some(rows) = self.hooks_of(solid, hooks) {
+            print.add(bytemuck::cast_slice(rows));
+        }
+    }
+
     /// The names of the shape and the skin of `run`, and how many it has.
     fn names_of(&self, run: &Run) -> [u64; 3] {
         let ((mesh, ..), range) = run;
@@ -1757,7 +1875,29 @@ impl Solids {
 
     fn pictures_for(&self, device: &wgpu::Device, size: [u32; 2]) -> Pictures {
         let mask = texture(device, "picked", size, 1, MASK);
+        let half = self.corners.half(device, size);
+        let seen = wgpu::BindingResource::TextureView;
+        let lit_by = [
+            seen(&self.shadow_view),
+            wgpu::BindingResource::Sampler(&self.shadow_reader),
+            self.lamps[0].as_entire_binding(),
+            self.lamps[1].as_entire_binding(),
+            seen(&self.lamp_view),
+            seen(&half.depth),
+            seen(&half.open),
+        ];
+        let entries: Vec<wgpu::BindGroupEntry<'_>> = (0..)
+            .zip(lit_by)
+            .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
+            .collect();
+        let lit_by = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("shadows"),
+            layout: &self.shadow_layout,
+            entries: &entries,
+        });
         Pictures {
+            half,
+            lit_by,
             size,
             many: (self.samples > 1)
                 .then(|| texture(device, "3D, smooth", size, self.samples, FORMAT)),
@@ -1795,7 +1935,7 @@ fn is_within(sides: &[(V3, f32)], ball: &Ball) -> bool {
 /// What tells whether something changes a picture at all, before it's worked out.
 pub struct Shows<'a> {
     sides: Vec<(V3, f32)>,
-    sun: Sun,
+    suns: Vec<Sun>,
     lamps: &'a [Lamp],
 }
 
@@ -1804,8 +1944,12 @@ impl<'a> Shows<'a> {
     pub fn over(scene: &Scene, size: [u32; 2], lamps: &'a [Lamp]) -> Self {
         Self {
             sides: sides(&scene.eye, size),
-            // Its dots only move it by less than one of them.
-            sun: Sun::over(scene, 1024),
+            suns: Sun::all(
+                &scene.eye,
+                scene.eye.edges(size),
+                scene.day.to_sun,
+                Sheet::new(false, u32::MAX),
+            ),
             lamps,
         }
     }
@@ -1815,83 +1959,9 @@ impl<'a> Shows<'a> {
     pub fn may_show(&self, at: V3, round: f32) -> bool {
         let ball = Ball { of: 0, at, round };
         let near = |lamp: &Lamp| lamp.shades && lamp.reaches(at, round);
-        is_within(&self.sides, &ball) || self.sun.meets(&ball) || self.lamps.iter().any(near)
-    }
-}
-
-/// The sun's own picture of the level, which shadows are read from.
-struct Sun {
-    /// Its right, up, and the way its light goes.
-    ways: [V3; 3],
-    middle: V3,
-    /// How far it sees to each side.
-    reach: f32,
-    /// How big a dot of it is, in units.
-    dot: f32,
-}
-
-impl Sun {
-    /// One seeing what `scene` looks at, in a picture `dots` wide.
-    fn over(scene: &Scene, dots: u32) -> Self {
-        let to_sun = unit(scene.day.to_sun, [0.0, 1.0, 0.0]);
-        let forward = to_sun.map(|n| -n);
-        let level = if to_sun[1].abs() > 0.99 {
-            [0.0, 0.0, 1.0]
-        } else {
-            [0.0, 1.0, 0.0]
-        };
-        let side = unit(cross(level, forward), [1.0, 0.0, 0.0]);
-        let ways = [side, cross(forward, side), forward];
-        let eye = scene.eye;
-        let reach = match eye.width {
-            Width::Angle(_) => SHADOWS,
-            Width::Flat(units) => SHADOWS.max(units * 1.5),
-        };
-        let ahead = match eye.width {
-            Width::Angle(_) => reach * 0.7,
-            Width::Flat(_) => 0.0,
-        };
-        let looked = along(eye.at, eye.ways[2], ahead);
-        // Moved by whole dots, so edges don't swim as the eye goes.
-        let dot_size = 2.0 * reach / dots as f32;
-        let whole = |way: V3| (dot(way, looked) / dot_size).round() * dot_size;
-        let across = along([0.0; 3], ways[0], whole(ways[0]));
-        let middle = along(
-            along(across, ways[1], whole(ways[1])),
-            ways[2],
-            dot(ways[2], looked),
-        );
-        Self {
-            ways,
-            middle,
-            reach,
-            dot: dot_size,
-        }
-    }
-
-    /// Whether the shadow of what's in `ball` may be seen in it.
-    fn meets(&self, ball: &Ball) -> bool {
-        let (at, round) = (ball.at, ball.round);
-        let by = along(at, self.middle, -1.0);
-        dot(self.ways[0], by).abs() < self.reach + round
-            && dot(self.ways[1], by).abs() < self.reach + round
-            && dot(self.ways[2], by).abs() < SUN_FAR + round
-    }
-
-    /// Four columns, near the sun 1 and far 0.
-    fn to_clip(&self) -> [[f32; 4]; 4] {
-        let [r, u, f] = self.ways;
-        let row = |way: V3, by: f32, add: f32| {
-            let [x, y, z] = way.map(|n| n * by);
-            [x, y, z, add - dot(way, self.middle) * by]
-        };
-        let rows = [
-            row(r, 1.0 / self.reach, 0.0),
-            row(u, 1.0 / self.reach, 0.0),
-            row(f, -0.5 / SUN_FAR, 0.5),
-            [0.0, 0.0, 0.0, 1.0],
-        ];
-        [0, 1, 2, 3].map(|c| [0, 1, 2, 3].map(|r| rows[r][c]))
+        is_within(&self.sides, &ball)
+            || self.suns.iter().any(|sun| sun.meets(at, round))
+            || self.lamps.iter().any(near)
     }
 }
 
@@ -1912,7 +1982,9 @@ fn sides(eye: &Eye, size: [u32; 2]) -> Vec<(V3, f32)> {
     found
 }
 
-fn uniforms(scene: &Scene, sun: &Sun, size: [u32; 2]) -> Uniforms {
+/// What the drawing programs know of `scene`, its sun's pictures being as `suns`
+/// says.
+fn uniforms(scene: &Scene, suns: Told, has_corners: bool, size: [u32; 2]) -> Uniforms {
     let Scene { eye, day, .. } = scene;
     let four = |[x, y, z]: V3, w: f32| [x, y, z, w];
     // Where the picture's right and top edges are, one unit ahead.
@@ -1921,6 +1993,7 @@ fn uniforms(scene: &Scene, sun: &Sun, size: [u32; 2]) -> Uniforms {
         Width::Angle(degrees) => (degrees.clamp(1.0, 170.0).to_radians() / 2.0).tan(),
         Width::Flat(_) => 0.0,
     };
+    let half = size.map(|n| n.div_ceil(2));
     let is_flat = matches!(eye.width, Width::Flat(_));
     let fog = day.fog.filter(|_| !is_flat);
     let [begins, thick] = fog.unwrap_or([0.0, 1.0]);
@@ -1933,12 +2006,12 @@ fn uniforms(scene: &Scene, sun: &Sun, size: [u32; 2]) -> Uniforms {
     let [across, forward] = scene.grid.map_or([[0.0; 3]; 2], |g| g.axes);
     Uniforms {
         clip: eye.to_clip(size),
-        sun_clip: sun.to_clip(),
+        sun_clip: [[0.0; 4]; 4],
         eye: four(eye.at, if is_flat { 1.0 } else { 0.0 }),
         right: four(eye.ways[0].map(|n| n * up * w / h), 0.0),
         up: four(eye.ways[1].map(|n| n * up), 0.0),
         ahead: four(eye.ways[2], 0.0),
-        sun_way: four(sun.ways[2].map(|n| -n), sun.dot),
+        sun_way: four(unit(day.to_sun, [0.0, 1.0, 0.0]), 0.0),
         sun: light(day.sun, day.sun_bright),
         top: four(day.top, 1.0),
         foot: four(day.foot, 1.0),
@@ -1947,7 +2020,7 @@ fn uniforms(scene: &Scene, sun: &Sun, size: [u32; 2]) -> Uniforms {
             begins,
             thick.max(begins + 0.1),
             if fog.is_some() { 1.0 } else { 0.0 },
-            sun.dot / (2.0 * sun.reach),
+            0.0,
         ],
         // Lying round what's under the eye, and reaching farther the higher
         // it's seen from.
@@ -1963,6 +2036,19 @@ fn uniforms(scene: &Scene, sun: &Sun, size: [u32; 2]) -> Uniforms {
         behind_under: four(behind.under, 0.0),
         dry_count: [scene.dry.iter().flatten().count() as f32, 0.0, 0.0, 0.0],
         dry: rows_of(&scene.dry),
+        suns,
+        corners: [
+            if has_corners {
+                day.corners.clamp(0.0, 1.0)
+            } else {
+                0.0
+            },
+            half[0].max(1) as f32 / w,
+            half[1].max(1) as f32 / h,
+            match eye.deep() {
+                Deep::Near(all) | Deep::Flat(all) => all,
+            },
+        ],
     }
 }
 

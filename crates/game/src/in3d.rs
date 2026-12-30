@@ -951,6 +951,16 @@ pub struct Sun3 {
     /// How far off fog begins, in units, if there's any.
     #[serde(with = "crate::short", skip_serializing_if = "Option::is_none")]
     pub fog: Option<f32>,
+    /// How dark it gets where things meet, from 0 to 1.
+    #[serde(with = "crate::short", skip_serializing_if = "is_usual_corners")]
+    pub corners: f32,
+}
+
+/// How dark corners are, unless a level says.
+const CORNERS: f32 = 0.6;
+
+fn is_usual_corners(corners: &f32) -> bool {
+    *corners == CORNERS
 }
 
 impl Default for Sun3 {
@@ -961,6 +971,7 @@ impl Default for Sun3 {
             sky: [0.27, 0.39, 0.54],
             foot: [0.60, 0.66, 0.71],
             fog: Some(40.0),
+            corners: CORNERS,
         }
     }
 }
@@ -1330,6 +1341,9 @@ pub fn problem(is: &In3d) -> Option<String> {
         }
         if !(0.0..=20.0).contains(&sun.bright) {
             return Some("the sun is from 0 to 20 bright".into());
+        }
+        if !(0.0..=1.0).contains(&sun.corners) {
+            return Some("how dark corners are goes from 0 to 1".into());
         }
         if sun.fog.is_some_and(|v| !(0.0..=FARTHEST).contains(&v)) {
             return Some("fog begins 0 units away or more".into());
