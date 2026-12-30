@@ -197,6 +197,37 @@ fn a_lamp_keeps_its_shadows_till_something_moves() {
 }
 
 #[test]
+fn a_shape_made_anew_throws_its_own_shadow() {
+    let Some(mut room) = Room::new() else {
+        return;
+    };
+    let post = {
+        let (device, queue) = (&room.device, &room.queue);
+        room.solids.add_mesh(device, queue, &box_mesh([255; 4]))
+    };
+    let post = post.unwrap();
+    room.all[1].mesh = post;
+    let one = vec![lamp([0.0, 1.0, 0.0])];
+    let lit = room.draw(one.clone());
+    let behind = [2.5, 0.0, 0.0];
+    assert!(room.there(&lit, behind)[0] < 20);
+    // As ground that's dug is: taken off the card, and another put there.
+    room.solids.forget(post);
+    let mut low = box_mesh([255; 4]);
+    for corner in &mut low.corners {
+        corner.at[1] *= 0.02;
+    }
+    let low = {
+        let (device, queue) = (&room.device, &room.queue);
+        room.solids.add_mesh(device, queue, &low)
+    };
+    room.all[1].mesh = low.unwrap();
+    let lit = room.draw(one);
+    let now = room.there(&lit, behind);
+    assert!(now[0] > 80, "{now:?}");
+}
+
+#[test]
 fn every_cell_a_lamps_ball_is_in_knows_it() {
     let eye = Eye::looking([1.0, 2.0, 3.0], 30.0, -10.0, Width::Angle(70.0));
     let own = Lamp {

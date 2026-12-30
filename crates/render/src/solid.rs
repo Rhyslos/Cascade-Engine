@@ -153,6 +153,8 @@ pub struct SkinId(usize);
 /// A skin as it's kept there.
 #[derive(Debug)]
 struct Worn {
+    /// Which of all ever made it is: another in its place is another.
+    made: usize,
     group: wgpu::BindGroup,
     is_cut: bool,
     is_clear: bool,
@@ -349,6 +351,8 @@ impl Instance {
 /// A shape's own room on the card.
 #[derive(Debug)]
 struct Loaded {
+    /// Which of all ever made it is: another in its place is another.
+    made: usize,
     corners: wgpu::Buffer,
     /// What its corners hang on, if it bends.
     holds: Option<wgpu::Buffer>,
@@ -429,6 +433,8 @@ pub struct Solids {
     /// Has a picture be of nothing again.
     wipe: wgpu::RenderPipeline,
     meshes: Vec<Option<Loaded>>,
+    /// How many shapes and skins have ever been put on the card.
+    made: usize,
     skin_layout: wgpu::BindGroupLayout,
     /// The first is plain, for what has none.
     skins: Vec<Option<Worn>>,
@@ -1038,6 +1044,7 @@ impl Solids {
             shadow_view,
             shadow_dots,
             meshes: Vec::new(),
+            made: 0,
             instances: instance_room(device, 64),
             pictures: None,
             ready_ms: 0.0,
@@ -1093,7 +1100,9 @@ impl Solids {
             .zip(std::iter::once(uniform.as_entire_binding()).chain(resources))
             .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
             .collect();
+        self.made += 1;
         let worn = Worn {
+            made: self.made,
             group: device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("a skin"),
                 layout: &self.skin_layout,
@@ -1169,7 +1178,9 @@ impl Solids {
             dot(by, by)
         };
         let round = mesh.corners.iter().map(far).fold(0.0, f32::max).sqrt();
+        self.made += 1;
         let loaded = Loaded {
+            made: self.made,
             corners: buffer(
                 "a shape's corners",
                 bytemuck::cast_slice(&mesh.corners),
@@ -1382,8 +1393,11 @@ impl Solids {
                 }
                 let looks: Vec<[usize; 4]> = runs
                     .iter()
-                    .map(|((mesh, wears, _), range)| {
-                        [mesh.0, wears.map_or(0, |w| w.0 + 1), range.len(), 0]
+                    .map(|(look, range)| {
+                        let mesh = self.meshes.get(look.0.0).and_then(Option::as_ref);
+                        let worn = self.worn(*look).map(|(worn, _)| worn.made);
+                        let mesh = mesh.map_or(0, |mesh| mesh.made);
+                        [mesh, worn.unwrap_or(0), range.len(), 0]
                     })
                     .collect();
                 // Which hooks they start at makes no difference, what those say does.
