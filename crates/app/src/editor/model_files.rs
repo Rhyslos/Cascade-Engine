@@ -224,6 +224,11 @@ fn read(path: &Path, is: &ModelIs, picture: bool, whole: bool) -> Result<Read, S
     let most = model.parts.iter().max_by_key(|part| part.triangles.len());
     let most = most.and_then(|part| model.materials.get(part.material));
     let mostly = most.map_or("", |m| m.name.as_str());
+    let shell = Arc::new(Shell3::new(shell).made_of(mostly));
+    if let Some(most) = is.pieces {
+        // Ready by when something falls as that.
+        shell.cut_soon(most);
+    }
     Ok(Read {
         about: About {
             triangles: model.triangles(),
@@ -237,7 +242,7 @@ fn read(path: &Path, is: &ModelIs, picture: bool, whole: bool) -> Result<Read, S
             missing: model.missing.clone(),
             left_out: model.left_out.clone(),
         },
-        shell: Arc::new(Shell3::new(shell).made_of(mostly)),
+        shell,
         picture,
         whole: whole.then(|| Whole::new(model)),
         beside: beside.asked.into_inner(),

@@ -217,6 +217,33 @@ fn scale_5000_things_that_stand_still_in_3d() {
 
 #[test]
 #[ignore = "the scale check, run at a stage's end"]
+fn scale_500_lifts_moved_by_code_in_3d() {
+    let mut world = World::default();
+    floor(&mut world);
+    crates(&mut world, 1);
+    let lifts: Vec<EntityId> = (0..500)
+        .map(|n| {
+            let at = [(n % 25) as f32 * 4.0, 1.0, (n / 25) as f32 * 4.0 + 60.0];
+            let body = Body3 {
+                moves: Moves::ByHand,
+                ..Body3::default()
+            };
+            thing(&mut world, [2.0, 0.5, 2.0], at, Some(body))
+        })
+        .collect();
+    let mut tick = 0.0;
+    timed("500 lifts moved by code, a tick", 200, || {
+        tick += TICK;
+        for id in &lifts {
+            let is = world.get_mut(*id).unwrap().in3d.as_mut().unwrap();
+            is.position[1] = 1.0 + tick;
+        }
+        world.step_bodies3(TICK);
+    });
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
 fn scale_a_crowd_in_3d() {
     let frame = Frame::default();
     for (many, loose) in [(100, 0), (100, 1_000)] {

@@ -85,10 +85,10 @@ impl World {
                 continue;
             };
             let skeleton = &moves.skeleton;
-            let rest = skeleton.places(&skeleton.rest());
+            let rest = &moves.limbs.rest;
             let pose = self.pose3(model, 0.0);
             let now = pose.map(|pose| skeleton.places(&pose));
-            let now = now.as_ref().unwrap_or(&rest);
+            let now = now.as_ref().unwrap_or(rest);
             for (id, bone) in fastened {
                 // On a bone that's gone it stays where the model is.
                 if let Some(n) = moves.bone(&bone) {
