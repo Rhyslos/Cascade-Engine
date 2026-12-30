@@ -1524,3 +1524,5 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Picking a bone stops an animation that's shown,** and the bar under the stage plays one for it instead, on the spot or walking round. Picking the first bone that sways sets it walking. *Alternative:* it stays as it was until Play is pressed.
 - **Left and right are told alike unless they already differ,** found by where they are, not by their names. *Alternative:* each side by itself unless asked.
 - **What's let fall tips over ahead a little,** as something balanced could sit down on its heels. *Alternative:* it drops straight down.
+- **Corners are 0.6 dark unless a level says,** on its Sky and light card, and only the light from the sky and the ground is kept out of them, never the sun's or a lamp's. *Alternative:* everything darker there, which looks dirty in sunlight.
+- **The sun's shadows end 260 m off,** in four pictures, sharp to 9 m, 30 m and 90 m. With no graphics card there are two smaller ones and no darker corners. *Alternative:* a level says how far.

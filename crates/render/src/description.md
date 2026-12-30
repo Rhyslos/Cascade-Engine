@@ -21,10 +21,12 @@ Draws a level into a picture off screen: sprites seen through a camera, or solid
 | --- | --- |
 | `lib.rs` | The renderer: pictures packed into sheets, and sprites sorted and drawn. |
 | `camera.rs` | The camera: which part of the world shows, dragged and zoomed. |
+| `corners.rs`, `corners.wgsl` | Darker corners in 3D: how much of the light from all round gets to each place seen, worked out at half size from how far off everything is. |
 | `eye.rs` | Seeing in 3D: from where, which way, how wide, and the line under a pixel. |
 | `lamps.rs` | Lamps and spotlights in 3D: which light which part of the picture, and the pictures their shadows are read from, kept till something moves. |
 | `lights.rs`, `lights.wgsl` | Lights added up and laid over the dark. |
 | `pixels.rs` | The game's pixels: its resolution, and how its picture fits a screen. |
-| `solid.rs`, `solid.wgsl` | Drawing in 3D: shapes and their skins (pictures, holes, glass, glow, shine, metal and bumps) in the light of a sun, shadows, sky, fog, the grid, and the line round what's picked. |
+| `solid.rs`, `solid.wgsl` | Drawing in 3D: shapes and their skins (pictures, holes, glass, glow, shine, metal and bumps) in the light of a sun and lamps, shadows, sky, fog, the grid, and the line round what's picked. |
 | `sprite.wgsl` | The graphics card's program for a sprite. |
+| `suns.rs` | The pictures the sun's shadows in 3D are read from: sharp ones near the eye, wider ones far off. |
 | `tests.rs` | The crate's tests, some drawing on the graphics card. |

@@ -1,4 +1,5 @@
 use super::*;
+use crate::eye::cross;
 use crate::tests::{gpu, read};
 
 /// A box one unit each way, standing on its place, in one colour.
@@ -896,4 +897,100 @@ fn a_shape_changed_in_its_place_is_drawn_as_a_new_one_would_be() {
         assert!(drawn(&mut solids, mesh) == drawn(&mut anew, new));
     }
     assert_eq!(solids.change_mesh(&device, &queue, mesh, &nothing), None);
+}
+
+#[test]
+fn where_things_meet_its_darker_and_the_open_floor_is_as_it_was() {
+    let Some((device, queue)) = gpu() else {
+        return;
+    };
+    let mut solids = Solids::new(&device, &queue, false);
+    let mesh = solids
+        .add_mesh(&device, &queue, &box_mesh([140, 140, 140, 255]))
+        .unwrap();
+    let size = SIZE.map(|n| n * 3);
+    let target = Target::new(&device, size);
+    let all = [
+        solid(mesh, [0.0, -1.0, 0.0], [60.0, 1.0, 60.0]),
+        solid(mesh, [0.0; 3], [2.0, 2.0, 2.0]),
+    ];
+    for width in [Width::Angle(60.0), Width::Flat(8.0)] {
+        let mut scene = scene(Eye::looking([0.0, 5.0, -7.0], 0.0, -30.0, width));
+        scene.day.sun_bright = 0.0;
+        let mut seen = |corners| {
+            scene.day.corners = corners;
+            solids.draw(&device, &queue, &target, &scene, &all, &[]);
+            let pixels = read(&device, &queue, &target);
+            [[0.0, 0.0, -1.15], [3.2, 0.0, -1.0]].map(|at| {
+                let (on, _) = scene.eye.to_pixel(at, size).unwrap();
+                i32::from(pixels[(on[1] as usize * size[0] as usize + on[0] as usize) * 4])
+            })
+        };
+        let (without, with) = (seen(0.0), seen(1.0));
+        assert!(
+            with[0] < without[0] - 12,
+            "at its foot: {without:?}, {with:?}"
+        );
+        assert!(
+            with[1] > without[1] - 4,
+            "well off it: {without:?}, {with:?}"
+        );
+    }
+}
+
+#[test]
+fn the_sun_throws_shadows_near_and_far_and_keeps_them_till_something_moves() {
+    let Some((device, queue)) = gpu() else {
+        return;
+    };
+    for without_a_card in [false, true] {
+        let mut solids = Solids::new(&device, &queue, without_a_card);
+        let mesh = solids
+            .add_mesh(&device, &queue, &box_mesh([140, 140, 140, 255]))
+            .unwrap();
+        let target = Target::new(&device, SIZE);
+        let far: &[f32] = if without_a_card {
+            &[4.0, 20.0]
+        } else {
+            &[4.0, 20.0, 60.0, 150.0]
+        };
+        for ahead in far {
+            let mut scene = scene(Eye::looking(
+                [0.0, 0.8 * ahead, -0.6 * ahead],
+                0.0,
+                -53.13,
+                Width::Angle(60.0),
+            ));
+            scene.day.to_sun = [-0.6, 0.8, 0.0];
+            scene.day.corners = 0.0;
+            // As big to the eye wherever it is.
+            let big = ahead / 10.0;
+            let mut all = [
+                solid(mesh, [0.0, -1.0, 0.0], [900.0, 1.0, 900.0]),
+                solid(mesh, [0.0; 3], [big; 3]),
+            ];
+            let mut draws = |all: &[Solid]| {
+                solids.draw(&device, &queue, &target, &scene, all, &[]);
+                let pixels = read(&device, &queue, &target);
+                let there = [-1.0, 1.0].map(|side| {
+                    let (on, _) = scene
+                        .eye
+                        .to_pixel([side * 0.8 * big, 0.0, 0.0], SIZE)
+                        .unwrap();
+                    pixel(&pixels, on)[1]
+                });
+                (there, solids.suns_again())
+            };
+            let ([lit, shaded], _) = draws(&all);
+            assert!(
+                shaded < lit - 25,
+                "{ahead} off: lit {lit}, in its shadow {shaded}"
+            );
+            // Once more to find out what each is of, and then nothing's drawn again.
+            draws(&all);
+            assert_eq!(draws(&all).1, 0);
+            all[1].stands.at[0] += 0.1;
+            assert!(draws(&all).1 > 0);
+        }
+    }
 }

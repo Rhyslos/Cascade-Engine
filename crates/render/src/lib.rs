@@ -18,11 +18,13 @@
 //! walks behind a tree and in front of it again.
 
 mod camera;
+mod corners;
 pub mod eye;
 mod lamps;
 mod lights;
 mod pixels;
 pub mod solid;
+mod suns;
 
 pub use camera::{Camera, ZOOMS};
 pub use lamps::{Lamp, MOST_LAMPS};

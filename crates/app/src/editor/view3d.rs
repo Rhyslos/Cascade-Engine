@@ -100,6 +100,7 @@ const WORK_LIGHT: Day = Day {
     foot: [0.62, 0.63, 0.65],
     ground: [0.42; 3],
     fog: None,
+    corners: render::solid::CORNERS,
 };
 
 /// `colour` as shares of 1.
@@ -409,6 +410,7 @@ pub(super) fn day_of(world: &World) -> Day {
         foot: sun.foot,
         ground: usual.ground,
         fog: sun.fog.map(|from| [from, from * 5.0 + 1.0]),
+        corners: sun.corners,
     }
 }
 

@@ -4,6 +4,7 @@
 
 use super::Editor;
 use super::component_menu::{Adding, ask_for_code, named};
+use super::material_page::slid;
 use super::materials::bone_row;
 use super::properties::{Picked, RENAME_ASKED};
 use super::view3d::kind_of;
@@ -793,6 +794,9 @@ impl Editor {
                         holding |= pending.note(&r, step);
                     });
                 });
+                let r = slid(ui, "Corners", &mut sun.corners, 1.0);
+                holding |= pending.note(&r, step);
+                fields::tip_line(ui, "How dark it gets where things meet.");
             },
         );
         if remove.get() {
