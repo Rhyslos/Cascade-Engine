@@ -445,6 +445,9 @@ icons! {
     /// A disk with one half shaded: a look, drawn for Cascade.
     Contrast = "contrast", Line,
         lines: ["M2.5 8a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0z", "M8 2.5v11M8 4.75h4.4M8 7h5.4M8 9.25h5.3M8 11.5h4.2"];
+    /// A block with an arrow out of its top: drawing them out, drawn for Cascade.
+    Block = "block", Line,
+        lines: ["M2 6.5L8 4l6 2.5v5L8 14l-6-2.5z", "M2 6.5L8 9l6-2.5M8 9v5", "M8 3V.8M6.9 1.9L8 .8l1.1 1.1"];
     /// A barrel with two hoops: the barrel's template, drawn for Cascade.
     Barrel = "barrel", Line,
         lines: ["M4.5 2h7c1.6 4 1.6 8 0 12h-7c-1.6 -4 -1.6 -8 0 -12z", "M3.6 5.5h8.8M3.6 10.5h8.8"];

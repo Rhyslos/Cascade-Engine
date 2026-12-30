@@ -93,7 +93,7 @@ fn every_shape_is_whole_and_faces_out() {
             }
         }
         let wanted = match is {
-            Is3::Box | Is3::Drawn => 1.0,
+            Is3::Box | Is3::Drawn | Is3::Block => 1.0,
             Is3::Ball => std::f32::consts::FRAC_PI_6,
             Is3::Cylinder | Is3::Pill => std::f32::consts::FRAC_PI_4,
             Is3::Ramp => 0.5,

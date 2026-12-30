@@ -959,7 +959,7 @@ impl Editor {
                 icon: *icon,
                 name,
                 key: Some(*key),
-                on: self.tool == *tool,
+                on: self.tool == *tool && !self.block_tool.on,
             })
             .collect();
         let name = self.snapping.words3();
@@ -969,12 +969,23 @@ impl Editor {
             key: None,
             on: self.snapping.steps3().step > 0.0,
         });
+        buttons.push(ToolButton {
+            icon: Icon::Block,
+            name: "Draw blocks",
+            key: Some(egui::Key::B),
+            on: self.block_tool.on,
+        });
         let foot = area.bottom() - size::TOOL_BAR_GAP;
         let (bar, clicked, responses) = tool_bar(ui, area, foot, "tool", &buttons);
         if let Some((tool, ..)) = clicked.and_then(|n| Tool::ALL.get(n)) {
             self.tool = *tool;
+            self.block_tool.turn(false);
         }
-        if let Some(snap) = responses.last() {
+        if clicked == Some(Tool::ALL.len() + 1) {
+            let on = !self.block_tool.on;
+            self.block_tool.turn(on);
+        }
+        if let Some(snap) = responses.get(Tool::ALL.len()) {
             self.snap_menu(snap);
         }
         bar
@@ -982,7 +993,13 @@ impl Editor {
 }
 
 /// Words on a pill, the left end at `at`; `strong` for what a drag does.
-fn words_at(ui: &egui::Ui, painter: &egui::Painter, at: Pos2, words: &str, strong: bool) {
+pub(super) fn words_at(
+    ui: &egui::Ui,
+    painter: &egui::Painter,
+    at: Pos2,
+    words: &str,
+    strong: bool,
+) {
     let (fill, ink) = if strong {
         (colour::ACCENT, colour::ON_ACCENT)
     } else {

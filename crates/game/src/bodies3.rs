@@ -287,6 +287,18 @@ fn solids_of(own: &Shape3, by: f32) -> Result<Vec<(Shape, V3)>, Unfit> {
                 .map(|piece| raised(piece, [w, h, d]))
                 .collect()
         }
+        Is3::Block => {
+            let solids = crate::blocks3::solids(own, by);
+            let one = |corners: Vec<V3>| {
+                // Told from its own middle, as others are.
+                let count = corners.len().max(1) as f32;
+                let sum = corners.iter().fold(V3::ZERO, |sum, at| sum + *at);
+                let middle = sum * (1.0 / count);
+                let own: Vec<V3> = corners.iter().map(|at| *at - middle).collect();
+                Ok((Shape::Other(Arc::new(Sided::wrapped(&own)?)), middle))
+            };
+            solids.into_iter().map(one).collect()
+        }
         Is3::Ball if w == h && h == d => one(Shape::ball(0.5 * w), up),
         Is3::Ball => one(Shape::Other(Arc::new(Egg::new(v3(w, h, d) * 0.5)?)), up),
         Is3::Cylinder | Is3::Pill if w == d => {

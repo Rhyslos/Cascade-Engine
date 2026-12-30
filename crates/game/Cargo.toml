@@ -13,6 +13,7 @@ publish.workspace = true
 physics.workspace = true
 physics3d.workspace = true
 models.workspace = true
+blocks.workspace = true
 cas.workspace = true
 corosensei = "0.3"
 jiff = "1.1"

@@ -235,6 +235,70 @@ fn hundreds_of_shapes_cut_and_joined_on_a_grid_and_off_it_come_out_whole() {
     }
 }
 
+/// How much the solid wrapped round `corners` holds, that bends inwards nowhere.
+fn wrapped(corners: &[V3]) -> f64 {
+    let middle = corners.iter().fold([0.0; 3], |sum, at| plus(sum, *at, 1.0));
+    let middle = middle.map(|v| v / corners.len() as f64);
+    let mut all = 0.0;
+    let mut had: Vec<V3> = Vec::new();
+    for (n, a) in corners.iter().enumerate() {
+        for (m, b) in corners.iter().enumerate().skip(n + 1) {
+            for c in &corners[m + 1..] {
+                let Some(out) = unit(cross(minus(*b, *a), minus(*c, *a))) else {
+                    continue;
+                };
+                let off = dot(out, minus(middle, *a));
+                let out = if off > 0.0 { out.map(|v| -v) } else { out };
+                let is_side = corners.iter().all(|at| dot(out, minus(*at, *a)) < 1.0e-6);
+                if !is_side || had.iter().any(|was| dot(*was, out) > 1.0 - 1.0e-9) {
+                    continue;
+                }
+                had.push(out);
+                let ways = crate::faces::along(out);
+                let on = corners
+                    .iter()
+                    .filter(|at| dot(out, minus(**at, *a)) > -1.0e-6);
+                let mut on: Vec<[f64; 2]> = on
+                    .map(|at| ways.map(|way| dot(way, minus(*at, *a))))
+                    .collect();
+                let count = on.len() as f64;
+                let mid = [0, 1].map(|k| on.iter().map(|p| p[k]).sum::<f64>() / count);
+                let turn = |p: &[f64; 2]| (p[1] - mid[1]).atan2(p[0] - mid[0]);
+                on.sort_by(|p, q| turn(p).total_cmp(&turn(q)));
+                let next = on.iter().cycle().skip(1);
+                let twice = on.iter().zip(next).map(|(p, q)| p[0] * q[1] - p[1] * q[0]);
+                all += twice.sum::<f64>() / 2.0 * off.abs() / 3.0;
+            }
+        }
+    }
+    all
+}
+
+#[test]
+fn a_shape_in_solids_holds_as_much_in_as_few_as_can_be() {
+    let wall = Block::a_box([6.0, 3.0, 0.25]);
+    assert_eq!(wall.solids().len(), 1);
+    let door = moved(Block::a_box([1.0, 2.0, 1.0]), [-1.5, 0.0, 0.0]);
+    let with_door = wall.cut(&door).unwrap();
+    assert_eq!(with_door.solids().len(), 3);
+    let window = moved(Block::a_box([1.0, 1.0, 1.0]), [1.5, 1.0, 0.0]);
+    let both = with_door.cut(&window).unwrap();
+    assert!(both.solids().len() <= 7, "{}", both.solids().len());
+    let room = Block::room([5.0, 3.0, 4.0], 0.25);
+    assert_eq!(room.solids().len(), 5);
+    let round = Block::round([2.0, 3.0, 2.0], 32);
+    assert_eq!(round.solids().len(), 1);
+    let bitten = room.cut(&moved(round, [2.0, 0.0, 2.0])).unwrap();
+    for block in [with_door, both, room, bitten, Block::stairs([2.0; 3], 0.25)] {
+        let all: f64 = block.solids().iter().map(|corners| wrapped(corners)).sum();
+        assert!(
+            (all - block.holds()).abs() < 1.0e-3,
+            "{all}, not {}",
+            block.holds()
+        );
+    }
+}
+
 #[test]
 fn what_isnt_a_shape_is_said_so() {
     let mut open = Block::a_box([1.0; 3]);

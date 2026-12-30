@@ -57,6 +57,8 @@ pub(crate) use conversation_page::{
 };
 mod area_card3d;
 mod bits3d;
+mod block_tool3d;
+mod blocks3d;
 mod body_card;
 mod breaks_card;
 mod camera_card;
@@ -482,6 +484,8 @@ pub(crate) struct Editor {
     material_page: material_page::MaterialPage,
     /// The project's looks for the picture.
     kept_looks: picture_card3d::KeptLooks,
+    /// Drawing 3D levels out of blocks.
+    block_tool: block_tool3d::BlockTool,
     states_page: states_page::StatesPage,
     model_page: model_page::ModelPage,
     material_looks: material_looks::MaterialLooks,
@@ -810,6 +814,7 @@ impl Editor {
             sound_page: sound_page::SoundPage::default(),
             material_page: material_page::MaterialPage::default(),
             kept_looks: picture_card3d::KeptLooks::default(),
+            block_tool: block_tool3d::BlockTool::default(),
             states_page: states_page::StatesPage::default(),
             model_page: model_page::ModelPage::default(),
             material_looks: material_looks::MaterialLooks::default(),

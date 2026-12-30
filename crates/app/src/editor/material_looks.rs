@@ -435,6 +435,9 @@ impl MaterialLooks {
 pub(super) fn worn_in(world: &World) -> BTreeSet<AssetId> {
     let shapes = world.having(game::kinds::Kind::Dressed3).into_iter();
     let shapes = shapes.filter_map(|id| Some(world.in3d(id)?.shape.as_ref()?.material.as_str()));
+    let blocks = world.having(game::kinds::Kind::Block3).into_iter();
+    let blocks = blocks.filter_map(|id| world.in3d(id)?.shape.as_ref()?.block.as_deref());
+    let blocks = blocks.flat_map(|block| block.worn.iter().map(String::as_str));
     let models = world.having(game::kinds::Kind::Model3).into_iter();
     let models = models.filter_map(|id| {
         let own = world.in3d(id)?.model.as_ref()?.materials.values();
@@ -442,6 +445,7 @@ pub(super) fn worn_in(world: &World) -> BTreeSet<AssetId> {
         Some(own.chain(every.flat_map(|known| known.is.materials.values())))
     });
     shapes
+        .chain(blocks)
         .chain(models.flatten().map(String::as_str))
         .filter(|key| !key.is_empty())
         .filter_map(AssetId::parse)

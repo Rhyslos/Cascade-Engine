@@ -61,6 +61,8 @@ pub enum Kind {
     Breaks,
     /// A shape in 3D.
     Shape3,
+    /// A block in a 3D level.
+    Block3,
     /// A model in a 3D level.
     Model3,
     /// A bit of something broken in a 3D level.
@@ -89,7 +91,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in order.
-    const ALL: [Kind; 34] = [
+    const ALL: [Kind; 35] = [
         Kind::Clips,
         Kind::Zone,
         Kind::Projectile,
@@ -112,6 +114,7 @@ impl Kind {
         Kind::Strand,
         Kind::Breaks,
         Kind::Shape3,
+        Kind::Block3,
         Kind::Model3,
         Kind::Broken3,
         Kind::Dressed3,
@@ -151,6 +154,10 @@ impl Kind {
             Kind::Area => entity.zone.as_ref().is_some_and(|z| z.area.is_some()),
             Kind::Trace => entity.trace.is_some(),
             Kind::Shape3 => entity.in3d.as_ref().is_some_and(|i| i.shape.is_some()),
+            Kind::Block3 => {
+                let shape = entity.in3d.as_ref().and_then(|i| i.shape.as_ref());
+                shape.is_some_and(|shape| shape.block.is_some())
+            }
             Kind::OnBone3 => entity.in3d.as_ref().is_some_and(|i| !i.bone.is_empty()),
             Kind::Model3 => entity.in3d.as_ref().is_some_and(|i| i.model.is_some()),
             Kind::Dressed3 => {

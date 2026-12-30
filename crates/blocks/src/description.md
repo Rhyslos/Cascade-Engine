@@ -6,6 +6,7 @@
 - **One to start from:** `Block::a_box`, `room`, `stairs`, `ramp` and `round` (`making.rs`)
 - **Pulling it about:** `move_corners`, `pull`, `smaller_in` and `cut_across` (`pulling.rs`)
 - **One shape taken out of another, or made one with it:** `cut` and `join` (`cutting.rs`)
+- **It in solids that bend inwards nowhere, to bump into:** `solids` (`cutting.rs`)
 
 ## The files
 

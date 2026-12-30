@@ -237,10 +237,19 @@ fn vs_cut_shadow(s: Solid) -> InSun {
     return in_sun(s);
 }
 
+// Corners that aren't solid at all say where their picture lies, in units, and are.
+fn lies_as_said(solid: f32) -> bool {
+    return solid < 0.002;
+}
+
+fn solid_of(solid: f32) -> f32 {
+    return select(solid, 1.0, lies_as_said(solid));
+}
+
 fn in_sun(s: Solid) -> InSun {
     var o: InSun;
     o.clip = world.sun_clip * vec4(placed(s), 1.0);
-    o.solid = s.colour.a;
+    o.solid = solid_of(s.colour.a);
     o.on = s.on;
     return o;
 }
@@ -426,8 +435,11 @@ fn worn(s: Seen, out: vec3<f32>) -> Worn {
     let at_x = dpdx(s.at);
     let at_y = dpdy(s.at);
     var w: Worn;
-    if skin.laid.x <= 0.0 {
-        w = read_there(On(s.on, dpdx(s.on), dpdy(s.on)), at_x, at_y, out);
+    let on = s.on / select(skin.laid.x, 1.0, skin.laid.x <= 0.0);
+    let on_x = dpdx(on);
+    let on_y = dpdy(on);
+    if skin.laid.x <= 0.0 || lies_as_said(s.colour.a) {
+        w = read_there(On(on, on_x, on_y), at_x, at_y, out);
     } else {
         let p = s.own / skin.laid.x;
         let p_x = dpdx(p);
@@ -464,7 +476,7 @@ fn worn(s: Seen, out: vec3<f32>) -> Worn {
         }
         w.out = normalize(w.out);
     }
-    w.colour *= vec4(light_of(s.colour.rgb) * light_of(skin.colour.rgb), s.colour.a * skin.colour.a);
+    w.colour *= vec4(light_of(s.colour.rgb) * light_of(skin.colour.rgb), solid_of(s.colour.a) * skin.colour.a);
     w.glow *= light_of(skin.glow.rgb);
     return w;
 }

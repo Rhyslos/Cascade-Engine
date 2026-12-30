@@ -66,6 +66,54 @@ fn sides(bit: &Bit, (way, far): Flat) -> Sides {
     }
 }
 
+/// What of a solid that bends inwards nowhere, its faces being `solid`, is over `flat`,
+/// or under it: nothing for none, or as good as none.
+fn half_of(solid: &[Vec<V3>], flat: Flat, over: bool) -> Option<Vec<Vec<V3>>> {
+    let mut half = Vec::new();
+    let mut on: Vec<V3> = Vec::new();
+    let mut is_any = false;
+    for round in solid {
+        let bit = Bit {
+            round: round.clone(),
+            flat,
+            of: 0,
+        };
+        let cut = sides(&bit, flat);
+        let part = if over { cut.over } else { cut.under };
+        is_any |= part.is_some();
+        if cut.is_on {
+            half.push(round.clone());
+            continue;
+        }
+        let Some(part) = part else {
+            continue;
+        };
+        let lies = |at: &&V3| (dot(flat.0, **at) - flat.1).abs() <= NEAR;
+        on.extend(part.round.iter().filter(lies));
+        half.push(part.round);
+    }
+    if !is_any {
+        return None;
+    }
+    // The side it's cut along, round its middle.
+    let mut corners = Vec::new();
+    welded(&on, &mut corners);
+    if corners.len() >= 3 {
+        let ways = crate::faces::along(flat.0);
+        let count = corners.len() as f64;
+        let middle = corners
+            .iter()
+            .fold([0.0; 3], |sum, at| plus(sum, *at, 1.0 / count));
+        let turn = |at: &V3| {
+            let by = ways.map(|way| dot(way, minus(*at, middle)));
+            by[1].atan2(by[0])
+        };
+        corners.sort_by(|a, b| turn(a).total_cmp(&turn(b)));
+        half.push(corners);
+    }
+    Some(half)
+}
+
 /// A shape's room, told apart by its faces: what's over a place's flat, and under it.
 /// With nothing further on, over is outside and under is inside.
 struct Room {
@@ -74,17 +122,56 @@ struct Room {
     under: Option<usize>,
 }
 
+/// How many of a shape's flats are tried, for the one that cuts the fewest in two.
+const TRIED: usize = 64;
+
+/// The flat of one of `bits` that cuts the fewest others in two, with as many on one
+/// side as on the other if it can.
+fn fewest(bits: &[Bit]) -> Option<Flat> {
+    let mut flats: Vec<Flat> = Vec::new();
+    for bit in bits {
+        let (way, far) = bit.flat;
+        let same = |(other, off): &Flat| {
+            let faces = dot(*other, way);
+            faces.abs() > 1.0 - 1.0e-9 && (off - far * faces.signum()).abs() < NEAR
+        };
+        if !flats.iter().any(same) {
+            flats.push(bit.flat);
+        }
+    }
+    let every = flats.len().div_ceil(TRIED).max(1);
+    let bad = |flat: &Flat| {
+        let (mut cut, mut over, mut under) = (0_i64, 0_i64, 0_i64);
+        for bit in bits {
+            let off = bit.round.iter().map(|at| dot(flat.0, *at) - flat.1);
+            let (low, high) = off.fold((0.0_f64, 0.0_f64), |(l, h), v| (l.min(v), h.max(v)));
+            match (low < -NEAR, high > NEAR) {
+                (true, true) => cut += 1,
+                (true, false) => under += 1,
+                (false, true) => over += 1,
+                (false, false) => {}
+            }
+        }
+        cut * 8 + (over - under).abs()
+    };
+    flats.into_iter().step_by(every).min_by_key(bad)
+}
+
 /// The places a room's told apart by, the first being the first.
 struct Rooms(Vec<Room>);
 
 impl Rooms {
-    fn new(bits: Vec<Bit>) -> Self {
+    /// Told apart by the faces `bits` are of. With `few`, by those first that cut the
+    /// fewest others in two: slower, for as few rooms as can be.
+    fn new(bits: Vec<Bit>, few: bool) -> Self {
         let mut all = Self(Vec::new());
         // Those still to be put in, and whose over or under they are.
         let mut waiting = vec![(bits, None::<(usize, bool)>)];
         while let Some((bits, whose)) = waiting.pop() {
             // One from the middle: the first few are often a shape's two ends.
-            let Some(flat) = bits.get(bits.len() / 2).map(|bit| bit.flat) else {
+            let middle = bits.get(bits.len() / 2).map(|bit| bit.flat);
+            let best = if few { fewest(&bits) } else { middle };
+            let Some(flat) = best else {
                 continue;
             };
             let own = all.0.len();
@@ -196,10 +283,56 @@ impl Block {
         self.pieces().into_iter().filter_map(bit).collect()
     }
 
+    /// It in solids that bend inwards nowhere, each by its corners.
+    pub fn solids(&self) -> Vec<Vec<V3>> {
+        let rooms = Rooms::new(self.bits(), true);
+        let [low, high] = self.takes_up();
+        let mut whole = Self::a_box(minus(high, low));
+        whole.move_all([0, 1, 2].map(|n| {
+            if n == 1 {
+                low[1]
+            } else {
+                0.5 * (low[n] + high[n])
+            }
+        }));
+        let whole = whole
+            .faces
+            .iter()
+            .map(|face| whole.places(&face.rings[0]))
+            .collect();
+        let mut found = Vec::new();
+        let mut waiting: Vec<(Vec<Vec<V3>>, usize)> = Vec::new();
+        if !rooms.0.is_empty() {
+            waiting.push((whole, 0));
+        }
+        while let Some((solid, n)) = waiting.pop() {
+            let room = &rooms.0[n];
+            for (over, next) in [(true, room.over), (false, room.under)] {
+                let Some(part) = half_of(&solid, room.flat, over) else {
+                    continue;
+                };
+                match next {
+                    Some(next) => waiting.push((part, next)),
+                    None if !over => {
+                        let mut corners = Vec::new();
+                        let all: Vec<V3> = part.into_iter().flatten().collect();
+                        welded(&all, &mut corners);
+                        found.push(corners);
+                    }
+                    None => {}
+                }
+            }
+        }
+        found
+    }
+
     /// Takes `other` out of it.
     pub fn cut(&self, other: &Self) -> Result<Self, Trouble> {
         let (own, theirs) = (self.bits(), other.bits());
-        let (here, there) = (Rooms::new(own.clone()), Rooms::new(theirs.clone()));
+        let (here, there) = (
+            Rooms::new(own.clone(), false),
+            Rooms::new(theirs.clone(), false),
+        );
         let mut all = there.kept(own, |_, behind| !behind);
         let count = self.faces.len();
         // What's cut out leaves its own sides, turned over.
@@ -216,7 +349,10 @@ impl Block {
     /// Makes it and `other` one.
     pub fn join(&self, other: &Self) -> Result<Self, Trouble> {
         let (own, theirs) = (self.bits(), other.bits());
-        let (here, there) = (Rooms::new(own.clone()), Rooms::new(theirs.clone()));
+        let (here, there) = (
+            Rooms::new(own.clone(), false),
+            Rooms::new(theirs.clone(), false),
+        );
         let mut all = there.kept(own, |before, _| !before);
         let count = self.faces.len();
         let more = here.kept(theirs, |before, behind| !before && !behind);

@@ -229,6 +229,7 @@ dependencies = [
 name = "app"
 version = "0.0.1"
 dependencies = [
+ "blocks",
  "bytemuck",
  "cas",
  "editpe",
@@ -1552,6 +1553,7 @@ dependencies = [
 name = "game"
 version = "0.0.1"
 dependencies = [
+ "blocks",
  "cas",
  "corosensei",
  "jiff",
