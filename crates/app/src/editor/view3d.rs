@@ -8,6 +8,7 @@ use super::commands::Command;
 use super::held_mouse::{hold_arrow, keep_arrow};
 use super::joint_handles3d::Joint3;
 use super::model_files::OnCard;
+use super::selection::Selection;
 use super::view_pills::pill_at;
 use super::water3d::Waters;
 use crate::ui::icons::{self, Icon};
@@ -475,10 +476,10 @@ pub(super) fn day_of(world: &World) -> Day {
 }
 
 /// Whether `id`, or something it's under, is among `picked`.
-pub(super) fn is_picked(world: &World, picked: &[EntityId], id: EntityId) -> bool {
+pub(super) fn is_picked(world: &World, picked: &Selection, id: EntityId) -> bool {
     let mut at = Some(id);
     while let Some(now) = at {
-        if picked.contains(&now) {
+        if picked.has(now) {
             return true;
         }
         at = world.get(now).and_then(|e| e.parent());
@@ -680,7 +681,8 @@ impl Editor {
             return;
         };
         let world = &self.world;
-        let picked: &[EntityId] = if edit { self.selection.ids() } else { &[] };
+        let none = Selection::default();
+        let picked = if edit { &self.selection } else { &none };
         let plain = edit && self.look3.shown == Shown3::Plain;
         let place_of = |id: EntityId| {
             if edit {

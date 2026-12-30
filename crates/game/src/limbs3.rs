@@ -281,10 +281,23 @@ impl Known3 {
     /// The parts it goes limp in, each after the one it's on: none for a model with
     /// no bones, or with nothing long enough.
     pub fn parts(&self) -> &[Part3] {
-        self.parts.get_or_init(|| {
+        self.worked.parts.get_or_init(|| {
             let moves = self.moves.as_deref();
             moves.map_or(Vec::new(), |moves| parts_of(moves, &self.is.limp))
         })
+    }
+
+    /// Which parts before the part `n` are into it as the model's made.
+    pub(crate) fn overlapping(&self, n: usize) -> &[usize] {
+        let all = self.worked.into.get_or_init(|| {
+            let parts = self.parts();
+            let found = |n: usize| {
+                let before = 0..n;
+                before.filter(move |m| parts[*m].is_into(&parts[n]))
+            };
+            (0..parts.len()).map(|n| found(n).collect()).collect()
+        });
+        all.get(n).map_or(&[], Vec::as_slice)
     }
 
     /// The part called by the bone `bone` as it's found, whatever's said of it.

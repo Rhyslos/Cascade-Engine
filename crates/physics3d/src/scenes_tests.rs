@@ -982,3 +982,38 @@ fn a_door_that_falls_behind_a_clock_catches_up_gently() {
     assert!(fastest < 2.1, "{fastest}");
     assert!((space.state(1).unwrap().place.near().x - 5.0).abs() < 0.01);
 }
+
+#[test]
+fn what_a_body_touches_is_told_right_as_pairs_come_and_go() {
+    let mut space = awake(20.0);
+    floor(&mut space);
+    for n in 0..40 {
+        let at = v3((n % 4) as f32, 0.6 + 1.05 * (n / 4) as f32, 0.0);
+        put(&mut space, 10 + n, at, Shape::a_box(1.0, 1.0, 1.0));
+    }
+    let same = |space: &Space| {
+        for key in space.awake() {
+            let slot = space.slot(key).unwrap();
+            let all = space.near.iter();
+            let plainly = all.filter(|n| !n.is_gone && n.holds);
+            let plainly = plainly.filter(|n| n.a == slot || n.b == slot);
+            let plainly: Vec<_> = plainly.map(|n| n.id).collect();
+            let told = space.nears_of(slot).into_iter().filter(|n| n.holds);
+            assert_eq!(told.map(|n| n.id).collect::<Vec<_>>(), plainly, "{key}");
+        }
+        assert!(!space.touching(12).is_empty());
+    };
+    steps(&mut space, 1.0);
+    same(&space);
+    space.remove(17);
+    same(&space);
+    put(
+        &mut space,
+        90,
+        v3(9.0, 0.5, 0.0),
+        Shape::a_box(1.0, 1.0, 1.0),
+    );
+    same(&space);
+    steps(&mut space, 0.1);
+    same(&space);
+}

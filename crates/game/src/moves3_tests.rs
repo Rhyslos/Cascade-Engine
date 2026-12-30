@@ -59,7 +59,7 @@ pub(crate) fn hero(animation: &str) -> (World, EntityId) {
     let mut world = World::default();
     let known = Known3 {
         called: "Hero".into(),
-        parts: Default::default(),
+        worked: Default::default(),
         shell: Arc::new(Shell3::new(models::Shell::new(vec![[
             [0.0; 3],
             [0.0, 1.0, 0.0],
@@ -115,7 +115,7 @@ pub(crate) fn have(world: &mut World, name: &str, is: AnimationIs) {
 pub(crate) fn have_all(world: &mut World, is: ModelIs) {
     let mut shells = (**world.shells()).clone();
     let hero = shells.get_mut("hero").unwrap();
-    (hero.is, hero.parts) = (Arc::new(is), Default::default());
+    (hero.is, hero.worked) = (Arc::new(is), Default::default());
     world.set_shells(&Arc::new(shells));
 }
 

@@ -868,6 +868,12 @@ impl Shell3 {
         Arc::clone(cut.entry(most.max(1)).or_default())
     }
 
+    /// Whether it's been cut into up to `most` solids already.
+    #[cfg(test)]
+    pub(crate) fn is_cut(&self, most: u8) -> bool {
+        self.kept_cut(most).get().is_some()
+    }
+
     fn cut_now(&self, most: u8) -> Pieces {
         let whole = || Pieces(self.wrapped.iter().cloned().collect());
         if most <= 1 {
@@ -907,8 +913,19 @@ pub struct Known3 {
     pub moves: Option<Arc<Moves3>>,
     /// What code calls it: empty for nothing it can use.
     pub called: String,
-    /// The parts it goes limp in, once they're asked for.
-    pub parts: Arc<std::sync::OnceLock<Vec<crate::limbs3::Part3>>>,
+    /// What's worked out of those once, when it's first asked for.
+    pub worked: Arc<Worked3>,
+}
+
+/// What's worked out of a model for all that show it.
+#[derive(Debug, Default)]
+pub struct Worked3 {
+    /// The parts it goes limp in.
+    pub(crate) parts: OnceLock<Vec<crate::limbs3::Part3>>,
+    /// For each of those, which before it are into it.
+    pub(crate) into: OnceLock<Vec<Vec<usize>>>,
+    /// Its bones that sway.
+    pub(crate) sways: OnceLock<Vec<crate::sways3::Swayer>>,
 }
 
 /// The sun and the sky: its light goes the way its entity's turned.

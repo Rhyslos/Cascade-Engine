@@ -264,6 +264,7 @@ fn skins_show_their_pictures_and_holes_and_what_is_behind_them() {
         pixels: &pixels,
         is_sharp: true,
         repeats: [false; 2],
+        smaller: &[],
     };
     let wears = |solids: &mut Solids, skin: &Skin<'_>| {
         let skin = solids.add_skin(&device, &queue, skin);
@@ -405,6 +406,7 @@ fn a_bump_is_lit_from_the_side_it_leans_to_however_its_looked_at() {
             pixels: &pixels,
             is_sharp: false,
             repeats: [true; 2],
+            smaller: &[],
         };
         let skin = Skin {
             colour: [0.6, 0.6, 0.6, 1.0],
@@ -454,6 +456,7 @@ fn a_picture_laid_in_units_keeps_its_size_and_isnt_mirrored_on_any_side() {
         pixels: &pixels,
         is_sharp: true,
         repeats: [true; 2],
+        smaller: &[],
     };
     let skin = Skin {
         picture: Some(picture),
@@ -512,6 +515,73 @@ fn a_picture_made_smaller_keeps_its_colour_past_see_through_edges() {
         "{made:?}"
     );
     assert_eq!(smaller(&[9; 12], [3, 1]), [9; 4]);
+}
+
+/// `smaller`, a dot at a time.
+fn smaller_plainly(pixels: &[u8], [w, h]: [usize; 2]) -> Vec<u8> {
+    let mut made = Vec::new();
+    for y in 0..(h / 2).max(1) {
+        for x in 0..(w / 2).max(1) {
+            let four = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(dx, dy)| {
+                let at = (2 * y + dy).min(h - 1) * w + (2 * x + dx).min(w - 1);
+                [0, 1, 2, 3].map(|n| u32::from(pixels[4 * at + n]))
+            });
+            let solid: u32 = four.iter().map(|dot| dot[3]).sum();
+            for n in 0..3 {
+                let sum: u32 = four.iter().map(|dot| dot[n] * (dot[3] + 1)).sum();
+                made.push((sum / (solid + 4)) as u8);
+            }
+            made.push((solid / 4) as u8);
+        }
+    }
+    made
+}
+
+/// So many dots of any colour, some see-through.
+fn dots(count: usize) -> Vec<u8> {
+    let mut at = 7u32;
+    let dots = (0..count).flat_map(|n| {
+        at = at.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let [r, g, b, a] = at.to_be_bytes();
+        [r, g, b, if n % 7 < 5 { 255 } else { a }]
+    });
+    dots.collect()
+}
+
+#[test]
+fn a_picture_of_any_size_is_made_smaller_dot_for_dot() {
+    for size in [[1, 1], [1, 6], [7, 1], [2, 2], [5, 9], [16, 8], [33, 12]] {
+        let pixels = dots(size[0] * size[1]);
+        let made = smaller(&pixels, size.map(|n| n as u32));
+        assert_eq!(made, smaller_plainly(&pixels, size), "{size:?}");
+    }
+}
+
+#[test]
+fn every_smaller_copy_is_half_the_last_down_to_one_dot() {
+    let made = smaller_copies(&dots(5 * 2), [5, 2]);
+    assert_eq!(made.iter().map(Vec::len).collect::<Vec<_>>(), [8, 4]);
+    assert_eq!(made[1], smaller(&made[0], [2, 1]));
+    assert!(smaller_copies(&[255; 4], [1, 1]).is_empty());
+    assert!(smaller_copies(&[255; 4], [2, 2]).is_empty(), "too few dots");
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_a_big_picture_made_smaller() {
+    let pixels = vec![200; 4 * 2048 * 2048];
+    for (what, make) in [
+        (
+            "at once",
+            &(|| smaller(&pixels, [2048; 2])) as &dyn Fn() -> Vec<u8>,
+        ),
+        ("a dot at a time", &|| smaller_plainly(&pixels, [2048; 2])),
+    ] {
+        let start = std::time::Instant::now();
+        assert_eq!(make().len(), 1024 * 1024 * 4);
+        let ms = start.elapsed().as_secs_f64() * 1.0e3;
+        println!("scale | a picture of 2048 dots made smaller, {what} | {ms:.1} ms");
+    }
 }
 
 #[test]

@@ -759,7 +759,7 @@ impl Editor {
 
     /// Whether `id`, or something it's under, is picked.
     fn is_picked3(&self, id: EntityId) -> bool {
-        super::view3d::is_picked(&self.world, self.selection.ids(), id)
+        super::view3d::is_picked(&self.world, &self.selection, id)
     }
 
     /// Stands each thing picked on what's under it; one undo step.

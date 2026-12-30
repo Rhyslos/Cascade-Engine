@@ -88,9 +88,27 @@ struct Read {
     about: About,
     picture: Option<egui::ColorImage>,
     /// All of it, until it's on the graphics card.
-    whole: Option<Model>,
+    whole: Option<Whole>,
     /// The files beside it that it asked for.
     beside: Vec<String>,
+}
+
+/// All of a model, to be put on the graphics card.
+struct Whole {
+    model: Model,
+    /// The smaller copies of each of its pictures.
+    smaller: Vec<Vec<Vec<u8>>>,
+}
+
+impl Whole {
+    fn new(model: Model) -> Self {
+        let pictures = model.pictures.iter();
+        let smaller = pictures.map(|p| render::solid::smaller_copies(&p.pixels, p.size));
+        Self {
+            smaller: smaller.collect(),
+            model,
+        }
+    }
 }
 
 /// A file's size and when it last changed: none where there's no file.
@@ -206,6 +224,11 @@ fn read(path: &Path, is: &ModelIs, picture: bool, whole: bool) -> Result<Read, S
     let most = model.parts.iter().max_by_key(|part| part.triangles.len());
     let most = most.and_then(|part| model.materials.get(part.material));
     let mostly = most.map_or("", |m| m.name.as_str());
+    let shell = Arc::new(Shell3::new(shell).made_of(mostly));
+    if let Some(most) = is.pieces {
+        // Ready by when something falls as that.
+        shell.cut_soon(most);
+    }
     Ok(Read {
         about: About {
             triangles: model.triangles(),
@@ -219,9 +242,9 @@ fn read(path: &Path, is: &ModelIs, picture: bool, whole: bool) -> Result<Read, S
             missing: model.missing.clone(),
             left_out: model.left_out.clone(),
         },
-        shell: Arc::new(Shell3::new(shell).made_of(mostly)),
+        shell,
         picture,
-        whole: whole.then_some(model),
+        whole: whole.then(|| Whole::new(model)),
         beside: beside.asked.into_inner(),
     })
 }
@@ -339,7 +362,7 @@ impl ModelFiles {
                 let stem = stem.rsplit_once('.').map_or(stem, |(stem, _)| stem);
                 let one = Known3 {
                     called: super::code_cards::game_name(stem).unwrap_or_default(),
-                    parts: Default::default(),
+                    worked: Default::default(),
                     shell,
                     is,
                     moves,
@@ -492,7 +515,7 @@ impl ModelFiles {
             if there.is_some_and(|there| *there.is != *is)
                 && let Some(there) = Arc::make_mut(&mut self.shells).get_mut(id.as_str())
             {
-                (there.is, there.parts) = (is, Default::default());
+                (there.is, there.worked) = (is, Default::default());
             }
         }
         self.join_others();
@@ -543,7 +566,7 @@ impl ModelFiles {
                 continue;
             }
             if let Some(there) = Arc::make_mut(&mut self.shells).get_mut(id.as_str()) {
-                (there.moves, there.parts) = (moves, Default::default());
+                (there.moves, there.worked) = (moves, Default::default());
             }
         }
     }
@@ -806,15 +829,17 @@ impl OnCard {
 }
 
 /// Puts `model` on the graphics card.
-fn put(gpu: &egui_wgpu::RenderState, solids: &mut Solids, model: &Model, serial: u64) -> Worn {
+fn put(gpu: &egui_wgpu::RenderState, solids: &mut Solids, whole: &Whole, serial: u64) -> Worn {
     let (device, queue) = (&gpu.device, &gpu.queue);
+    let model = &whole.model;
     let picture = |n: Option<usize>| {
-        let picture = model.pictures.get(n?)?;
+        let (picture, smaller) = model.pictures.iter().zip(&whole.smaller).nth(n?)?;
         Some(Picture {
             size: picture.size,
             pixels: &picture.pixels,
             is_sharp: picture.is_sharp,
             repeats: picture.repeats,
+            smaller,
         })
     };
     let skins: Vec<SkinId> = model

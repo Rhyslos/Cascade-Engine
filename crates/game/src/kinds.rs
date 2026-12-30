@@ -177,14 +177,30 @@ struct Lists {
     kinds: [BTreeSet<u32>; Kind::ALL.len()],
     tags: BTreeMap<String, BTreeSet<u32>>,
     tags_of: BTreeMap<u32, Vec<String>>,
+    /// Which kinds each slot was filed under, a bit each.
+    filed: Vec<u64>,
 }
+
+const _: () = assert!(Kind::ALL.len() <= u64::BITS as usize);
 
 impl Lists {
     /// Puts `slot` in the lists `entity` belongs in, and takes it out of
     /// the rest.
     fn file(&mut self, slot: u32, entity: Option<&Entity>) {
-        for (n, each) in Kind::ALL.iter().enumerate() {
-            if entity.is_some_and(|e| each.of(e)) {
+        let kinds = Kind::ALL.iter().enumerate();
+        let has = entity.map_or(0, |entity| {
+            kinds.fold(0, |all, (n, each)| all | u64::from(each.of(entity)) << n)
+        });
+        if self.filed.len() <= slot as usize {
+            self.filed.resize(slot as usize + 1, 0);
+        }
+        let had = std::mem::replace(&mut self.filed[slot as usize], has);
+        // Most changes leave them all as they were.
+        let mut changed = had ^ has;
+        while changed != 0 {
+            let n = changed.trailing_zeros() as usize;
+            changed &= changed - 1;
+            if has >> n & 1 == 1 {
                 self.kinds[n].insert(slot);
             } else {
                 self.kinds[n].remove(&slot);

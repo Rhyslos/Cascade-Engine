@@ -94,9 +94,12 @@ fn it_keeps_out_of_the_body() {
         let place = world.place3(id).unwrap();
         let moves = known.moves.clone().unwrap();
         let places = moves.skeleton.places(&world.pose3(id, 0.0).unwrap());
-        let n = moves.bone("LeftElbow").unwrap();
         let end = bone(&world, id, "LeftHand");
-        let cores = cores_of(&known, &places, &place, n);
+        let cores = {
+            let moves = known.moves.as_deref().unwrap();
+            let one = |part: &Part3| core_of(part, &moves.limbs.rest, &places, &place);
+            known.parts().iter().map(one).collect::<Vec<_>>()
+        };
         // Those of the arm itself are as near as they are.
         let body = known
             .parts()

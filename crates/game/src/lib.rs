@@ -193,4 +193,7 @@ mod stops_tests;
 mod physics_scale_tests;
 
 #[cfg(test)]
+mod scale3_tests;
+
+#[cfg(test)]
 mod feel_tests;

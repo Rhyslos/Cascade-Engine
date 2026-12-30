@@ -364,39 +364,55 @@ fn with_holes(mut ring: Vec<V2>, mut holes: Vec<Vec<V2>>) -> (Vec<V2>, Vec<usize
     (ring, bridges)
 }
 
+/// How a corner of a ring would do as the next triangle cut off it.
+#[derive(Clone, Copy)]
+enum Ear {
+    /// It bends in, or is flat.
+    BendsIn,
+    /// This other corner is in the way.
+    Holds(usize),
+    /// Nothing is, and how wide its thinnest corner is.
+    Good(f64),
+}
+
+/// How the corner `n` of what's `left` of `ring` would do.
+fn ear_at(ring: &[V2], left: &[usize], n: usize) -> Ear {
+    let count = left.len();
+    let [pa, pb, pc] = [n + count - 1, n, n + 1].map(|k| ring[left[k % count]]);
+    let (twice, longest) = ear(pa, pb, pc);
+    if twice <= 0.0 {
+        return Ear::BendsIn;
+    }
+    let is_in = |o: &&usize| {
+        let p = ring[**o];
+        if p == pa || p == pb || p == pc {
+            return false;
+        }
+        off_line(pa, pb, p) >= 0.0 && off_line(pb, pc, p) >= 0.0 && off_line(pc, pa, p) >= 0.0
+    };
+    match left.iter().find(is_in) {
+        Some(o) => Ear::Holds(*o),
+        None => Ear::Good(twice / longest),
+    }
+}
+
 /// The ring cut into triangles, each by its corners' numbers.
 fn triangles(ring: &[V2]) -> Vec<Vec<usize>> {
     let mut left: Vec<usize> = (0..ring.len()).collect();
     let mut found = Vec::with_capacity(ring.len());
+    // Looked at again only where the last cut made a difference.
+    let mut ears: Vec<Ear> = Vec::new();
+    if left.len() > 3 {
+        ears.extend((0..left.len()).map(|n| ear_at(ring, &left, n)));
+    }
     while left.len() > 3 {
         let count = left.len();
         // The ear with the widest thinnest corner, so there are few slivers.
         let mut best: Option<(usize, f64)> = None;
-        for n in 0..count {
-            let (a, b, c) = (
-                left[(n + count - 1) % count],
-                left[n],
-                left[(n + 1) % count],
-            );
-            let (pa, pb, pc) = (ring[a], ring[b], ring[c]);
-            let (twice, longest) = ear(pa, pb, pc);
-            if twice <= 0.0 {
-                continue;
-            }
-            let holds_one = left.iter().any(|o| {
-                let p = ring[*o];
-                if p == pa || p == pb || p == pc {
-                    return false;
-                }
-                off_line(pa, pb, p) >= 0.0
-                    && off_line(pb, pc, p) >= 0.0
-                    && off_line(pc, pa, p) >= 0.0
-            });
-            if holds_one {
-                continue;
-            }
-            let good = twice / longest;
-            if best.is_none_or(|(_, g)| good > g) {
+        for (n, ear) in ears.iter().enumerate() {
+            if let Ear::Good(good) = *ear
+                && best.is_none_or(|(_, g)| good > g)
+            {
                 best = Some((n, good));
             }
         }
@@ -419,7 +435,16 @@ fn triangles(ring: &[V2]) -> Vec<Vec<usize>> {
                 left[(n + 1) % count],
             ]);
         }
-        left.remove(n);
+        let gone = left.remove(n);
+        ears.remove(n);
+        let count = left.len();
+        let beside = [(n + count - 1) % count, n % count];
+        for (k, ear) in ears.iter_mut().enumerate() {
+            let was_held = matches!(*ear, Ear::Holds(o) if o == gone);
+            if was_held || beside.contains(&k) {
+                *ear = ear_at(ring, &left, k);
+            }
+        }
     }
     if let [a, b, c] = left[..]
         && off_line(ring[a], ring[b], ring[c]) > 0.0
@@ -504,7 +529,91 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
+    /// The same with every corner looked at anew after each cut.
+    fn triangles_plainly(ring: &[V2]) -> Vec<Vec<usize>> {
+        let mut left: Vec<usize> = (0..ring.len()).collect();
+        let mut found = Vec::with_capacity(ring.len());
+        while left.len() > 3 {
+            let count = left.len();
+            // The ear with the widest thinnest corner, so there are few slivers.
+            let mut best: Option<(usize, f64)> = None;
+            for n in 0..count {
+                let (a, b, c) = (
+                    left[(n + count - 1) % count],
+                    left[n],
+                    left[(n + 1) % count],
+                );
+                let (pa, pb, pc) = (ring[a], ring[b], ring[c]);
+                let (twice, longest) = ear(pa, pb, pc);
+                if twice <= 0.0 {
+                    continue;
+                }
+                let holds_one = left.iter().any(|o| {
+                    let p = ring[*o];
+                    if p == pa || p == pb || p == pc {
+                        return false;
+                    }
+                    off_line(pa, pb, p) >= 0.0
+                        && off_line(pb, pc, p) >= 0.0
+                        && off_line(pc, pa, p) >= 0.0
+                });
+                if holds_one {
+                    continue;
+                }
+                let good = twice / longest;
+                if best.is_none_or(|(_, g)| good > g) {
+                    best = Some((n, good));
+                }
+            }
+            // None that's an ear: a flat corner goes, or the first.
+            let n = best.map_or_else(
+                || {
+                    (0..count)
+                        .find(|n| {
+                            let at = |k: usize| ring[left[k % count]];
+                            off_line(at(n + count - 1), at(*n), at(n + 1)) == 0.0
+                        })
+                        .unwrap_or(0)
+                },
+                |(n, _)| n,
+            );
+            if best.is_some() {
+                found.push(vec![
+                    left[(n + count - 1) % count],
+                    left[n],
+                    left[(n + 1) % count],
+                ]);
+            }
+            left.remove(n);
+        }
+        if let [a, b, c] = left[..]
+            && off_line(ring[a], ring[b], ring[c]) > 0.0
+        {
+            found.push(left);
+        }
+        found
+    }
+
     proptest! {
+        /// Corners looked at again only where a cut made a difference, the same
+        /// triangles come of it: of any ring, tangled ones and grids too.
+        #[test]
+        fn a_ring_is_cut_as_if_every_corner_was_looked_at_each_time(
+            points in prop::collection::vec((-9.0_f32..9.0, -9.0_f32..9.0), 3..60),
+            how in 0..3,
+        ) {
+            let points: Vec<V2> = points.iter().enumerate().map(|(n, (x, y))| match how {
+                0 => v2(*x, *y),
+                1 => v2(x.round(), y.round()),
+                _ => {
+                    let angle = n as f64 * 0.1;
+                    let (s, c) = crate::maths::sine_and_cosine(angle);
+                    v2(c as f32, s as f32) * (10.0 + x)
+                }
+            }).collect();
+            prop_assert_eq!(triangles(&points), triangles_plainly(&points));
+        }
+
         /// Four corners are cut at once into just what the long way makes.
         #[test]
         fn four_corners_are_cut_as_any_are(

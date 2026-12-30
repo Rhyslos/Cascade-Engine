@@ -596,3 +596,28 @@ A third look, at what the second left and at what's drawn:
 | 1,000 things going past 200 tufts: every point of every blade was held against each | 3.65 ms | 0.89 ms |
 
 Not worth mending until a game asks: 1,000 characters cost about 4 ms more a tick once anything in the level has a body, as each stands among the bodies, spread over many small steps. A level opened with 10,000 loose things costs what 10,000 awake cost until they're at rest: a tenth of a second for what lies as it was put (1.9 seconds of slow ticks before), longer for what falls or leans against something first. Let a pile settle in the editor and keep it so, and it's opened asleep: then it costs next to nothing.
+
+### A 3D level (2026-12-30)
+
+A 3D level's own part of a tick, and what stalls a frame once. Run with:
+
+```
+cargo test --release -p game scale3 -- --ignored --nocapture --test-threads 1
+```
+
+| What | Before | After |
+| --- | --- | --- |
+| 1,000 crates awake in a heap, a tick | 4.9 ms | 4.8 ms |
+| 5,000 things that stand still and one crate, a tick | 0.007 ms | 0.007 ms |
+| 500 lifts moved by code, a tick | not measured | 1.1 ms |
+| 100 characters standing among 1,000 crates, their own part of a tick | 2.6 ms | 1.2 ms |
+| 100 models of 60 bones, their feet and heads, a tick | 2.1 ms | 2.0 ms |
+| The same, each with a tail of 14 bones that sways | 37.0 ms | 12.6 ms |
+| 50 people going limp at once | 61 ms | 6.9 ms |
+| Those 50 falling, a tick of the physics | 23.8 ms | 18.6 ms |
+| 1,000 awake crates taken away at once, the tick after | 56 ms | 2.3 ms |
+| A model of 50,000 triangles shattered into 32 by a hit | 175 ms | 9 ms |
+| Cutting how those 32 look, on one core (it's shared over all there are) | 1,409 ms | 250 ms |
+| A picture of 2,048 dots each way made half as big | 36 ms | 20 ms, beside the editor |
+
+These are of a build made quickly to work on. As it's shipped, the physics by itself is about twice as fast: 2.4 ms a tick for the 1,000 crates, 4.4 ms for 60 limp people of 11 limbs (4.9 before), 4.6 ms for 1,000 things afloat (5.3 before).

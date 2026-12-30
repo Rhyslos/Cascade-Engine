@@ -99,6 +99,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `drawn_tests.rs` | Drawn shapes with holes, and tiles solid in several places or only from above, met every way. |
 | `feel_tests.rs` | How the physics feels, held by numbers: falls, bounces, slopes, slides, loads, at every tick rate. Run it with `--nocapture` to see them. |
 | `physics_scale_tests.rs` | How long the physics takes, a tick at a time: piles, chains, water, limp people, breaking, crowds, areas, digging, asking. Ignored; run with `docs/scale.md`'s command. |
+| `scale3_tests.rs` | How long a 3D level's part of a tick takes: crates, crowds, models with bones, limp people, a big model breaking. Ignored; run with `docs/scale.md`'s command. |
 | `material_files.rs` | A 3D game's materials as files (`.cmaterial`): how each looks, is laid, feels, sounds and is inside; reading, writing and the ready-made ones. |
 | `mixes.rs` | Mixes of a model's animations by a number or two: how much is seen of each, feet in step, and how fast it's played. |
 | `model_is.rs` | How a model is for every one of it, kept beside its file: its size, front and footing, what it wears in place of its file's materials, and how it's solid. |

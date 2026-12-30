@@ -29,7 +29,7 @@ fn tail(is: ModelIs) -> Known3 {
     let shell = models::Shell::new(vec![[[0.0; 3], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]]]);
     Known3 {
         called: "Fox".into(),
-        parts: Default::default(),
+        worked: Default::default(),
         shell: Arc::new(Shell3::new(shell)),
         is: Arc::new(is),
         moves: Moves3::of(&model).map(Arc::new),
