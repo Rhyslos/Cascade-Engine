@@ -288,7 +288,7 @@ impl Known3 {
     }
 
     /// Which parts before the part `n` are into it as the model's made.
-    pub(crate) fn into_part(&self, n: usize) -> &[usize] {
+    pub(crate) fn overlapping(&self, n: usize) -> &[usize] {
         let all = self.worked.into.get_or_init(|| {
             let parts = self.parts();
             let found = |n: usize| {

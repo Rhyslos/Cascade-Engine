@@ -553,7 +553,7 @@ impl World {
             let up = up.map(|(n, id)| (&parts[*n], *id)).filter(|_| !limb.led);
             let rubs = room(part) * heavy * 20.0 * part.size[1] * place.size * RUBS * stiff;
             let joint = up.map(|(up, on)| joint_of(part, up, on, place.size, rubs));
-            let into = known.as_ref().map_or(&[][..], |known| known.into_part(n));
+            let into = known.as_ref().map_or(&[][..], |known| known.overlapping(n));
             let never = bodies.iter().filter(|(n, _)| into.contains(n));
             // Nor who it's of, where some of them stands.
             let never = never.map(|(_, id)| *id).chain([goes, model]).collect();
