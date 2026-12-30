@@ -30,7 +30,11 @@ fn drawn_out(outline: &[[f64; 2]], wide: f64) -> Block {
         let next = (n + 1) % count;
         faces.push(face(&[n, n + count, next + count, next]));
     }
-    let mut made = Block { corners, faces };
+    let mut made = Block {
+        corners,
+        faces,
+        ..Block::default()
+    };
     if made.holds() < 0.0 {
         made.turn_out();
     }
@@ -100,7 +104,11 @@ impl Block {
             let next = (n + 1) % count;
             faces.push(face(&[n, next, next + count, n + count]));
         }
-        let mut made = Self { corners, faces };
+        let mut made = Self {
+            corners,
+            faces,
+            ..Self::default()
+        };
         if made.holds() < 0.0 {
             made.turn_out();
         }

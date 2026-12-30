@@ -49,10 +49,10 @@ impl Makes {
 /// The flat place something's drawn on: a point of it, its right and up, the way out
 /// of it, and whose it is.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Sheet {
+pub(super) struct Sheet {
     at: V3,
-    right: V3,
-    up: V3,
+    pub(super) right: V3,
+    pub(super) up: V3,
     out: V3,
     whose: Option<EntityId>,
 }
@@ -100,7 +100,7 @@ impl Default for BlockTool {
 impl Sheet {
     /// The flat place through `at` turned `out`: its middle's the place on it nearest
     /// the level's, so what's drawn lies on the level's own grid.
-    fn new(at: V3, out: V3, whose: Option<EntityId>) -> Self {
+    pub(super) fn new(at: V3, out: V3, whose: Option<EntityId>) -> Self {
         let up = if out[1].abs() > 0.999 {
             [0.0, 0.0, 1.0]
         } else {
@@ -120,7 +120,7 @@ impl Sheet {
         }
     }
 
-    fn on(&self, at: V3) -> [f32; 2] {
+    pub(super) fn on(&self, at: V3) -> [f32; 2] {
         let by = along(at, self.at, -1.0);
         [dot(by, self.right), dot(by, self.up)]
     }
@@ -131,7 +131,7 @@ impl Sheet {
     }
 
     /// Where the line `from` one place on `way` crosses it.
-    fn crossed(&self, (from, way): (V3, V3)) -> Option<V3> {
+    pub(super) fn crossed(&self, (from, way): (V3, V3)) -> Option<V3> {
         let falls = dot(self.out, way);
         let far = dot(self.out, along(self.at, from, -1.0)) / falls;
         (falls.abs() > 1.0e-5 && far > 0.0 && far < 2_000.0).then(|| along(from, way, far))
@@ -197,6 +197,22 @@ fn stands(
         return (place(at, turn), size);
     }
     (place(at, Turn3(ways)), [w, deep, d])
+}
+
+/// The first of `block`'s faces the line `from` a place `way` meets from outside, and
+/// how far along it: as long as `way` is, so many times.
+pub(super) fn first_met(block: &Block, from: blocks::V3, way: blocks::V3) -> Option<(usize, f64)> {
+    let mut first: Option<(usize, f64)> = None;
+    for piece in block.pieces() {
+        let three = piece.corners.map(|n| block.corners[n as usize]);
+        let met = crossed(from, way, three).filter(|(_, is_out)| !is_out);
+        if let Some((far, _)) = met
+            && first.is_none_or(|(_, was)| far < was)
+        {
+            first = Some((piece.face as usize, far));
+        }
+    }
+    first
 }
 
 /// How far from the place `from` in `block`, whose faces in threes are `pieces`, it is

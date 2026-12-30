@@ -293,6 +293,13 @@ impl MaterialLooks {
         self.look(like).is_some().then_some(like)
     }
 
+    /// How many metres across the picture of the material `key` is on a face: 1 where its
+    /// file says nothing.
+    pub(super) fn metres(&self, key: &str) -> f32 {
+        self.look(key)
+            .map_or(1.0, |look| if look.size > 0.0 { look.size } else { 1.0 })
+    }
+
     /// The skin of the material `key`, if it's on the card.
     pub(super) fn skin(&self, key: &str) -> Option<SkinId> {
         let id = AssetId::parse(key).filter(|_| !key.is_empty())?;

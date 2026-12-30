@@ -1,7 +1,7 @@
 //! Blocks in a 3D level: shapes drawn out, cut and pulled about, each face made of a
 //! material of its own if it's to be. The changing itself is the `blocks` crate's.
 
-use crate::in3d::{Is3, Shape3, Triangles, V3};
+use crate::in3d::{Is3, Shape3, Triangles, V3, along, cross, dot};
 use blocks::{Block, Face, Laid, Trouble};
 use physics3d::maths::V3 as Way;
 use serde::{Deserialize, Serialize};
@@ -52,6 +52,10 @@ fn is_none(turned: &f32) -> bool {
     *turned == 0.0
 }
 
+fn is_there(from: &V3) -> bool {
+    *from == [0.0; 3]
+}
+
 fn is_still(moved: &[f32; 2]) -> bool {
     *moved == [0.0; 2]
 }
@@ -68,6 +72,9 @@ pub struct Block3 {
     /// The materials its faces wear besides the shape's own, by their files' keys.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub worn: Vec<String>,
+    /// Where the pictures on its faces are measured from, in metres from its place.
+    #[serde(with = "crate::short", skip_serializing_if = "is_there")]
+    from: V3,
 }
 
 /// Those of a block's triangles that wear the same.
@@ -100,6 +107,7 @@ fn kept(block: &Block, worn: Vec<String>) -> (Block3, V3, V3) {
         corners: block.corners.iter().map(share).collect(),
         faces: block.faces.iter().map(face).collect(),
         worn,
+        from: [0, 1, 2].map(|n| (block.from[n] - foot[n]) as f32 + 0.0),
     };
     (made, size.map(|v| v as f32), foot.map(|v| v as f32))
 }
@@ -124,6 +132,7 @@ impl Shape3 {
                 Block {
                     corners: own.corners.iter().map(corner).collect(),
                     faces: own.faces.iter().map(face).collect(),
+                    from: own.from.map(f64::from),
                 }
             }
             (Is3::Box | Is3::Block, _) => Block::a_box(size),
@@ -175,8 +184,8 @@ impl Shape3 {
 pub fn parts(block: &Block) -> Vec<Part3> {
     let mut all: Vec<Part3> = Vec::new();
     // Which part, and which corner of it, each corner of each face became.
-    let mut had: std::collections::BTreeMap<(u32, u32), u32> = std::collections::BTreeMap::new();
-    for piece in block.pieces() {
+    let mut had: std::collections::BTreeMap<[u32; 3], u32> = std::collections::BTreeMap::new();
+    for (own, piece) in (1..).zip(block.pieces()) {
         let face = &block.faces[piece.face as usize];
         let n = all.iter().position(|part| part.wears == face.wears);
         let n = n.unwrap_or_else(|| {
@@ -188,9 +197,21 @@ pub fn parts(block: &Block) -> Vec<Part3> {
             all.len() - 1
         });
         let part = &mut all[n];
-        let out = block.out(piece.face as usize).map(|v| v as f32);
+        let flat = block.out(piece.face as usize).map(|v| v as f32);
+        let [a, b, c] = piece
+            .corners
+            .map(|n| block.corners[n as usize].map(|v| v as f32));
+        let bent = cross(along(b, a, -1.0), along(c, a, -1.0));
+        let long = dot(bent, bent).sqrt();
+        // One pulled out of flat is lit as the flat pieces it's of.
+        let is_bent = long > 0.0 && dot(bent, flat) < 0.9999 * long;
+        let (out, own) = if is_bent {
+            (bent.map(|v| v / long), own)
+        } else {
+            (flat, 0)
+        };
         let three = piece.corners.map(|corner| {
-            *had.entry((piece.face, corner)).or_insert_with(|| {
+            *had.entry([piece.face, corner, own]).or_insert_with(|| {
                 let at = block.corners[corner as usize];
                 let on = block.lies(piece.face as usize, at);
                 part.corners.push((at.map(|v| v as f32), out, on));

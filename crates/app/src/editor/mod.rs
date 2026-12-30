@@ -57,6 +57,7 @@ pub(crate) use conversation_page::{
 };
 mod area_card3d;
 mod bits3d;
+mod block_pulling3d;
 mod block_tool3d;
 mod blocks3d;
 mod body_card;
@@ -486,6 +487,7 @@ pub(crate) struct Editor {
     kept_looks: picture_card3d::KeptLooks,
     /// Drawing 3D levels out of blocks.
     block_tool: block_tool3d::BlockTool,
+    pulling: block_pulling3d::BlockPulling,
     states_page: states_page::StatesPage,
     model_page: model_page::ModelPage,
     material_looks: material_looks::MaterialLooks,
@@ -815,6 +817,7 @@ impl Editor {
             material_page: material_page::MaterialPage::default(),
             kept_looks: picture_card3d::KeptLooks::default(),
             block_tool: block_tool3d::BlockTool::default(),
+            pulling: block_pulling3d::BlockPulling::default(),
             states_page: states_page::StatesPage::default(),
             model_page: model_page::ModelPage::default(),
             material_looks: material_looks::MaterialLooks::default(),
@@ -1078,6 +1081,7 @@ impl Editor {
                     || self.zone_keys(input)
                     || self.scatter_keys(input)
                     || self.paint_keys(input)
+                    || self.pulling_keys(input)
                     || self.tool_keys(input)
             });
         let mut command = ui.input_mut(|input| keys(input, typing || painted));

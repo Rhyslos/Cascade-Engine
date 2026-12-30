@@ -365,7 +365,10 @@ impl Block {
 
     /// The shape `bits` make: of its own faces, and `other`'s numbered after them.
     fn together(&self, other: &Self, bits: Vec<Bit>) -> Result<Self, Trouble> {
-        let mut made = Self::default();
+        let mut made = Self {
+            from: self.from,
+            ..Self::default()
+        };
         let places: Vec<V3> = bits.iter().flat_map(|bit| bit.round.clone()).collect();
         let numbers = welded(&places, &mut made.corners);
         if made.corners.len() > crate::faces::MOST {
