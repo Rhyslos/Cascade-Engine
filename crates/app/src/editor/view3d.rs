@@ -620,7 +620,10 @@ impl Editor {
         if drawn.blocks.follow(gpu, &mut drawn.solids, &self.world) {
             drawn.last = None;
         }
-        if drawn.lines.follow(gpu, &mut drawn.solids, &self.world) {
+        if drawn
+            .lines
+            .follow(gpu, (&mut drawn.solids, &drawn.models), &self.world)
+        {
             drawn.last = None;
         }
         let Some(target) = &self.shown else {
@@ -660,10 +663,6 @@ impl Editor {
         drawn
             .blocks
             .draw(world, (looks, picked), (plain, between), &mut solids);
-        let of_lines = (looks, picked, edited_line);
-        drawn
-            .lines
-            .draw(world, of_lines, (plain, between), &mut solids);
         let on_card = (gpu, &mut drawn.solids);
         if drawn.shapes.follow(on_card, world, &how, &mut solids) {
             drawn.last = None;
@@ -734,6 +733,21 @@ impl Editor {
                 hooks.extend(own);
             }
         }
+        for id in world.having(Kind::Line3) {
+            let line = world.in3d(id).and_then(|is| is.line.as_deref());
+            for own in line.iter().flat_map(|line| &line.along) {
+                let hung = models.rest(&own.file);
+                if !hung.is_empty() && !rest.contains_key(own.file.as_str()) {
+                    rest.insert(&own.file, hooks.len() as u32);
+                    hooks.extend(hung);
+                }
+            }
+        }
+        let of_lines = (looks, picked, edited_line);
+        let of_models = (models, &rest);
+        drawn
+            .lines
+            .draw(world, of_lines, of_models, (plain, between), &mut solids);
         for id in world.having(Kind::Model3) {
             let is = world.in3d(id).filter(|is| is.broken.is_none());
             let model = is.and_then(|is| is.model.as_ref());
@@ -950,6 +964,9 @@ impl Editor {
         if let Some((id, ..)) = mark {
             return Some(id);
         }
+        if let Some(id) = self.under_bare_line3(view, at) {
+            return Some(id);
+        }
         let (from, way) = view.line(at);
         self.world.met3(from, way, None).map(|met| met.id)
     }
@@ -1067,7 +1084,14 @@ impl Editor {
         let onto = self.under3(view, at);
         match dragged.kind {
             File::Entity => self.place_copy_at(&dragged, [0.0; 2], Some(place)),
-            File::Model => self.place_model(&dragged, place),
+            File::Model => {
+                let file = dragged.id.as_ref().map(|id| id.as_str().to_string());
+                let is_along = file
+                    .is_some_and(|file| self.drop_along_line3(view, at, (&file, &dragged.name)));
+                if !is_along {
+                    self.place_model(&dragged, place);
+                }
+            }
             File::Material => {
                 let key = dragged.id.as_ref().map(|id| id.as_str().to_string());
                 if !key.is_some_and(|key| {

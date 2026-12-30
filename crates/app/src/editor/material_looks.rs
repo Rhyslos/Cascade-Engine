@@ -454,9 +454,15 @@ pub(super) fn worn_in(world: &World) -> BTreeSet<AssetId> {
     let lines = world.having(game::kinds::Kind::Line3).into_iter();
     let lines = lines.filter_map(|id| world.in3d(id)?.line.as_deref());
     let lines = lines.flat_map(|line| line.along.iter().map(|own| own.material.as_str()));
+    let mine = world.having(game::kinds::Kind::Line3).into_iter();
+    let mine = mine.filter_map(|id| world.in3d(id)?.line.as_deref());
+    let mine = mine.flat_map(|line| &line.along);
+    let mine = mine.filter_map(|own| world.shells().get(&own.file));
+    let mine = mine.flat_map(|known| known.is.materials.values().map(String::as_str));
     shapes
         .chain(blocks)
         .chain(lines)
+        .chain(mine)
         .chain(models.flatten().map(String::as_str))
         .filter(|key| !key.is_empty())
         .filter_map(AssetId::parse)

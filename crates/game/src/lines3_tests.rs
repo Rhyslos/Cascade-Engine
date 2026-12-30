@@ -127,7 +127,7 @@ fn what_lies_along_it_is_whole_smooth_and_never_folded_over() {
                     beside: [beside, 0.2],
                     ..Along3::new(is)
                 }];
-                let laid = line.laid();
+                let laid = line.laid(&Shells::new());
                 let ran = &laid.ran[0];
                 is_closed(ran, &format!("{is:?} {closed} {sharp} {beside}"));
                 let [w, h] = ran_size(is);
@@ -169,7 +169,7 @@ fn ran_size(is: Runs3) -> [f32; 2] {
 fn a_straight_wall_is_a_box_with_its_picture_upright_and_unmirrored() {
     let mut line = Line3::through(&[[0.0; 3], [0.0, 0.0, 10.0]]);
     line.along = vec![Along3::new(Runs3::Wall)];
-    let laid = line.laid();
+    let laid = line.laid(&Shells::new());
     let ran = &laid.ran[0];
     assert!((holds(ran) - 3.0).abs() < 1.0e-3);
     for (at, out, on) in &ran.corners {
@@ -205,7 +205,7 @@ fn a_road_is_kept_in_a_level_met_and_stood_on() {
     let place = line.place_at(3.0).unwrap();
     let which = |x: f32| {
         let over = place.point([x, 5.0, 0.0]);
-        line.laid().met(over, [0.0, -1.0, 0.0])
+        line.laid(&Shells::new()).met(over, [0.0, -1.0, 0.0])
     };
     assert_eq!([0.0, -2.0, 9.0].map(which), [Some(0), Some(1), None]);
     let (mut world, id) = level(line);

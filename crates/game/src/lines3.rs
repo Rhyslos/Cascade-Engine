@@ -2,7 +2,7 @@
 //! where it's told to: for a road, a wall or a pipe to lie along, and for things to go
 //! along.
 
-use crate::in3d::{FARTHEST, Place3, Turn3, V3, along, cross, dot, length};
+use crate::in3d::{FARTHEST, Place3, Shell3, Shells, Turn3, V3, along, cross, dot, length};
 use crate::laid3::{Along3, Laid3};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -49,23 +49,33 @@ pub struct Line3 {
     #[serde(rename = "along", skip_serializing_if = "Vec::is_empty")]
     pub along: Vec<Along3>,
     #[serde(skip)]
-    made: Kept,
+    way: Kept<(WayIs, Arc<[Stop3]>)>,
+    #[serde(skip)]
+    made: Kept<(LineIs, Arc<Laid3>)>,
 }
 
 /// What was made of a line last, and of which.
-#[derive(Debug, Default)]
-struct Kept(Mutex<Option<(LineIs, Arc<Laid3>)>>);
+#[derive(Debug)]
+struct Kept<T>(Mutex<Option<T>>);
 
-type LineIs = (Vec<Point3>, bool, Vec<Along3>);
+/// What a line goes by, and what lies along it too: with the triangles of its models.
+type WayIs = (Vec<Point3>, bool);
+type LineIs = (WayIs, Vec<Along3>, Vec<Option<Arc<Shell3>>>);
 
-impl Clone for Kept {
+impl<T> Default for Kept<T> {
+    fn default() -> Self {
+        Self(Mutex::new(None))
+    }
+}
+
+impl<T: Clone> Clone for Kept<T> {
     fn clone(&self) -> Self {
         let kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         Self(Mutex::new(kept.clone()))
     }
 }
 
-impl PartialEq for Kept {
+impl<T> PartialEq for Kept<T> {
     /// It's worked out of the rest, that says whether two are the same.
     fn eq(&self, _: &Self) -> bool {
         true
@@ -291,50 +301,60 @@ impl Line3 {
         }
     }
 
+    /// Its places, made once for as long as it goes the same way.
+    fn way(&self) -> Arc<[Stop3]> {
+        let mut kept = self.way.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(((points, closed), way)) = &*kept
+            && (points, *closed) == (&self.points, self.closed)
+        {
+            return Arc::clone(way);
+        }
+        let way: Arc<[Stop3]> = self.stops().into();
+        *kept = Some(((self.points.clone(), self.closed), Arc::clone(&way)));
+        way
+    }
+
     /// How long it is.
     pub fn long(&self) -> f32 {
-        self.laid().long
+        self.way().last().map_or(0.0, |stop| stop.far)
     }
 
     /// Where something `far` along it stands, turned the way it goes: past its ends, at
     /// them, or round again if it's closed.
     pub fn place_at(&self, far: f32) -> Option<Place3> {
-        let laid = self.laid();
-        let (first, last) = (laid.stops.first()?, laid.stops.last()?);
-        let far = if self.closed && last.far > 0.0 {
-            far.rem_euclid(last.far)
-        } else {
-            far.clamp(0.0, last.far)
-        };
-        let n = laid.stops.partition_point(|stop| stop.far <= far);
-        let (a, b) = match (n.checked_sub(1), laid.stops.get(n)) {
-            (Some(a), Some(b)) => (&laid.stops[a], b),
-            (None, _) => (first, first),
-            (_, None) => (last, last),
-        };
-        let share = (far - a.far) / (b.far - a.far).max(1.0e-6);
-        let between = |a: V3, b: V3| along(a, less(b, a), share.clamp(0.0, 1.0));
-        let ahead = unit(between(a.ahead, b.ahead))?;
-        let right = between(a.right, b.right);
-        let right = unit(along(right, ahead, -dot(right, ahead)))?;
+        let stop = stop_at(&self.way(), self.closed, far)?;
         Some(Place3 {
-            at: between(a.at, b.at),
-            turn: Turn3([right, cross(ahead, right), ahead]),
+            at: stop.at,
+            turn: Turn3([stop.right, cross(stop.ahead, stop.right), stop.ahead]),
             size: 1.0,
         })
     }
 
-    /// What lies along it, made once for as long as it's the same.
-    pub fn laid(&self) -> Arc<Laid3> {
+    /// What lies along it, its models as `shells` has them: made once for as long as it's
+    /// the same.
+    pub fn laid(&self, shells: &Shells) -> Arc<Laid3> {
+        let known = |own: &Along3| {
+            let known = shells.get(&own.file).filter(|_| !own.file.is_empty())?;
+            Some(Arc::clone(&known.shell))
+        };
+        let known: Vec<Option<Arc<Shell3>>> = self.along.iter().map(known).collect();
+        let is_same = |was: &[Option<Arc<Shell3>>]| {
+            was.len() == known.len()
+                && was.iter().zip(&known).all(|two| match two {
+                    (Some(was), Some(now)) => Arc::ptr_eq(was, now),
+                    (was, now) => was.is_none() && now.is_none(),
+                })
+        };
         let mut kept = self.made.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(((points, closed, along), made)) = &*kept
+        if let Some((((points, closed), along, was), made)) = &*kept
             && (points, *closed, along) == (&self.points, self.closed, &self.along)
+            && is_same(was)
         {
             return Arc::clone(made);
         }
-        let made = Arc::new(Laid3::of(self.stops(), self.closed, &self.along));
-        let is = (self.points.clone(), self.closed, self.along.clone());
-        *kept = Some((is, Arc::clone(&made)));
+        let made = Arc::new(Laid3::of(self.stops(), self.closed, &self.along, &known));
+        let way = (self.points.clone(), self.closed);
+        *kept = Some(((way, self.along.clone(), known), Arc::clone(&made)));
         made
     }
 
@@ -370,6 +390,36 @@ impl Line3 {
         self.points.insert(n + 1, point);
         Some(n + 1)
     }
+}
+
+/// The place `far` along a line that goes through `stops`: past its ends, at them, or round
+/// again if it's `closed`.
+pub(crate) fn stop_at(stops: &[Stop3], closed: bool, far: f32) -> Option<Stop3> {
+    let (first, last) = (stops.first()?, stops.last()?);
+    let far = if closed && last.far > 0.0 && !(0.0..=last.far).contains(&far) {
+        far.rem_euclid(last.far)
+    } else {
+        far.clamp(0.0, last.far)
+    };
+    let n = stops.partition_point(|stop| stop.far <= far);
+    let (a, b) = match (n.checked_sub(1), stops.get(n)) {
+        (Some(a), Some(b)) => (&stops[a], b),
+        (None, _) => (first, first),
+        (_, None) => (last, last),
+    };
+    let share = ((far - a.far) / (b.far - a.far).max(1.0e-6)).clamp(0.0, 1.0);
+    let between = |a: V3, b: V3| along(a, less(b, a), share);
+    let ahead = unit(between(a.ahead, b.ahead))?;
+    let right = between(a.right, b.right);
+    let right = unit(along(right, ahead, -dot(right, ahead)))?;
+    Some(Stop3 {
+        at: between(a.at, b.at),
+        ahead,
+        right,
+        across: between(a.across, b.across),
+        far,
+        on: a.on,
+    })
 }
 
 /// Which of `stops` are two at one place: a sharp turn's, and a closed line's ends.

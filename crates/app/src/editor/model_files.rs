@@ -677,10 +677,15 @@ fn is_now(tried: &HashMap<AssetId, Arc<ModelIs>>, entry: &Entry) -> Arc<ModelIs>
 
 /// The models `world` shows.
 fn shown_in(world: &World) -> BTreeSet<&str> {
+    let lines = world.having(Kind::Line3).into_iter();
+    let lines = lines.filter_map(|id| world.in3d(id)?.line.as_deref());
+    let along = lines.flat_map(|line| &line.along);
     world
         .having(Kind::Model3)
         .into_iter()
         .filter_map(|id| Some(world.in3d(id)?.model.as_ref()?.file.as_str()))
+        .chain(along.map(|own| own.file.as_str()))
+        .filter(|file| !file.is_empty())
         .collect()
 }
 
@@ -697,6 +702,8 @@ struct Worn {
     /// Each with the name of its material in the file.
     parts: Vec<(MeshId, String)>,
     skins: Vec<SkinId>,
+    /// Which of those each part of its triangles wears.
+    wears: Vec<Option<SkinId>>,
     /// Where its skeleton's hooks have what hangs on them with nothing done to
     /// it: none for a model without one.
     rest: Vec<Rows>,
@@ -713,6 +720,40 @@ impl OnCard {
     pub(super) fn parts(&self, file: &str) -> &[(MeshId, String)] {
         let known = AssetId::parse(file).and_then(|id| self.models.get(&id));
         known.map_or(&[], |worn| &worn.parts)
+    }
+
+    /// The model `file` as it's bent along a line: a mesh for each of its materials, with
+    /// that one's name.
+    pub(super) fn along(&self, file: &str, along: &game::mine3::Mine3) -> Vec<(Mesh, String)> {
+        let Some(worn) = AssetId::parse(file).and_then(|id| self.models.get(&id)) else {
+            return Vec::new();
+        };
+        let parts = worn.model.parts.iter().zip(&worn.wears);
+        let parts = parts.map(|(part, skin)| {
+            let own = part.corners.iter().map(|c| {
+                let [r, g, b, a] = c.colour.map(f32::from);
+                (c.at, c.out, [c.on[0], c.on[1], r, g, b, a])
+            });
+            let (corners, triangles) = along.lay(&own.collect::<Vec<_>>(), &part.triangles);
+            let corners = corners
+                .into_iter()
+                .map(|(at, out, [u, v, r, g, b, a])| Corner {
+                    at,
+                    out,
+                    // None at all would say its picture lies in units.
+                    colour: [r as u8, g as u8, b as u8, (a as u8).max(1)],
+                    on: [u, v],
+                });
+            let mesh = Mesh {
+                corners: corners.collect(),
+                triangles,
+                holds: Vec::new(),
+                skin: *skin,
+            };
+            let material = worn.model.materials.get(part.material);
+            (mesh, material.map(|m| m.name.clone()).unwrap_or_default())
+        });
+        parts.collect()
     }
 
     /// Where the hooks of the model `file` have what hangs on them with nothing
@@ -884,6 +925,9 @@ fn put(gpu: &egui_wgpu::RenderState, solids: &mut Solids, whole: &Whole, serial:
     Worn {
         serial,
         parts: parts.collect(),
+        wears: (model.parts.iter())
+            .map(|part| skins.get(part.material).copied())
+            .collect(),
         skins,
         rest: (model.skeleton.as_ref()).map_or(Vec::new(), |skeleton| {
             skeleton.hung(&skeleton.places(&skeleton.rest())).collect()

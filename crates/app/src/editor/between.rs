@@ -69,7 +69,7 @@ impl Between {
         self.camera = Some(camera);
         self.notes += 1;
         let note = self.notes;
-        for kind in [Kind::Shape3, Kind::Model3, Kind::Camera3] {
+        for kind in [Kind::Shape3, Kind::Model3, Kind::Line3, Kind::Camera3] {
             for id in world.having(kind) {
                 let (slot, stamp) = (id.slot(), world.stamp3(id));
                 if self.was3.len() <= slot {

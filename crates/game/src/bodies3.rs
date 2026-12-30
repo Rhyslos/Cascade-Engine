@@ -696,8 +696,8 @@ impl Bodies3 {
                     }
                     // So does what lies along a line.
                     None if is.line.is_some() => {
-                        let line = is.line.as_deref().filter(|_| !has_body)?;
-                        As3::Model(line.laid().solid.clone()?)
+                        let laid = world.laid3(id).filter(|_| !has_body)?;
+                        As3::Model(laid.solid.clone()?)
                     }
                     None => {
                         let known = world.known3(id)?;

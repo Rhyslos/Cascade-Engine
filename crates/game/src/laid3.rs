@@ -3,6 +3,7 @@
 
 use crate::in3d::{SIZES, Shell3, V3, along, cross, dot, length};
 use crate::lines3::{Stop3, halfway, pairs};
+use crate::mine3::{Mine3, Own3};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -67,12 +68,41 @@ pub struct Along3 {
     /// Its colour, multiplied with its material's.
     #[serde(with = "crate::short")]
     pub colour: [f32; 3],
+    /// The key of the model that lies along it instead of a shape: empty for none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub file: String,
+    /// One stands after another, not bent with the line.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub repeats: bool,
+    /// How far from one to the next, in metres: 0 for as long as it is.
+    #[serde(with = "crate::short", skip_serializing_if = "is_none")]
+    pub every: f32,
+    /// As long as it's made, or as far apart: not stretched for a whole number to fit.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub loose: bool,
+    /// Each stands as the line's entity is turned, not the way the line goes.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub straight: bool,
+    /// How far the model's turned first, in degrees: none for its long side to go along.
+    #[serde(with = "crate::short", skip_serializing_if = "Option::is_none")]
+    pub turned: Option<f32>,
+    /// How many times as big as it's made.
+    #[serde(with = "crate::short", skip_serializing_if = "is_as_made")]
+    pub scale: f32,
     /// It's gone through, though its line's solid.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub not_solid: bool,
     /// It throws no shadow.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_shadow: bool,
+}
+
+fn is_as_made(scale: &f32) -> bool {
+    *scale == 1.0
+}
+
+fn is_none(value: &f32) -> bool {
+    *value == 0.0
 }
 
 fn is_on_it(beside: &[f32; 2]) -> bool {
@@ -95,8 +125,27 @@ impl Along3 {
             beside: [0.0; 2],
             material: String::new(),
             colour: crate::in3d::Shape3::default().colour,
+            file: String::new(),
+            repeats: false,
+            every: 0.0,
+            loose: false,
+            straight: false,
+            turned: None,
+            scale: 1.0,
             not_solid: false,
             no_shadow: false,
+        }
+    }
+
+    /// The model whose key is `file`, called `name`: one after another, its long side along
+    /// the line.
+    pub fn mine(name: &str, file: &str) -> Self {
+        Self {
+            name: name.to_string(),
+            file: file.to_string(),
+            repeats: true,
+            colour: [1.0; 3],
+            ..Self::new(Runs3::Wall)
         }
     }
 
@@ -119,6 +168,12 @@ impl Along3 {
         if !self.beside.iter().all(|v| v.abs() <= 1_000.0) {
             return Some("what lies along a line is at most 1000 m beside it".into());
         }
+        let is_far = |v: f32| (0.0..=10_000.0).contains(&v);
+        let is_sized = (0.001..=1_000.0).contains(&self.scale)
+            && self.turned.unwrap_or_default().abs() <= 360.0;
+        if !is_far(self.every) || !is_sized {
+            return Some("how a model lies along a line is ordinary numbers".into());
+        }
         let is_colour = self.colour.iter().all(|v| (0.0..=1.0).contains(v));
         (!is_colour)
             .then(|| "the colour of what lies along a line is three numbers from 0 to 1".into())
@@ -139,11 +194,15 @@ pub struct Ran3 {
 #[derive(Debug, Clone)]
 pub struct Laid3 {
     /// The line's places.
-    pub stops: Vec<Stop3>,
+    pub stops: Arc<[Stop3]>,
     /// How long the line is.
     pub long: f32,
-    /// One for each thing along it.
+    /// One for each thing along it: empty for a model.
     pub ran: Vec<Ran3>,
+    /// How each lies that's a model that's known.
+    pub mine: Vec<Option<Mine3>>,
+    /// How many triangles each has.
+    counts: Vec<usize>,
     /// All of it, to be met by a line.
     pub(crate) shell: Option<Arc<Shell3>>,
     /// What's solid of it.
@@ -241,7 +300,7 @@ fn sides_of(own: &Along3) -> Vec<Side> {
 
 /// Which way's up for what stands at `stop`: straight up for what stands on the ground,
 /// and away from the line for a pipe or where it goes up or down steeply.
-fn up_at(stop: &Stop3, is: Runs3) -> V3 {
+pub(crate) fn up_at(stop: &Stop3, is: Runs3) -> V3 {
     let away = cross(stop.ahead, stop.right);
     if is == Runs3::Pipe {
         return away;
@@ -466,24 +525,67 @@ impl Laid3 {
     pub fn met(&self, from: V3, way: V3) -> Option<usize> {
         let met = self.shell.as_ref()?.shell().meets(from, way)?;
         let mut before = 0;
-        self.ran.iter().position(|ran| {
-            before += ran.each.len();
+        self.counts.iter().position(|count| {
+            before += count;
             (met.which as usize) < before
         })
     }
 
-    pub(crate) fn of(stops: Vec<Stop3>, closed: bool, all: &[Along3]) -> Self {
+    /// What `all` make along a line that goes through `stops`, `known` saying which model
+    /// each is that's one.
+    pub(crate) fn of(
+        stops: Vec<Stop3>,
+        closed: bool,
+        all: &[Along3],
+        known: &[Option<Arc<Shell3>>],
+    ) -> Self {
+        let stops: Arc<[Stop3]> = stops.into();
+        let shells = all.iter().zip(known);
         let ran: Vec<Ran3> = all
             .iter()
-            .map(|own| Ran3::of(&stops, closed, own))
+            .map(|own| {
+                if own.file.is_empty() {
+                    Ran3::of(&stops, closed, own)
+                } else {
+                    Ran3::default()
+                }
+            })
+            .collect();
+        let mine: Vec<Option<Mine3>> = shells
+            .map(|(own, shell)| {
+                let shell = shell.as_ref().filter(|_| stops.len() > 1)?.shell();
+                let count = shell.triangles().len();
+                Some(Mine3::of(&stops, closed, own, shell.bounds(), count))
+            })
+            .collect();
+        // Each one's triangles.
+        let each: Vec<Vec<[V3; 3]>> = ran
+            .iter()
+            .zip(mine.iter().zip(known))
+            .map(|(ran, mine)| match mine {
+                (Some(mine), Some(shell)) => {
+                    let own = shell.shell().triangles();
+                    let corners: Vec<Own3> = own
+                        .iter()
+                        .flatten()
+                        .map(|at| (*at, [0.0, 1.0, 0.0], [0.0; 6]))
+                        .collect();
+                    let threes: Vec<[u32; 3]> = (0..own.len() as u32)
+                        .map(|n| [3 * n, 3 * n + 1, 3 * n + 2])
+                        .collect();
+                    let (corners, threes) = mine.lay(&corners, &threes);
+                    let at = |n: u32| corners[n as usize].0;
+                    threes.iter().map(|three| three.map(at)).collect()
+                }
+                _ => {
+                    let at = |n: u32| ran.corners[n as usize].0;
+                    ran.each.iter().map(|three| three.map(at)).collect()
+                }
+            })
             .collect();
         let shell = |which: &dyn Fn(&Along3) -> bool| {
-            let of = ran.iter().zip(all).filter(|(_, own)| which(own));
-            let triangles = of.flat_map(|(ran, _)| {
-                let at = |n: u32| ran.corners[n as usize].0;
-                ran.each.iter().map(move |three| three.map(at))
-            });
-            let triangles: Vec<[V3; 3]> = triangles.collect();
+            let of = each.iter().zip(all).filter(|(_, own)| which(own));
+            let triangles: Vec<[V3; 3]> = of.flat_map(|(each, _)| each).copied().collect();
             (!triangles.is_empty())
                 .then(|| Arc::new(Shell3::that_stays(models::Shell::new(triangles))))
         };
@@ -495,8 +597,10 @@ impl Laid3 {
         };
         Self {
             long: stops.last().map_or(0.0, |stop| stop.far),
+            counts: each.iter().map(Vec::len).collect(),
             stops,
             ran,
+            mine,
             shell: whole,
             solid,
         }
