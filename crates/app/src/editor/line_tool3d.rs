@@ -230,7 +230,7 @@ impl Editor {
         if let Some((_, n)) = nearest.filter(|(off, _)| *off < NEAR) {
             return Some(Grip::Point(n));
         }
-        let laid = line.laid();
+        let laid = line.laid(self.world.shells());
         let mut best: Option<(f32, f32)> = None;
         for two in laid.stops.windows(2) {
             let Some((a, b)) = on(two[0].at).zip(on(two[1].at)) else {
@@ -250,6 +250,12 @@ impl Editor {
             }
         }
         best.map(|(_, on)| Grip::Line(on))
+    }
+
+    /// The line that's picked, if the window point `at` is on it.
+    pub(super) fn near_picked_line3(&self, view: &View3, at: Pos2) -> Option<EntityId> {
+        self.line_grip3(view, at)?;
+        self.line_picked3().map(|(id, ..)| id)
     }
 
     /// The mouse with the Line tool in hand. Whether it's the tool's now.
@@ -687,20 +693,53 @@ impl Editor {
         ]
     }
 
+    /// The bits of lines with nothing along them, as they're seen.
+    fn bare_lines3<'a>(
+        &'a self,
+        view: &'a View3,
+    ) -> impl Iterator<Item = (EntityId, [Pos2; 2])> + 'a {
+        let all = self.world.having(game::kinds::Kind::Line3).into_iter();
+        let bare = all.filter(|id| !self.world.hidden(*id)).filter_map(|id| {
+            let line = self.world.in3d(id)?.line.as_deref()?;
+            let is_bare = line.along.is_empty();
+            is_bare.then(|| Some((id, self.world.place3(id)?, self.world.laid3(id)?)))?
+        });
+        bare.flat_map(move |(id, place, laid)| {
+            let seen = |at: V3| Some(view.screen_of(place.point(at))?.0);
+            let ends = laid.stops.windows(2);
+            let ends = ends.filter_map(|two| Some((id, [seen(two[0].at)?, seen(two[1].at)?])));
+            ends.collect::<Vec<_>>()
+        })
+    }
+
+    /// Which line with nothing along it the window point `at` is on.
+    pub(super) fn under_bare_line3(&self, view: &View3, at: Pos2) -> Option<EntityId> {
+        let near = |(_, [a, b]): &(EntityId, [Pos2; 2])| off_line(at, *a, *b) < NEAR_LINE;
+        self.bare_lines3(view).find(near).map(|(id, _)| id)
+    }
+
     /// The line that's picked, its points and what pulls the one picked: only the line
     /// while the tool isn't in hand.
     pub(super) fn draw_the_line3(&self, ui: &egui::Ui, view: &View3) {
+        let painter = ui.painter().with_clip_rect(view.picture);
+        for (id, ends) in self.bare_lines3(view) {
+            let ink = if self.hovered == Some(id) {
+                colour::TEXT_BODY
+            } else {
+                colour::TEXT_BODY.gamma_multiply(0.5)
+            };
+            painter.line_segment(ends, Stroke::new(1.5, ink));
+        }
         let Some((_, place, line)) = self.line_picked3().filter(|_| !self.running()) else {
             return;
         };
-        let painter = ui.painter().with_clip_rect(view.picture);
         let on = self.draws_lines3();
         let ink = if on {
             colour::ACCENT
         } else {
             colour::ACCENT.gamma_multiply(0.7)
         };
-        let laid = line.laid();
+        let laid = line.laid(self.world.shells());
         let screen = |own: V3| view.screen_of(place.point(own)).map(|(at, _)| at);
         for two in laid.stops.windows(2) {
             match screen(two[0].at).zip(screen(two[1].at)) {

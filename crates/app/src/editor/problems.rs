@@ -236,6 +236,22 @@ pub(crate) fn in_level<'c>(
                 ),
             );
         }
+        let along = entity.in3d.iter().filter_map(|is| is.line.as_deref());
+        for own in along.flat_map(|line| &line.along) {
+            let is_gone = !own.file.is_empty()
+                && library
+                    .and_then(|l| l.get(&AssetId::parse(&own.file)?))
+                    .is_none();
+            if is_gone {
+                problem(
+                    Weight::Error,
+                    format!(
+                        "{} along {} is a model that's missing: delete it on the line's card, or bring the file back",
+                        own.name, entity.name
+                    ),
+                );
+            }
+        }
         if let Some(playing) = entity.look.as_ref().and_then(|l| l.clips.as_ref()) {
             let file = library.and_then(|l| l.get(&AssetId::parse(&playing.file)?));
             match (file, clips_of(&playing.file)) {

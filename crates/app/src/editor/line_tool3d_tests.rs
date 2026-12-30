@@ -160,3 +160,31 @@ fn points_are_let_down_on_whats_under_them_but_the_line_itself() {
             .starts_with("1 of its points")
     );
 }
+
+#[test]
+fn a_model_let_go_on_the_line_goes_along_it_beside_whats_there() {
+    let (mut editor, view) = yard();
+    for at in [[0.0; 3], [0.0, 0.0, 6.0], [6.0, 0.0, 6.0]] {
+        click(&mut editor, &view, at);
+    }
+    editor.change_line3("Pave", |line| line.along = vec![Along3::new(Runs3::Road)]);
+    let model = ("0011223344556677", "Fence");
+    let beside = on(&view, [12.0, 0.0, 1.0]);
+    assert!(!editor.drop_along_line3(&view, beside, model));
+    let there = on(&view, [0.0, 0.0, 6.0]);
+    assert!(editor.drop_along_line3(&view, there, model));
+    let line = line(&editor);
+    let own = &line.along[1];
+    assert_eq!((own.file.as_str(), own.name.as_str()), model);
+    assert!(own.repeats && own.beside == [-1.5, 0.0]);
+    // Until it's read there's nothing of it, and nothing's wrong.
+    assert_eq!(
+        editor
+            .world
+            .laid3(editor.selection.ids()[0])
+            .unwrap()
+            .mine
+            .len(),
+        2
+    );
+}

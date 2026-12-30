@@ -1553,3 +1553,7 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **A line bends by itself between its points,** and the amber handles are only for changing how. Sharp ones turn at once, with a clean corner. *Alternative:* handles set for every point.
 - **Walls and roads along a line stand straight up on slopes,** pipes lean with it. *Alternative:* all lean.
 - **A line with a Body isn't solid:** what's along it stands still, as ground does. *Alternative:* it's cut into solids and falls.
+- **"One of mine" along a line is a model for now.** Saved entities, with their lights and code, don't go along one yet: a block will be able to once it can be saved as a model. *Alternative:* saved entities' looks now, without the rest.
+- **A model's long side goes along the line** until it's turned on its card, and it repeats until Bends is chosen. *Alternative:* it asks as it's added.
+- **Repeated ones stand upright on a slope,** as a fence does, their ends meeting. *Alternative:* they lean with it.
+- **A bent model's cut finer where the line bends,** up to 400,000 triangles along one line, and stops short past that. *Alternative:* only its own corners bend.

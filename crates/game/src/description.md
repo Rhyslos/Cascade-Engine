@@ -91,6 +91,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `felt3.rs` | What a 3D level's things are made of, and where things are heard from the game's camera. |
 | `lines3.rs` | A line through a 3D level: its points, how it bends between them, and where along it something is. |
 | `laid3.rs` | What lies along such a line: roads, walls and pipes, as triangles that bend with it. |
+| `mine3.rs` | The project's models along a line in a 3D level: one after another, or bent with it, cut finer where it bends. |
 | `hills.rs` | Ground of hills in a 3D level: its heights in pieces, what it's made of, its brushes, and it as drawn and as stood on. |
 | `joints3.rs` | The Joint part in a 3D level: what it has of its own there, and the game's side of the 3D physics' joints. |
 | `joints.rs` | The Joint part: what holds a body to another or to a place, its limits, motor, spring and breaking, and the game's side of the physics' joints. |

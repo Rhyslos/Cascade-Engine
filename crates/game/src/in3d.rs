@@ -1578,7 +1578,7 @@ impl World {
             if but.is_some_and(|top| self.is_of(id, top)) || self.hidden(id) {
                 continue;
             }
-            let laid = self.in3d(id).and_then(|is| Some(is.line.as_ref()?.laid()));
+            let laid = self.laid3(id);
             let shell = laid.and_then(|laid| laid.shell.clone());
             let Some((shell, place)) = shell.zip(self.place3(id)) else {
                 continue;
@@ -1669,9 +1669,15 @@ impl World {
         }
         self.shells = shells.clone();
         self.bones3.forget();
-        for id in self.having(crate::kinds::Kind::Model3) {
+        let lines = self.having(crate::kinds::Kind::Line3).into_iter();
+        for id in lines.chain(self.having(crate::kinds::Kind::Model3)) {
             self.bodies3.mark(id.slot() as u32);
         }
+    }
+
+    /// What lies along the line `id` has.
+    pub fn laid3(&self, id: EntityId) -> Option<Arc<crate::laid3::Laid3>> {
+        Some(self.in3d(id)?.line.as_ref()?.laid(&self.shells))
     }
 
     /// The triangles of the model `id` shows, if it's known.
@@ -1696,7 +1702,7 @@ impl World {
             return Some([[-w / 2.0, low, -d / 2.0], [w / 2.0, high, d / 2.0]]);
         }
         if let (Some(line), None) = (is.line.as_deref(), &is.shape) {
-            let laid = line.laid();
+            let laid = line.laid(&self.shells);
             let of_it = laid.shell.as_ref().map(|shell| shell.shell().bounds());
             return of_it.or_else(|| {
                 let first = laid.stops.first()?.at;

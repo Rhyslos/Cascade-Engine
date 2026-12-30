@@ -70,6 +70,7 @@ pub mod links;
 pub mod look_files;
 pub mod material_files;
 pub mod materials;
+pub mod mine3;
 pub mod mixes;
 pub mod model_is;
 pub mod moments;
