@@ -64,6 +64,8 @@ fn scene(eye: Eye) -> Scene {
         outline: ([0.36, 0.61, 1.0], 2.0),
         plain: false,
         dry: [None; MOST_DRY],
+        time: 0.0,
+        under: None,
     }
 }
 
@@ -1142,4 +1144,73 @@ fn the_brightness_settles_a_little_at_a_time() {
     let after = look(Some(20.0), 3.0);
     assert!(first > soon && soon > after, "{first} {soon} {after}");
     assert_eq!(after, look(None, 3.0));
+}
+
+#[test]
+fn water_hides_what_lies_deep_foams_at_its_edge_and_is_all_round_an_eye_in_it() {
+    let Some((device, queue)) = gpu() else {
+        return;
+    };
+    for without_a_card in [false, true] {
+        let mut solids = Solids::new(&device, &queue, without_a_card);
+        let mesh = solids
+            .add_mesh(&device, &queue, &box_mesh([255; 4]))
+            .unwrap();
+        let target = Target::new(&device, SIZE);
+        let mut look = |water: Water, under: bool| {
+            let skin = Skin {
+                colour: [0.1, 0.3, 0.5, 1.0],
+                both_sides: true,
+                water: Some(water),
+                ..Skin::default()
+            };
+            let skin = solids.add_skin(&device, &queue, &skin);
+            // Red lying deep on the left, and just under it on the right.
+            let mut all = [
+                solid(mesh, [-5.0, -9.0, 0.0], [10.0, 1.0, 40.0]),
+                solid(mesh, [5.0, -1.1, 0.0], [10.0, 1.0, 40.0]),
+                solid(mesh, [0.0, -10.0, 0.0], [40.0, 10.0, 40.0]),
+            ];
+            all[0].tint = [1.0, 0.0, 0.0];
+            all[1].tint = [1.0, 0.0, 0.0];
+            all[2].wears = Some(skin);
+            all[2].shades = false;
+            let high = if under { -0.5 } else { 9.0 };
+            let mut scene = scene(Eye::looking(
+                [-1.0, high, 0.0],
+                0.0,
+                -89.9,
+                Width::Angle(60.0),
+            ));
+            scene.under = under.then_some(([0.1, 0.3, 0.5], water.clear));
+            solids.draw(&device, &queue, &target, &scene, &all, &[]);
+            let pixels = read(&device, &queue, &target);
+            solids.forget_skin(skin);
+            [[50.0, 60.0], [130.0, 60.0]].map(|at| pixel(&pixels, at))
+        };
+        let murky = Water {
+            clear: 2.0,
+            foam: 0.0,
+            ripples: 0.0,
+        };
+        let clear = Water {
+            clear: 60.0,
+            ..murky
+        };
+        let [deep, seen] = [look(murky, true), look(clear, true)].map(|all| all[0]);
+        assert!(
+            deep[2] > deep[0] && seen[0] > seen[2],
+            "in it: {deep:?} {seen:?}"
+        );
+        // How far off what's behind it is isn't worked out without a card.
+        if !without_a_card {
+            let [seen, _] = look(clear, false);
+            let [deep, shallow] = look(murky, false);
+            assert!(seen[0] > deep[0] + 20, "{seen:?} {deep:?}");
+            assert!(shallow[0] > deep[0] + 60, "{shallow:?} {deep:?}");
+            let foamy = Water { foam: 1.0, ..murky };
+            let [_, foams] = look(foamy, false);
+            assert!(foams[1] > shallow[1] + 20, "{foams:?} {shallow:?}");
+        }
+    }
 }

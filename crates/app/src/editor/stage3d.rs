@@ -200,6 +200,8 @@ impl Stage {
             outline: (shares(colour::ACCENT), 1.5 * per_point),
             plain: set.clay,
             dry: [None; render::solid::MOST_DRY],
+            time: 0.0,
+            under: None,
         };
         let Some(shown) = &self.shown else {
             return response;
@@ -349,6 +351,8 @@ pub(super) fn draw_ball(
         outline: ([0.0; 3], 0.0),
         plain: false,
         dry: [None; render::solid::MOST_DRY],
+        time: 0.0,
+        under: None,
     };
     drawn.draw_apart(gpu, target, &scene, &[ball], &[]);
 }

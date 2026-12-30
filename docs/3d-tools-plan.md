@@ -61,7 +61,7 @@ From the earlier engine's research, and the looks the project lead ranked for it
 1. **The frame:** ✅ lamps, spotlights and their shadows; and a picture kept in more light than a screen shows, which glow and the rest stand on.
 2. **Light with a shape:** from the sky above and the ground below, darker corners, shadows sharp near and reaching far. ✅
 3. **The finished picture:** brightness that settles as eyes do, glow, colours graded, as [drawn](design/look/description.md). ✅
-4. **Water's own look,** and the insides of broken things.
+4. **Water's own look** ✅, and the insides of broken things.
 
 Later: the sky itself, time of day, weather and clouds; fog with light in it; reflections; light that bounces.
 

@@ -870,6 +870,7 @@ fn put(gpu: &egui_wgpu::RenderState, solids: &mut Solids, whole: &Whole, serial:
                 cut: material.cut,
                 is_clear: material.is_clear,
                 both_sides: material.both_sides,
+                water: None,
             };
             solids.add_skin(device, queue, &skin)
         })

@@ -1532,3 +1532,6 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Picking a ready-made look makes a file of it** in `looks`, to change as you like. A new 3D level has no look. *Alternative:* it starts with Clear.
 - **The eye lets in at most three quarters more light in the dark, and less than half in the brightest,** so night stays night. It takes about a second to get used to light, and three to the dark. *Alternative:* as much as a real eye.
 - **Dark and bright parts lean to a colour by its hue only:** a dark grey does what a light one does, nothing. *Alternative:* a colour's brightness lifts the dark parts too, which looks hazy.
+- **Water's seen into 5 m, foams and ripples a little unless its card says,** so water made before looks deeper than it did. *Alternative:* old water stays one see-through colour until it's changed.
+- **Water doesn't bend what's seen through it, and mirrors the sky only,** never what stands in it: both need the level drawn once more. *Alternative:* a mirror for one flat water, at about twice the work.
+- **Its ripples are only to look at:** what floats doesn't feel them, as it does its waves. *Alternative:* small waves in the physics too.

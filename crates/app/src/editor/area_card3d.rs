@@ -8,7 +8,7 @@ use crate::ui::fields::{self, Axis, Number};
 use crate::ui::widgets;
 use eframe::egui::{self, Color32};
 use game::areas::{HARDEST, MOST, What};
-use game::areas3::{Area3, HIGHEST_WAVES, LONGS};
+use game::areas3::{Area3, CLEARS, HIGHEST_WAVES, LONGS};
 use game::in3d::{In3d, Place3, SIZES, along};
 use game::world::World;
 
@@ -73,7 +73,7 @@ pub(super) fn carry(own: &mut Area3, before: &Area3, after: &Area3, dragged: boo
             }
         )+ };
     }
-    carry!(strength round reach adds heavy waves long heading full lid colour layers ball off);
+    carry!(strength round reach adds heavy waves long heading full lid colour clear foam ripples layers ball off);
     if after.splash != before.splash {
         own.splash.clone_from(&after.splash);
     }
@@ -351,6 +351,11 @@ fn area_rows(
                 rows.holding |=
                     colour_field(ui, "Water's colour", &mut area.colour, false, changed);
             });
+            rows.number(ui, ("Clear to", " m"), &mut area.clear, CLEARS);
+            for (label, value) in [("Foam", &mut area.foam), ("Ripples", &mut area.ripples)] {
+                let r = super::material_page::slid(ui, label, value, 1.0);
+                rows.holding |= rows.pending.note(&r, || rows.picked.change("area"));
+            }
         }
         What::Wind => {
             rows.three(ui, "Goes", ways, &mut area.way, any);

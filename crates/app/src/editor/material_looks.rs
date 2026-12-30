@@ -219,6 +219,7 @@ fn put(gpu: &egui_wgpu::RenderState, solids: &mut Solids, made: &Made) -> SkinId
         cut: (look.through == Through::Holes).then_some(0.5),
         is_clear: look.through == Through::Clear,
         both_sides: look.both_sides,
+        water: None,
     };
     solids.add_skin(&gpu.device, &gpu.queue, &skin)
 }

@@ -3,11 +3,12 @@
 
 use super::view3d::WITHIN;
 use eframe::egui_wgpu;
+use game::areas::What;
 use game::areas3::{Area3, Sea3};
 use game::in3d::{Place3, V3, along, length};
 use game::kinds::Kind;
 use game::world::{EntityId, World};
-use render::solid::{Corner, MOST_DRY, Mesh, MeshId, Shows, SkinId, Solids, Stands};
+use render::solid::{Corner, MOST_DRY, Mesh, MeshId, Shows, Skin, SkinId, Solids, Stands, Water};
 use std::collections::BTreeMap;
 
 /// How many lines a surface is laid out in, at most, each way.
@@ -23,6 +24,8 @@ const WIDER: f32 = 1.07;
 #[derive(Debug, Default)]
 pub(super) struct Waters {
     kept: BTreeMap<EntityId, Laid>,
+    /// How each kind of water there is looks, by its numbers.
+    skins: Vec<([f32; 3], SkinId)>,
 }
 
 /// One of them, and what it was laid out from.
@@ -65,6 +68,60 @@ pub(super) fn dry_rooms(
 }
 
 impl Waters {
+    /// Whether the level has any water.
+    pub(super) fn is_any(&self) -> bool {
+        !self.skins.is_empty()
+    }
+
+    /// How the water `area` looks.
+    pub(super) fn skin(&self, area: &Area3) -> Option<SkinId> {
+        let how = how(area);
+        let same = |(own, _): &&([f32; 3], SkinId)| *own == how;
+        self.skins.iter().find(same).map(|(_, skin)| *skin)
+    }
+
+    /// Has a skin for each kind of water in the level, and no others: whether any
+    /// changed.
+    fn keep_skins(
+        &mut self,
+        gpu: &egui_wgpu::RenderState,
+        solids: &mut Solids,
+        world: &World,
+    ) -> bool {
+        let all = world.having(Kind::Area3).into_iter();
+        let areas = all.filter_map(|id| world.in3d(id)?.area.as_deref());
+        let wanted: Vec<[f32; 3]> = areas.filter(|a| a.does == What::Water).map(how).collect();
+        let before = self.skins.len();
+        self.skins.retain(|(how, skin)| {
+            let stays = wanted.contains(how);
+            if !stays {
+                solids.forget_skin(*skin);
+            }
+            stays
+        });
+        let mut any = self.skins.len() != before;
+        for how in wanted {
+            if self.skins.iter().any(|(own, _)| *own == how) {
+                continue;
+            }
+            let [clear, foam, ripples] = how;
+            let water = Water {
+                clear,
+                foam,
+                ripples,
+            };
+            let skin = Skin {
+                both_sides: true,
+                water: Some(water),
+                ..Skin::default()
+            };
+            let skin = solids.add_skin(&gpu.device, &gpu.queue, &skin);
+            self.skins.push((how, skin));
+            any = true;
+        }
+        any
+    }
+
     /// The surface of the water `id` is, for one with waves.
     pub(super) fn of(&self, id: EntityId) -> Option<MeshId> {
         self.kept.get(&id)?.mesh
@@ -75,12 +132,12 @@ impl Waters {
     pub(super) fn follow(
         &mut self,
         gpu: &egui_wgpu::RenderState,
-        (solids, skin): (&mut Solids, Option<SkinId>),
+        solids: &mut Solids,
         world: &World,
         place_of: impl Fn(EntityId) -> Option<Place3>,
         (eye, late, shows): (V3, f32, &Shows<'_>),
     ) -> bool {
-        let mut any = false;
+        let mut any = self.keep_skins(gpu, solids, world);
         let mut had = std::mem::take(&mut self.kept);
         for id in world.having(Kind::Area3) {
             let area = world.in3d(id).and_then(|is| is.area.as_deref());
@@ -121,10 +178,9 @@ impl Waters {
             } else {
                 laid_out(&sea, &place, area.size, (eye, cell))
             };
-            let mesh = Mesh { skin, ..laid };
             let mesh = match was.and_then(|was| was.mesh) {
-                Some(old) => solids.change_mesh(&gpu.device, &gpu.queue, old, &mesh),
-                None => solids.add_mesh(&gpu.device, &gpu.queue, &mesh),
+                Some(old) => solids.change_mesh(&gpu.device, &gpu.queue, old, &laid),
+                None => solids.add_mesh(&gpu.device, &gpu.queue, &laid),
             };
             let from = (area.clone(), place, by, now);
             self.kept.insert(id, Laid { from, mesh });
@@ -135,6 +191,11 @@ impl Waters {
         }
         any
     }
+}
+
+/// The numbers of how `area`'s water looks.
+fn how(area: &Area3) -> [f32; 3] {
+    [area.clear, area.foam, area.ripples]
 }
 
 /// Where the lines from `-half` to `half` go: `cell` apart by `eye`, and wider
@@ -173,15 +234,6 @@ fn lines(half: f32, eye: f32, cell: f32) -> Vec<f32> {
     all
 }
 
-/// How light water is that faces `out`: one side of a wave is darker than the
-/// other, or it could hardly be told from calm water, which is as light as can be.
-fn shaded(out: V3) -> [u8; 4] {
-    let leans = 0.8 * out[0] + 0.5 * out[2];
-    let light = (1.0 + 2.0 * leans * out[1].max(0.0)).clamp(0.45, 1.0);
-    let light = (light * 255.0) as u8;
-    [light, light, light, 255]
-}
-
 /// The water of the tank `area` is at `place`, however that's turned.
 fn in_tank(area: &Area3, place: &Place3) -> Mesh {
     let mut mesh = Mesh::default();
@@ -216,7 +268,7 @@ fn laid_out(sea: &Sea3, place: &Place3, size: V3, (eye, cell): (V3, f32)) -> Mes
         mesh.corners.push(Corner {
             at,
             out,
-            colour: shaded(out),
+            colour: [255; 4],
             on: [0.0; 2],
         });
         mesh.corners.len() as u32 - 1
