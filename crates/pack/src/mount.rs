@@ -82,6 +82,10 @@ fn find(mounted: Option<&Mounted>, path: &Path) -> At {
     if !mounted.pack.has(&name) && path.exists() {
         return At::Disk(path.to_path_buf());
     }
+    let name = match mounted.pack.has(&name) {
+        true => name,
+        false => mounted.pack.spelt(&name).unwrap_or(&name).to_string(),
+    };
     At::Pack(Arc::clone(&mounted.pack), name)
 }
 

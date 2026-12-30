@@ -527,7 +527,7 @@ fn a_model_goes_in_with_what_it_needs_and_nothing_it_doesn_t() {
         std::fs::create_dir_all(folder.join("looks")).unwrap();
         let model = "mtllib its.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl Wood\nf 1 2 3\n";
         std::fs::write(folder.join(format!("{name}.obj")), model).unwrap();
-        let look = "newmtl Wood\nmap_Kd looks/planks.png\n";
+        let look = "newmtl Wood\nmap_Kd ./looks/Planks.png\n";
         std::fs::write(folder.join("its.mtl"), look).unwrap();
         image::RgbaImage::from_pixel(9, 9, image::Rgba([1, 2, 3, 255]))
             .save(folder.join("looks/planks.png"))
@@ -577,6 +577,11 @@ fn a_model_goes_in_with_what_it_needs_and_nothing_it_doesn_t() {
         assert_eq!(pack.read(&format!("used/{name}")).unwrap(), there, "{name}");
         assert!(!pack.has(&format!("not/{name}")), "{name}");
     }
+    // Found as a disk finds it, whichever letters are capitals.
+    assert_eq!(
+        pack.spelt("used/looks/Planks.png"),
+        Some("used/looks/planks.png")
+    );
     assert!(!pack.has("not/barrel.obj"));
     assert!(pack.has("moves.obj") && pack.has("Dust.cmoment"));
     assert!(written.unused.contains(&"not/barrel.obj".to_string()));

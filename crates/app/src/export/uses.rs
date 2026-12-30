@@ -66,6 +66,8 @@ fn says(kind: Kind) -> Option<Says> {
 struct Named<'a> {
     ids: HashMap<&'a str, usize>,
     places: HashMap<&'a str, usize>,
+    /// By their places in small letters, for what's found so on a disk.
+    small: HashMap<String, usize>,
     /// As code names them (`IronSword`), and as they're called.
     names: HashMap<String, Vec<usize>>,
     /// Names that aren't one word, to be looked for whole.
@@ -77,6 +79,7 @@ impl<'a> Named<'a> {
         let mut named = Self {
             ids: HashMap::new(),
             places: HashMap::new(),
+            small: HashMap::new(),
             names: HashMap::new(),
             long: Vec::new(),
         };
@@ -88,6 +91,7 @@ impl<'a> Named<'a> {
                 named.ids.insert(id.as_str(), n);
             }
             named.places.insert(&entry.path, n);
+            named.small.insert(entry.path.to_lowercase(), n);
             let stem = entry.stem();
             let mut names = vec![stem.to_string()];
             names.extend(crate::editor::game_name(stem));
@@ -100,6 +104,12 @@ impl<'a> Named<'a> {
             }
         }
         named
+    }
+
+    /// The file at `place`, or the one that differs in its capitals alone.
+    fn beside(&self, place: &str) -> Option<&usize> {
+        let exact = self.places.get(place);
+        exact.or_else(|| self.small.get(&place.to_lowercase()))
     }
 
     /// The files `text` names, `says` being how.
@@ -181,7 +191,7 @@ impl Uses {
                                 let own = own.filter_map(|key| named.ids.get(key));
                                 return needs
                                     .iter()
-                                    .filter_map(|at| named.places.get(at.as_str()))
+                                    .filter_map(|at| named.beside(at))
                                     .chain(own)
                                     .copied()
                                     .collect();
