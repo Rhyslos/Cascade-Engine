@@ -18,6 +18,7 @@ mod pictures;
 mod portrait;
 mod shell;
 mod skeleton;
+mod writing;
 
 pub use animation::{Animation, Between, Moves, Track};
 pub use beside::{Files, Folder, NoFiles};
@@ -27,6 +28,7 @@ pub use shell::{Met, Shell};
 pub use skeleton::{
     Bone, Hook, Hung, Pose, Rows, STRAIGHT, Skeleton, Spin, Stand, after, put, turned,
 };
+pub use writing::{Sent, write_glb};
 
 /// The endings of the files that are models.
 pub const EXTENSIONS: [&str; 3] = ["glb", "gltf", "obj"];

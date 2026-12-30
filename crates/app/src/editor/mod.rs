@@ -57,6 +57,7 @@ pub(crate) use conversation_page::{
 };
 mod area_card3d;
 mod bits3d;
+mod block_card3d;
 mod block_pulling3d;
 mod block_tool3d;
 mod blocks3d;
@@ -492,6 +493,10 @@ pub(crate) struct Editor {
     /// Drawing 3D levels out of blocks.
     block_tool: block_tool3d::BlockTool,
     pulling: block_pulling3d::BlockPulling,
+    /// The block that the next one clicked is joined to.
+    joining3: Option<EntityId>,
+    /// What its card was asked just now.
+    block_asked: Option<block_card3d::Asked>,
     line_tool: line_tool3d::LineTool,
     line_list: line_card3d::LineList,
     states_page: states_page::StatesPage,
@@ -824,6 +829,8 @@ impl Editor {
             kept_looks: picture_card3d::KeptLooks::default(),
             block_tool: block_tool3d::BlockTool::default(),
             pulling: block_pulling3d::BlockPulling::default(),
+            joining3: None,
+            block_asked: None,
             line_tool: line_tool3d::LineTool::default(),
             line_list: line_card3d::LineList::default(),
             states_page: states_page::StatesPage::default(),

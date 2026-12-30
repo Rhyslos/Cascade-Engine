@@ -404,3 +404,22 @@ fn a_round_corner_is_lit_and_its_picture_lies_as_one_with_the_wall() {
         assert_eq!(goes_on, 11 * 4 + 2 + 2, "{x}");
     }
 }
+
+#[test]
+fn a_shape_cut_right_through_is_two_apart_and_a_door_leaves_it_one() {
+    let wall = Block::a_box([6.0, 3.0, 0.2]);
+    let through = moved(Block::a_box([1.0, 9.0, 1.0]), [1.0, -1.0, 0.0]);
+    let two = wall.cut(&through).unwrap().pieces_apart();
+    assert_eq!(two.len(), 2);
+    let mut much: Vec<f64> = two.iter().map(Block::holds).collect();
+    much.sort_by(f64::total_cmp);
+    assert!(
+        (much[0] - 0.9).abs() < 1.0e-3 && (much[1] - 2.1).abs() < 1.0e-3,
+        "{much:?}"
+    );
+    two.iter().for_each(is_sound);
+    let door = moved(Block::a_box([1.0, 2.0, 1.0]), [1.0, 0.0, 0.0]);
+    let whole = wall.cut(&door).unwrap();
+    assert_eq!(whole.pieces_apart().len(), 1);
+    assert!((whole.pieces_apart()[0].holds() - whole.holds()).abs() < 1.0e-6);
+}

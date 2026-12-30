@@ -1022,6 +1022,10 @@ impl Editor {
             self.hovered = None;
             return;
         }
+        if self.look3.round.is_none() && self.join_click3(&response, view) {
+            self.hovered = pointer.and_then(|at| self.under3(view, at));
+            return;
+        }
         if self.look3.round.is_none() && self.draw_line3(ui, &response, view) {
             self.hovered = None;
             return;
