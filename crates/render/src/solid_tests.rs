@@ -1,5 +1,6 @@
 use super::*;
 use crate::eye::cross;
+use crate::finish::Finish;
 use crate::tests::{gpu, read};
 
 /// A box one unit each way, standing on its place, in one colour.
@@ -993,4 +994,152 @@ fn the_sun_throws_shadows_near_and_far_and_keeps_them_till_something_moves() {
             assert!(draws(&all).1 > 0);
         }
     }
+}
+
+/// A dim room, a white floor in it and a box that shines in its middle, finished as
+/// `how` says: the picture's middle, a dot beside the box, the floor in a corner.
+fn finished(
+    solids: &mut Solids,
+    card: (&wgpu::Device, &wgpu::Queue),
+    how: Option<Finishing>,
+    sun: f32,
+) -> [[i32; 3]; 3] {
+    let (device, queue) = card;
+    let mesh = solids
+        .add_mesh(device, queue, &box_mesh([150, 150, 150, 255]))
+        .unwrap();
+    let glows = Skin {
+        glow: [6.0, 5.0, 3.0],
+        ..Skin::default()
+    };
+    let skin = solids.add_skin(device, queue, &glows);
+    let target = Target::new(device, SIZE);
+    let mut lit = solid(mesh, [0.0; 3], [1.0, 1.0, 1.0]);
+    lit.wears = Some(skin);
+    let all = [solid(mesh, [0.0, -1.0, 0.0], [90.0, 1.0, 90.0]), lit];
+    let mut scene = scene(Eye::looking(
+        [0.0, 9.0, 0.0],
+        0.0,
+        -89.9,
+        Width::Angle(60.0),
+    ));
+    scene.day.sun_bright = sun;
+    scene.day.corners = 0.0;
+    for part in [
+        &mut scene.day.top,
+        &mut scene.day.foot,
+        &mut scene.day.ground,
+    ] {
+        *part = part.map(|c| c * sun.min(1.0));
+    }
+    solids.finish(how);
+    solids.draw(device, queue, &target, &scene, &all, &[]);
+    let pixels = read(device, queue, &target);
+    [[80.0, 60.0], [94.0, 60.0], [4.0, 4.0]].map(|at| pixel(&pixels, at))
+}
+
+#[test]
+fn a_finished_picture_glows_settles_and_is_graded_and_one_with_nothing_done_is_plain() {
+    let Some((device, queue)) = gpu() else {
+        return;
+    };
+    let card = (&device, &queue);
+    let how = |how: Finish| {
+        Some(Finishing {
+            how,
+            passed: None,
+            plain_to: 0.0,
+        })
+    };
+    for without_a_card in [false, true] {
+        let mut solids = Solids::new(&device, &queue, without_a_card);
+        let mut look =
+            |finish: Option<Finishing>, sun: f32| finished(&mut solids, card, finish, sun);
+        let plain = look(None, 0.6);
+        let same = look(how(Finish::default()), 0.6);
+        for (a, b) in plain.iter().flatten().zip(same.iter().flatten()) {
+            assert!((a - b).abs() <= 1, "{plain:?} {same:?}");
+        }
+        let glows = look(
+            how(Finish {
+                glow: 1.0,
+                ..Finish::default()
+            }),
+            0.1,
+        );
+        let dim = look(how(Finish::default()), 0.1);
+        assert!(
+            glows[1][0] > dim[1][0] + 10 && glows[1][0] > glows[1][2],
+            "{dim:?} {glows:?}"
+        );
+        // Dark is let in more of, and what's bright less, but dark stays darker.
+        let settles = Finish {
+            settles: true,
+            ..Finish::default()
+        };
+        let (night, day) = (look(how(settles), 0.1), look(how(settles), 3.0));
+        let bright = look(None, 3.0);
+        assert!(
+            night[2][1] > dim[2][1] + 5 && day[2][1] < bright[2][1],
+            "{night:?} {day:?}"
+        );
+        assert!(night[2][1] < day[2][1]);
+        let warm = look(
+            how(Finish {
+                warmth: 1.0,
+                edges: 1.0,
+                ..Finish::default()
+            }),
+            0.6,
+        );
+        assert!(
+            warm[1][0] - warm[1][2] > plain[1][0] - plain[1][2] + 5,
+            "{warm:?}"
+        );
+        assert!(
+            warm[2][1] < plain[2][1] - 10,
+            "its edges are darker: {warm:?} {plain:?}"
+        );
+        // Left of the line it's as it was.
+        let half = Some(Finishing {
+            how: Finish {
+                colourful: 0.0,
+                warmth: 1.0,
+                ..Finish::default()
+            },
+            passed: None,
+            plain_to: 0.55,
+        });
+        let half = look(half, 0.6);
+        assert!(
+            (half[2][1] - plain[2][1]).abs() <= 1 && half[1][0] > plain[1][0],
+            "{half:?}"
+        );
+    }
+}
+
+#[test]
+fn the_brightness_settles_a_little_at_a_time() {
+    let Some((device, queue)) = gpu() else {
+        return;
+    };
+    let mut solids = Solids::new(&device, &queue, true);
+    let mut look = |passed: Option<f32>, sun: f32| {
+        let how = Finish {
+            settles: true,
+            ..Finish::default()
+        };
+        let how = Finishing {
+            how,
+            passed,
+            plain_to: 0.0,
+        };
+        finished(&mut solids, (&device, &queue), Some(how), sun)[2][1]
+    };
+    look(None, 0.1);
+    let first = look(Some(0.02), 3.0);
+    let soon = look(Some(0.3), 3.0);
+    let after = look(Some(20.0), 3.0);
+    assert!(first > soon && soon > after, "{first} {soon} {after}");
+    assert_eq!(after, look(None, 3.0));
 }

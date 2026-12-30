@@ -1526,3 +1526,9 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **What's let fall tips over ahead a little,** as something balanced could sit down on its heels. *Alternative:* it drops straight down.
 - **Corners are 0.6 dark unless a level says,** on its Sky and light card, and only the light from the sky and the ground is kept out of them, never the sun's or a lamp's. *Alternative:* everything darker there, which looks dirty in sunlight.
 - **The sun's shadows end 260 m off,** in four pictures, sharp to 9 m, 30 m and 90 m. With no graphics card there are two smaller ones and no darker corners. *Alternative:* a level says how far.
+- **A look is set in code by `World.setLook(Look.LitWindows, 2)`** and asked by `World.look()`, as `World` has gravity: the drawing said `World.look = …`, but nothing else of `World` is set so. With no seconds it's at once. *Alternative:* a field, with fades some other way.
+- **A change on *The picture* card shows at once and is kept in the look's file as the level's saved,** undone with the level's own changes; every other level with that look follows. *Alternative:* the look opens on a tab of its own.
+- **A look in the Library, opened, is given to the level in front.** *Alternative:* a page for looks.
+- **Picking a ready-made look makes a file of it** in `looks`, to change as you like. A new 3D level has no look. *Alternative:* it starts with Clear.
+- **The eye lets in at most three quarters more light in the dark, and less than half in the brightest,** so night stays night. It takes about a second to get used to light, and three to the dark. *Alternative:* as much as a real eye.
+- **Dark and bright parts lean to a colour by its hue only:** a dark grey does what a light one does, nothing. *Alternative:* a colour's brightness lifts the dark parts too, which looks hazy.

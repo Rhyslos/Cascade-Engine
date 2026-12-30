@@ -480,6 +480,10 @@ pub struct World {
     pub screens: Vec<String>,
     /// The music that starts with the level, if any.
     pub music: Option<LevelMusic>,
+    /// How its picture is finished in 3D, if it is.
+    pub look: Option<crate::look_files::LevelLook>,
+    pub(crate) looks: crate::look_files::Looks,
+    pub(crate) look_going: Option<crate::look_files::Going>,
     /// Code in this level: components written in code that are on no
     /// entity, running while the level is open. As the level starts
     /// playing they're put on an entity of their own

@@ -46,6 +46,9 @@ fn names() -> Names {
         in_3d: true,
         tags: vec!["Crate".into()],
         materials: vec!["Stone".into(), "Wood".into()],
+        look_files: ["Clear", "LitWindows", "WarmEvening"]
+            .map(Into::into)
+            .into(),
         ..Names::default()
     }
 }
@@ -53,7 +56,7 @@ fn names() -> Names {
 /// Runs `code`, the inside of a module on `who`, for `ticks`: what it printed.
 fn run(world: &mut World, who: EntityId, code: &str, ticks: u64) -> String {
     let source = format!(
-        "import Entity, World, Camera, Colliders, Hit, Bump, JointKind, JointWay, Material, Tag, Input, Action from \"game\";\n\nmodule Own {{\n{code}\n}}\nend\n"
+        "import Entity, World, Camera, Colliders, Hit, Bump, JointKind, JointWay, Material, Look, Tag, Input, Action from \"game\";\n\nmodule Own {{\n{code}\n}}\nend\n"
     );
     let bridge = Bridge::cas_with_tables(
         &source,
@@ -1430,4 +1433,36 @@ end
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn code_goes_from_one_look_to_another_and_to_none() {
+    use crate::look_files::{LevelLook, Looks, Named, ready_made};
+    let (mut world, id) = yard([0.0; 3]);
+    let named = |(name, look): (&str, _)| Named {
+        name: name.into(),
+        key: format!("key of {name}"),
+        look,
+    };
+    world.set_looks(&Looks::new(ready_made().into_iter().map(named).collect()));
+    world.look = Some(LevelLook {
+        key: "key of Clear".into(),
+        changed: None,
+    });
+    let said = run(
+        &mut world,
+        id,
+        "    init {
+            print(World.look(), World.look() == Look.Clear);
+            World.setLook(Look.LitWindows, 1);
+            print(World.look());
+            World.setLook(nothing);
+            print(World.look());
+            World.setLook(Look.WarmEvening);
+        }",
+        2,
+    );
+    assert_eq!(said, "Clear true\nLitWindows\nnothing\n");
+    assert_eq!(world.look_name(), Some("WarmEvening"));
+    assert_eq!(world.look_now().unwrap().edges, 0.2);
 }

@@ -671,6 +671,7 @@ fn what_touched_in_a_saved_game_isn_t_told_again_and_parts_once() {
         let (text, order) = crate::level::write_played(&world, 0.0).unwrap();
         let (mut back, ids) = crate::level::read_numbered(&text).unwrap();
         let rules = crate::starting::Rules {
+            looks: crate::look_files::Looks::default(),
             steepest_slope: 50.0,
             gravity: crate::world::GRAVITY,
             full_movement: true,

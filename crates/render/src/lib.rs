@@ -20,6 +20,7 @@
 mod camera;
 mod corners;
 pub mod eye;
+pub mod finish;
 mod lamps;
 mod lights;
 mod pixels;

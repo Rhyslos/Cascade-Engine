@@ -19,6 +19,8 @@ pub struct Rules {
     pub materials: crate::materials::Materials,
     /// The draw layers.
     pub drawing: Drawing,
+    /// The project's looks, for a 3D level's picture.
+    pub looks: crate::look_files::Looks,
 }
 
 impl World {
@@ -40,6 +42,7 @@ impl World {
         self.set_full_movement(rules.full_movement);
         self.set_materials(rules.materials.clone());
         self.set_drawing(rules.drawing.clone());
+        self.set_looks(&rules.looks);
     }
 
     /// Starts a level from a saved game, whose code is on its entities

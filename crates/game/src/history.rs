@@ -4,6 +4,7 @@
 //! was made, and a step costs only what it changed.
 
 use crate::code::Component;
+use crate::look_files::LevelLook;
 use crate::world::{LevelMusic, Slot, Transform, World};
 
 /// The most steps kept: older ones are forgotten.
@@ -54,6 +55,8 @@ struct Step {
     screens: (Vec<String>, Vec<String>),
     /// Its music, before and after.
     music: (Option<LevelMusic>, Option<LevelMusic>),
+    /// How its picture is finished, before and after.
+    look: (Option<LevelLook>, Option<LevelLook>),
     /// The level's own code, before and after.
     level_code: (Vec<Component>, Vec<Component>),
 }
@@ -69,6 +72,11 @@ impl History {
             saved: 0,
             trimmed: 0,
         }
+    }
+
+    /// Takes the level's look, as `world` has it, as how it was at the last step.
+    pub fn follow_look(&mut self, world: &World) {
+        self.baseline.look.clone_from(&world.look);
     }
 
     /// Notes that the world, as it is at the last step, has been saved.
@@ -122,12 +130,14 @@ impl History {
         let categories_changed = self.baseline.categories != world.categories;
         let screens_changed = self.baseline.screens != world.screens;
         let music_changed = self.baseline.music != world.music;
+        let look_changed = self.baseline.look != world.look;
         let code_changed = self.baseline.level_code != world.level_code;
         if changed.is_empty()
             && !free_changed
             && !categories_changed
             && !screens_changed
             && !music_changed
+            && !look_changed
             && !code_changed
         {
             return;
@@ -136,11 +146,13 @@ impl History {
         let categories = (self.baseline.categories.clone(), world.categories.clone());
         let screens = (self.baseline.screens.clone(), world.screens.clone());
         let music = (self.baseline.music.clone(), world.music.clone());
+        let look = (self.baseline.look.clone(), world.look.clone());
         let level_code = (self.baseline.level_code.clone(), world.level_code.clone());
         apply(&mut self.baseline, &changed, &free.1, Way::Forward);
         self.baseline.categories = categories.1.clone();
         self.baseline.screens = screens.1.clone();
         self.baseline.music = music.1.clone();
+        self.baseline.look = look.1.clone();
         self.baseline.level_code = level_code.1.clone();
         self.redo.clear();
         self.count += 1;
@@ -158,6 +170,7 @@ impl History {
             last.categories.1 = categories.1;
             last.screens.1 = screens.1;
             last.music.1 = music.1;
+            last.look.1 = look.1;
             last.level_code.1 = level_code.1;
             last.id = self.count;
             return;
@@ -170,6 +183,7 @@ impl History {
             categories,
             screens,
             music,
+            look,
             level_code,
         });
         if self.undo.len() > MOST_STEPS {
@@ -190,6 +204,8 @@ impl History {
         self.baseline.screens = step.screens.0.clone();
         world.music = step.music.0.clone();
         self.baseline.music = step.music.0.clone();
+        world.look = step.look.0.clone();
+        self.baseline.look = step.look.0.clone();
         world.level_code = step.level_code.0.clone();
         self.baseline.level_code = step.level_code.0.clone();
         let name = step.name.clone();
@@ -208,6 +224,8 @@ impl History {
         self.baseline.screens = step.screens.1.clone();
         world.music = step.music.1.clone();
         self.baseline.music = step.music.1.clone();
+        world.look = step.look.1.clone();
+        self.baseline.look = step.look.1.clone();
         world.level_code = step.level_code.1.clone();
         self.baseline.level_code = step.level_code.1.clone();
         let name = step.name.clone();

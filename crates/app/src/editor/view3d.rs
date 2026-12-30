@@ -70,6 +70,8 @@ pub(super) struct Look3 {
     far: f32,
     /// The corner a box that picks is drawn from, and whether it adds.
     boxing: Option<(Pos2, bool)>,
+    /// How far across the line is that compares the level's look with none.
+    pub(super) compares: Option<f32>,
 }
 
 /// How a level's drawn to work on.
@@ -132,6 +134,7 @@ impl Default for Look3 {
             round: None,
             far: NOTHING_THERE,
             boxing: None,
+            compares: None,
         }
     }
 }
@@ -262,6 +265,11 @@ pub(super) struct Drawn3 {
     pub(super) models: OnCard,
     bits: super::bits3d::BitsOnCard,
     last: Option<(Scene, Vec<Solid>, Vec<render::solid::Rows>)>,
+    /// How the last was finished; when it was drawn, and when what's in it last
+    /// changed, for a brightness that settles.
+    finished: Option<(render::finish::Finish, f32)>,
+    drawn_at: f64,
+    changed_at: f64,
     /// A material changed this frame: what wears it is drawn again.
     pub(super) changed: bool,
     /// How many times one did.
@@ -271,6 +279,8 @@ pub(super) struct Drawn3 {
 /// How far off what's solid is outlined, in units, and how much of it.
 const SOLIDS_SEEN: f32 = 60.0;
 const MOST_SOLIDS: usize = 400;
+/// How long after the last change a brightness goes on settling, in seconds.
+const SETTLES: f64 = 6.0;
 /// How far within its room water is drawn, in units.
 pub(super) const WITHIN: f32 = 0.01;
 /// How much water hides of what's in it.
@@ -310,6 +320,9 @@ impl Drawn3 {
             models: OnCard::default(),
             bits: super::bits3d::BitsOnCard::default(),
             last: None,
+            finished: None,
+            drawn_at: 0.0,
+            changed_at: 0.0,
             changed: false,
             looks_changed: 0,
         }
@@ -329,7 +342,8 @@ impl Drawn3 {
         things: &[Solid],
         hooks: &[render::solid::Rows],
     ) {
-        // The stage has lights of its own.
+        // The stage has lights of its own, and no look.
+        self.solids.finish(None);
         self.solids.light(Vec::new());
         self.solids
             .draw(&gpu.device, &gpu.queue, target, scene, things, hooks);
@@ -535,6 +549,7 @@ impl Editor {
         self.draw3(ui, gpu, &view, true);
         self.solid_marks3(ui, &view);
         self.marks3(ui, &view);
+        self.compare_line3(ui, area);
         self.over_view3(ui, area, &view);
     }
 
@@ -604,6 +619,8 @@ impl Editor {
             .is_none_or(|shown| shown.target.size() != view.size);
         self.prepare(gpu, view.size, wgpu::FilterMode::Linear);
         self.keep_models(ui.ctx());
+        self.keep_looks();
+        let finishing = self.finishing3(edit, 0.0);
         let brushed = self.brushed3();
         let drawn = self.drawn3.get_or_insert_with(|| Drawn3::new(gpu));
         let shown = (&self.world, self.model_page.seen());
@@ -629,6 +646,10 @@ impl Editor {
                 self.between.place3(world, id)
             }
         };
+        if !edit && world.has_looks() {
+            // Before code goes to its first, which would be waited for.
+            drawn.solids.ready_to_finish(&gpu.device);
+        }
         let late = if edit {
             0.0
         } else {
@@ -854,14 +875,31 @@ impl Editor {
             })
         });
         solids.extend(grounds.chain(pools).chain(bits));
+        let now = ui.input(|i| i.time);
+        let finishing = in_game_light.then_some(finishing).flatten().map(|mut how| {
+            if let Some(passed) = &mut how.passed {
+                *passed = (now - drawn.drawn_at) as f32;
+            }
+            how
+        });
+        let finished = finishing.map(|f| (f.how, f.plain_to));
+        let settles = !edit && finishing.is_some_and(|f| f.how.settles);
+        let is_settling = settles && now - drawn.changed_at < SETTLES;
         let same = !made_again
+            && drawn.finished == finished
             && drawn.solids.is_lit_by(&lamps)
             && drawn
                 .last
                 .as_ref()
                 .is_some_and(|(was, had, bent)| *was == scene && *had == solids && *bent == hooks);
         if !same {
+            drawn.changed_at = now;
+        }
+        if !same || is_settling {
+            drawn.drawn_at = now;
+            drawn.finished = finished;
             let into = &target.target;
+            drawn.solids.finish(finishing);
             drawn.solids.light(lamps);
             drawn
                 .solids
@@ -1465,6 +1503,9 @@ impl Editor {
                 let mark = if self.look3.shown == shown { "✓" } else { "" };
                 if widgets::menu_row(ui, name, &format!("{what} {mark}")).clicked() {
                     self.look3.shown = shown;
+                    if shown != Shown3::Lit {
+                        self.look3.compares = None;
+                    }
                     ui.close();
                 }
             }
@@ -1493,6 +1534,20 @@ impl Editor {
                     }
                 }
             });
+        if self.world.look.is_none() {
+            self.look3.compares = None;
+            return;
+        }
+        let wide = widgets::pill_width(ui, "Compare", false);
+        let from = pos2(spot.right() + size::GAP, top);
+        let spot = Rect::from_min_size(from, vec2(wide, size::PILL_H));
+        let on = self.look3.compares.is_some();
+        let response = widgets::pill(ui, spot, "Compare", false, on, "compare pill")
+            .on_hover_text("The level with its look and without it, either side of a line");
+        if response.clicked() {
+            self.look3.compares = (!on).then_some(0.5);
+            self.look3.shown = Shown3::Lit;
+        }
     }
 
     /// How fast flying is, at the view's bottom right; lit while flying.

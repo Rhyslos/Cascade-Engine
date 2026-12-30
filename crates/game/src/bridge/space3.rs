@@ -342,6 +342,14 @@ pub(super) fn ask_state(names: &[String]) -> String {
     format!("-- What the game's pages of states can be asked for.\nexport state Ask = [{all}];\n")
 }
 
+/// The game's looks for the picture, by the names of their files.
+pub(super) fn look_state(names: &[String]) -> String {
+    let all = super::library::options(names, "NoLooksYet");
+    format!(
+        "-- The game's looks for its picture, by the names of their files.\nexport state Look = [{all}];\n"
+    )
+}
+
 /// What `World` in 3D has of its own.
 const OF_WORLD: &str =
     "    -- Makes one of the game's saved entities at a place, and gives it back.
@@ -359,6 +367,10 @@ const OF_WORLD: &str =
     method bool stirWater(Vector3 at, float radius: 0.5, float high: 0.3) { return false; }
     -- Sets how gravity pulls bodies.
     method setGravity(Vector3 pull) { }
+    -- The look the picture has, or is on its way to, or nothing.
+    method Look look() { return nothing; }
+    -- Gives the picture a look, over a number of seconds, or takes it off with nothing.
+    method setLook(Look chosen, float seconds: 0) { }
     -- Pushes everything out from a place at once, hardest at its middle; walls shelter what's behind them. What it pushed.
     method Array(Entity) blast(Vector3 at, float radius, float strength, bool sheltered: true) { return []; }
     -- The way something thrown from a place at a speed goes, until it meets something: a point a tick.
@@ -1068,6 +1080,13 @@ return {
 			end,
 			waterAt = function(_, at)
 				return engine.water3(needs(at, "World.waterAt( … )", PLACE))
+			end,
+			look = function(_)
+				return E.option("Look", engine.look3())
+			end,
+			setLook = function(_, look, seconds)
+				local name = if look == nil then nil else E.named(look, "World.setLook( … )", "a look, like `Look.WarmEvening`")
+				engine.set_look3(name, seconds or 0)
 			end,
 			setGravity = function(_, pull)
 				engine.set_gravity3(needs(pull, "World.setGravity( … )", "a pull across, up and forward, like `[0, -20, 0]`"))
@@ -2609,6 +2628,17 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             context(lua, |c| c.world.set_gravity3(pull))
         }
     );
+    call!(lua, engine, "look3", |lua, (): ()| {
+        context(lua, |c| c.world.look_name().map(str::to_string))
+    });
+    call!(lua, engine, "set_look3", |lua,
+                                     (name, seconds): (
+        Option<String>,
+        f64
+    )| {
+        let [seconds] = few("World.setLook", &[seconds])?;
+        context(lua, |c| c.world.set_look(name, seconds))
+    });
     call!(lua, engine, "camera3", |lua, what: String| {
         context(lua, |c| {
             let camera = c.world.camera3();

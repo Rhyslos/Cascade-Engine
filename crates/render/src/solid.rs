@@ -3,6 +3,7 @@
 
 use crate::corners::{Corners, Half};
 use crate::eye::{Deep, Eye, V3, Width, along, dot, unit};
+use crate::finish::{self, Finisher, Finishing, Unfinished};
 use crate::lamps::{self, Lamp};
 use crate::suns::{MOST_SUNS, Sheet, Sun, Told};
 use crate::{FORMAT, Target};
@@ -382,6 +383,8 @@ struct Loaded {
 #[derive(Debug)]
 struct Pictures {
     size: [u32; 2],
+    /// What it's drawn into to be finished after, if it's to be.
+    unfinished: Option<Unfinished>,
     many: Option<wgpu::TextureView>,
     depth: wgpu::TextureView,
     mask: wgpu::TextureView,
@@ -433,14 +436,17 @@ struct Hooks {
 #[derive(Debug)]
 pub struct Solids {
     samples: u32,
-    sky: wgpu::RenderPipeline,
-    /// Whole, cut away in places, and clear; each seen from outside only, or
-    /// from behind too.
-    solid: [[Programs; 2]; 3],
-    /// The same for the sun, of what's whole and what's cut.
+    /// What draws colours, as a screen shows them; and brighter ones, to be finished
+    /// after, made as they're first needed.
+    plain_colours: Coloured,
+    bright_colours: Option<Coloured>,
+    finisher: Option<Finisher>,
+    /// How pictures are finished, if they are.
+    finishing: Option<Finishing>,
+    /// What's drawn for the sun, whole and cut away in places.
     shadow: [Programs; 2],
-    grid: wgpu::RenderPipeline,
     mask: Programs,
+    shader: wgpu::ShaderModule,
     outline: wgpu::RenderPipeline,
     world: wgpu::Buffer,
     world_layout: wgpu::BindGroupLayout,
@@ -838,6 +844,173 @@ fn ball_round(mesh: &Mesh) -> Option<(V3, f32)> {
     Some((middle, round))
 }
 
+/// A drawing program's end: its name, what it draws into and how that's laid over
+/// what's there. What only cuts away draws into nothing.
+type Fragment<'a> = (
+    &'a str,
+    Option<wgpu::TextureFormat>,
+    Option<wgpu::BlendState>,
+);
+
+/// Has the drawing programs keep light brighter than a screen shows.
+const KEPT_BRIGHT: [(&str, f64); 1] = [("is_kept_bright", 1.0)];
+
+#[allow(clippy::too_many_arguments)]
+fn program(
+    device: &wgpu::Device,
+    shader: &wgpu::ShaderModule,
+    label: &str,
+    groups: &[Option<&wgpu::BindGroupLayout>],
+    (vertex, fragment): (&str, Option<Fragment<'_>>),
+    buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
+    depth: Option<(bool, wgpu::CompareFunction)>,
+    samples: u32,
+) -> wgpu::RenderPipeline {
+    let keeps_bright = fragment.is_some_and(|(_, format, _)| format == Some(finish::BRIGHT));
+
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some(label),
+        bind_group_layouts: groups,
+        immediate_size: 0,
+    });
+    // What only cuts away draws into nothing.
+    let targets: Vec<Option<wgpu::ColorTargetState>> = fragment
+        .and_then(|(_, format, blend)| {
+            Some(Some(wgpu::ColorTargetState {
+                format: format?,
+                blend,
+                write_mask: wgpu::ColorWrites::ALL,
+            }))
+        })
+        .into_iter()
+        .collect();
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(label),
+        layout: Some(&layout),
+        vertex: wgpu::VertexState {
+            module: shader,
+            entry_point: Some(vertex),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers,
+        },
+        primitive: wgpu::PrimitiveState {
+            front_face: wgpu::FrontFace::Cw,
+            cull_mode: label.ends_with("from outside").then_some(wgpu::Face::Back),
+            topology: if vertex == "vs_grid" {
+                wgpu::PrimitiveTopology::TriangleStrip
+            } else {
+                wgpu::PrimitiveTopology::TriangleList
+            },
+            ..Default::default()
+        },
+        depth_stencil: depth.map(|(write, compare)| wgpu::DepthStencilState {
+            format: DEPTH,
+            depth_write_enabled: Some(write),
+            depth_compare: Some(compare),
+            stencil: wgpu::StencilState::default(),
+            bias: wgpu::DepthBiasState::default(),
+        }),
+        multisample: wgpu::MultisampleState {
+            count: samples,
+            ..Default::default()
+        },
+        fragment: fragment.map(|(entry, ..)| wgpu::FragmentState {
+            module: shader,
+            entry_point: Some(entry),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: if keeps_bright { &KEPT_BRIGHT } else { &[] },
+                ..Default::default()
+            },
+            targets: &targets,
+        }),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+/// The programs that draw a picture's colours.
+#[derive(Debug)]
+struct Coloured {
+    sky: wgpu::RenderPipeline,
+    /// The solids: whole, cut away by their pictures, or see-through; from outside, or
+    /// from inside too.
+    solid: [[Programs; 2]; 3],
+    grid: wgpu::RenderPipeline,
+}
+
+impl Coloured {
+    /// Those that draw into `format`, of `seen`: the world, its shadows and a skin.
+    fn new(
+        device: &wgpu::Device,
+        shader: &wgpu::ShaderModule,
+        seen: [&wgpu::BindGroupLayout; 3],
+        format: wgpu::TextureFormat,
+        samples: u32,
+    ) -> Self {
+        use wgpu::CompareFunction::{Always, Greater};
+        let over = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
+        let shapes = [
+            Some(Corner::LAYOUT),
+            Some(Instance::LAYOUT),
+            Some(Hold::LAYOUT),
+        ];
+        let seen = seen.map(Some);
+        let made = |label: &str,
+                    groups: &[Option<&wgpu::BindGroupLayout>],
+                    ends: (&str, Option<Fragment<'_>>),
+                    buffers: &[_],
+                    depth| {
+            program(
+                device,
+                shader,
+                label,
+                groups,
+                ends,
+                buffers,
+                Some(depth),
+                samples,
+            )
+        };
+        Self {
+            sky: made(
+                "sky",
+                &seen[..1],
+                ("vs_all", Some(("fs_sky", Some(format), None))),
+                &[],
+                (false, Always),
+            ),
+            solid: [("fs_solid", None), ("fs_cut", None), ("fs_clear", over)].map(
+                |(fragment, blend)| {
+                    ["solids, from outside", "solids"].map(|label| {
+                        ways("vs_solid").map(|(vertex, count)| {
+                            made(
+                                label,
+                                &seen,
+                                (&vertex, Some((fragment, Some(format), blend))),
+                                &shapes[..count],
+                                (blend.is_none(), Greater),
+                            )
+                        })
+                    })
+                },
+            ),
+            grid: made(
+                "grid",
+                &seen[..1],
+                ("vs_grid", Some(("fs_grid", Some(format), over))),
+                &[],
+                (false, Greater),
+            ),
+        }
+    }
+}
+
+/// One program for what's stiff, which has nothing to hang on, and one for what bends:
+/// each one's beginning, and how many lists of numbers it reads.
+fn ways(name: &str) -> [(String, usize); 2] {
+    [(name.to_string(), 2), (format!("{name}_bent"), 3)]
+}
+
 impl Solids {
     /// Makes the drawing programs on `device`: lighter ones, with rougher
     /// edges and shadows, for one that draws `without_a_card`.
@@ -845,7 +1018,12 @@ impl Solids {
         let samples = if without_a_card { 1 } else { 4 };
         let most = device.limits().max_texture_dimension_2d;
         let sheet = Sheet::new(without_a_card, most);
-        let shader = device.create_shader_module(wgpu::include_wgsl!("solid.wgsl"));
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("solid"),
+            source: wgpu::ShaderSource::Wgsl(
+                concat!(include_str!("tone.wgsl"), include_str!("solid.wgsl")).into(),
+            ),
+        });
         let layout_of = |label, entries: &[wgpu::BindGroupLayoutEntry]| {
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some(label),
@@ -888,82 +1066,28 @@ impl Solids {
             ],
         );
 
-        let program =
-            |label: &str,
-             groups: &[Option<&wgpu::BindGroupLayout>],
-             vertex: &str,
-             fragment: Option<(&str, Option<wgpu::TextureFormat>, Option<wgpu::BlendState>)>,
-             buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
-             depth: Option<(bool, wgpu::CompareFunction)>,
-             samples: u32| {
-                let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                    label: Some(label),
-                    bind_group_layouts: groups,
-                    immediate_size: 0,
-                });
-                // What only cuts away draws into nothing.
-                let targets: Vec<Option<wgpu::ColorTargetState>> = fragment
-                    .and_then(|(_, format, blend)| {
-                        Some(Some(wgpu::ColorTargetState {
-                            format: format?,
-                            blend,
-                            write_mask: wgpu::ColorWrites::ALL,
-                        }))
-                    })
-                    .into_iter()
-                    .collect();
-                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                    label: Some(label),
-                    layout: Some(&layout),
-                    vertex: wgpu::VertexState {
-                        module: &shader,
-                        entry_point: Some(vertex),
-                        compilation_options: wgpu::PipelineCompilationOptions::default(),
-                        buffers,
-                    },
-                    primitive: wgpu::PrimitiveState {
-                        front_face: wgpu::FrontFace::Cw,
-                        cull_mode: label.ends_with("from outside").then_some(wgpu::Face::Back),
-                        topology: if vertex == "vs_grid" {
-                            wgpu::PrimitiveTopology::TriangleStrip
-                        } else {
-                            wgpu::PrimitiveTopology::TriangleList
-                        },
-                        ..Default::default()
-                    },
-                    depth_stencil: depth.map(|(write, compare)| wgpu::DepthStencilState {
-                        format: DEPTH,
-                        depth_write_enabled: Some(write),
-                        depth_compare: Some(compare),
-                        stencil: wgpu::StencilState::default(),
-                        bias: wgpu::DepthBiasState::default(),
-                    }),
-                    multisample: wgpu::MultisampleState {
-                        count: samples,
-                        ..Default::default()
-                    },
-                    fragment: fragment.map(|(entry, ..)| wgpu::FragmentState {
-                        module: &shader,
-                        entry_point: Some(entry),
-                        compilation_options: wgpu::PipelineCompilationOptions::default(),
-                        targets: &targets,
-                    }),
-                    multiview_mask: None,
-                    cache: None,
-                })
-            };
+        let program = |label: &str,
+                       groups: &[Option<&wgpu::BindGroupLayout>],
+                       vertex: &str,
+                       fragment: Option<Fragment<'_>>,
+                       buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
+                       depth: Option<(bool, wgpu::CompareFunction)>,
+                       samples: u32| {
+            program(
+                device,
+                &shader,
+                label,
+                groups,
+                (vertex, fragment),
+                buffers,
+                depth,
+                samples,
+            )
+        };
         let shapes = [
             Some(Corner::LAYOUT),
             Some(Instance::LAYOUT),
             Some(Hold::LAYOUT),
-        ];
-        // One for what's stiff, which has nothing to hang on, and one for what
-        // bends.
-        let ways = |name: &str| [(name.to_string(), 2), (format!("{name}_bent"), 3)];
-        let seen = [
-            Some(&world_layout),
-            Some(&shadow_layout),
-            Some(&skin_layout),
         ];
         let over = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
         use wgpu::CompareFunction::{Always, Greater, GreaterEqual};
@@ -1009,32 +1133,16 @@ impl Solids {
         };
         let mut made = Self {
             samples,
-            sky: program(
-                "sky",
-                &[Some(&world_layout)],
-                "vs_all",
-                Some(("fs_sky", Some(FORMAT), None)),
-                &[],
-                Some((false, Always)),
+            plain_colours: Coloured::new(
+                device,
+                &shader,
+                [&world_layout, &shadow_layout, &skin_layout],
+                FORMAT,
                 samples,
             ),
-            solid: [("fs_solid", None), ("fs_cut", None), ("fs_clear", over)].map(
-                |(fragment, blend)| {
-                    ["solids, from outside", "solids"].map(|label| {
-                        ways("vs_solid").map(|(vertex, count)| {
-                            program(
-                                label,
-                                &seen,
-                                &vertex,
-                                Some((fragment, Some(FORMAT), blend)),
-                                &shapes[..count],
-                                Some((blend.is_none(), Greater)),
-                                samples,
-                            )
-                        })
-                    })
-                },
-            ),
+            bright_colours: None,
+            finisher: None,
+            finishing: None,
             shadow: [
                 ways("vs_shadow").map(|(vertex, count)| {
                     program(
@@ -1049,15 +1157,6 @@ impl Solids {
                 }),
                 cut_shadow,
             ],
-            grid: program(
-                "grid",
-                &[Some(&world_layout)],
-                "vs_grid",
-                Some(("fs_grid", Some(FORMAT), over)),
-                &[],
-                Some((false, Greater)),
-                samples,
-            ),
             mask: ways("vs_mask").map(|(vertex, count)| {
                 program(
                     "picked",
@@ -1105,6 +1204,7 @@ impl Solids {
             lamps_again: 0,
             suns_again: 0,
             skin_layout,
+            shader,
             skins: Vec::new(),
             plain: false,
         };
@@ -1313,6 +1413,21 @@ impl Solids {
         self.lamps_again
     }
 
+    /// Pictures from now on are finished as `how` says: none to leave them as they're
+    /// drawn.
+    pub fn finish(&mut self, how: Option<Finishing>) {
+        self.finishing = how;
+    }
+
+    /// Makes what finishes pictures on `device` now, so the first isn't waited for.
+    pub fn ready_to_finish(&mut self, device: &wgpu::Device) {
+        self.finisher.get_or_insert_with(|| Finisher::new(device));
+        self.bright_colours.get_or_insert_with(|| {
+            let seen = [&self.world_layout, &self.shadow_layout, &self.skin_layout];
+            Coloured::new(device, &self.shader, seen, finish::BRIGHT, self.samples)
+        });
+    }
+
     /// The same of the sun's.
     pub fn suns_again(&self) -> usize {
         self.suns_again
@@ -1392,6 +1507,10 @@ impl Solids {
     ) {
         let start = std::time::Instant::now();
         self.plain = scene.plain;
+        let finishing = self.finishing;
+        if finishing.is_some() {
+            self.ready_to_finish(device);
+        }
         let mut kept = std::mem::take(&mut self.kept);
         let size = target.size();
         let edges = scene.eye.edges(size);
@@ -1556,7 +1675,9 @@ impl Solids {
         let ([r, g, b], wide) = scene.outline;
         let outline = [r, g, b, wide.clamp(0.0, 3.0)];
         queue.write_buffer(&self.outline_colour, 0, bytemuck::bytes_of(&outline));
-        if self.pictures.as_ref().is_none_or(|p| p.size != size) {
+        let is_made =
+            |p: &Pictures| p.size == size && p.unfinished.is_some() == finishing.is_some();
+        if !self.pictures.as_ref().is_some_and(is_made) {
             self.pictures = Some(self.pictures_for(device, size));
         }
         let Some(pictures) = &self.pictures else {
@@ -1664,9 +1785,13 @@ impl Solids {
             });
             self.corners.draw(&mut encoder, &pictures.half);
         }
-        let (into, then) = match &pictures.many {
-            Some(many) => (many, Some(target.view())),
-            None => (target.view(), None),
+        let (one, many, colours) = match (&pictures.unfinished, &self.bright_colours) {
+            (Some(own), Some(bright)) => (&own.one, &own.many, bright),
+            _ => (target.view(), &pictures.many, &self.plain_colours),
+        };
+        let (into, then) = match many {
+            Some(many) => (many, Some(one)),
+            None => (one, None),
         };
         pass_over(
             &mut encoder,
@@ -1674,7 +1799,7 @@ impl Solids {
             &[colour(into, then, clear)],
             Some(depth(&pictures.depth, wgpu::StoreOp::Discard)),
             &|pass| {
-                pass.set_pipeline(&self.sky);
+                pass.set_pipeline(&colours.sky);
                 pass.draw(0..3, 0..1);
                 pass.set_bind_group(1, &pictures.lit_by, &[]);
                 let solid = |worn: &Worn| {
@@ -1683,17 +1808,23 @@ impl Solids {
                     } else {
                         usize::from(worn.is_cut)
                     };
-                    &self.solid[how][usize::from(worn.both_sides)]
+                    &colours.solid[how][usize::from(worn.both_sides)]
                 };
                 self.draw_worn(pass, &seen, 2, solid);
                 if scene.grid.is_some_and(|g| g.cell > 0.0) {
-                    pass.set_pipeline(&self.grid);
+                    pass.set_pipeline(&colours.grid);
                     pass.draw(0..4, 0..1);
                 }
                 pass.set_bind_group(1, &pictures.lit_by, &[]);
                 self.draw_worn(pass, &through, 2, solid);
             },
         );
+        if let (Some(own), Some(finisher), Some(finishing)) =
+            (&pictures.unfinished, &self.finisher, &finishing)
+        {
+            finisher.ready(queue, own, finishing);
+            finisher.draw(&mut encoder, own, finishing.how.glow > 0.0, target.view());
+        }
         if !picked.is_empty() && wide > 0.0 {
             pass_over(
                 &mut encoder,
@@ -1899,7 +2030,11 @@ impl Solids {
             half,
             lit_by,
             size,
-            many: (self.samples > 1)
+            unfinished: self
+                .finishing
+                .and(self.finisher.as_ref())
+                .map(|finisher| finisher.unfinished(device, size, self.samples)),
+            many: (self.samples > 1 && self.finishing.is_none())
                 .then(|| texture(device, "3D, smooth", size, self.samples, FORMAT)),
             depth: texture(device, "3D depth", size, self.samples, DEPTH),
             outlined: device.create_bind_group(&wgpu::BindGroupDescriptor {

@@ -29,6 +29,7 @@ pub(super) enum NewFile {
     /// A moment.
     Moment,
     Material,
+    Look,
     States,
     TileMap,
     Code,
@@ -43,7 +44,7 @@ pub(super) enum NewFile {
 
 impl NewFile {
     /// In the New menu's order.
-    pub(super) const ALL: [Self; 16] = [
+    pub(super) const ALL: [Self; 17] = [
         Self::Folder,
         Self::Level,
         Self::Entity,
@@ -56,6 +57,7 @@ impl NewFile {
         Self::Sound,
         Self::Moment,
         Self::Material,
+        Self::Look,
         Self::States,
         Self::TileMap,
         Self::Code,
@@ -77,6 +79,7 @@ impl NewFile {
             Self::Sound => "sound",
             Self::Moment => "moment",
             Self::Material => "material",
+            Self::Look => "look",
             Self::States => "page of states",
             Self::TileMap => "tile map",
             Self::Code => "code file",
@@ -99,6 +102,7 @@ impl NewFile {
             Self::Sound => Kind::MadeSound,
             Self::Moment => Kind::Moment,
             Self::Material => Kind::Material,
+            Self::Look => Kind::Look,
             Self::States => Kind::States,
             Self::TileMap => Kind::TileMap,
             Self::Code => Kind::Code,
@@ -121,6 +125,7 @@ impl NewFile {
             Self::Sound => sound::recipe::EXTENSION,
             Self::Moment => game::moments::EXTENSION,
             Self::Material => game::material_files::EXTENSION,
+            Self::Look => game::look_files::EXTENSION,
             Self::States => game::states3::EXTENSION,
             Self::TileMap => game::tiles::EXTENSION,
             Self::Code => "cas",
@@ -144,6 +149,7 @@ impl NewFile {
             Self::Sound => "Coin",
             Self::Moment => "Hit",
             Self::Material => "Material",
+            Self::Look => "Clear",
             Self::States => "HeroMoves",
             Self::TileMap => "Ground",
             Self::Code => "Code",
@@ -316,6 +322,7 @@ impl Editor {
             Kind::Picture => &["art", "pictures", "images", "sprites"],
             Kind::Moment => &["moments", "effects"],
             Kind::Material => &["materials"],
+            Kind::Look => &["looks"],
             Kind::States => &["states"],
             Kind::Sound | Kind::MadeSound => &["sounds", "audio", "sound"],
             Kind::Font => &["fonts"],
@@ -588,6 +595,7 @@ impl Editor {
             NewFile::Sound => self.new_sound_file(stem),
             NewFile::Moment => self.new_moment_file(stem),
             NewFile::Material => self.new_material_file(stem),
+            NewFile::Look => self.new_look_file(stem),
             NewFile::States => self.new_states_file(stem),
             NewFile::TileMap => self.new_tile_map_file_named(stem),
             NewFile::Code | NewFile::Flow => {

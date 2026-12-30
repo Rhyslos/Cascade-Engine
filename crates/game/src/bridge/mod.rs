@@ -220,6 +220,8 @@ pub const CALLS: &[&str] = &[
     "slice3",
     "gravity3",
     "set_gravity3",
+    "look3",
+    "set_look3",
     "camera3",
     "put3",
     "sweep_of3",

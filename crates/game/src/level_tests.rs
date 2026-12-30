@@ -1046,6 +1046,7 @@ fn a_saved_game_keeps_copies_whole_and_what_moves_where_it_was() {
     let (mut back, ids) = read_numbered(&text).unwrap();
     assert_eq!((order.len(), ids.len()), (2, 2));
     let rules = crate::starting::Rules {
+        looks: crate::look_files::Looks::default(),
         gravity: crate::world::GRAVITY,
         full_movement: false,
         materials: crate::materials::Materials::default(),

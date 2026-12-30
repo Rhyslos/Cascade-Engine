@@ -261,6 +261,7 @@ impl Editor {
             full_movement: self.rules.full_movement,
             materials: self.materials_now(),
             drawing: self.project_drawing(),
+            looks: self.looks_now(),
         }
     }
 
