@@ -9,6 +9,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 - **A card's change, held while a field is dragged:** `Pending` and `keep_step` (`properties.rs`)
 - **Undo for a file open on a page:** `Steps` (`steps.rs`)
 - **Whether code is a flow, and its icon:** `is_flow` (`flow_files.rs`), `code_icon` (`code_cards.rs`)
+| `picture_card3d.rs` | How a 3D level's picture is finished: the project's looks, *The picture* card that gives a level one and changes it, and the line that compares it with none. |
 - **Changing a kind of file wherever it is:** `rewrite`, and every level, `Editor::change_every_level` (`piece_names.rs`)
 - **A new file and its name:** `ask_name` and `NewFile` (`new_files.rs`)
 - **A name code can use:** `code_name`, `usable` and `name_trouble` (`piece_names.rs`); `game::names::free` for one not taken; `free_name` (`commands.rs`) for an entity's

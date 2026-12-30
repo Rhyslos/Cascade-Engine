@@ -559,6 +559,7 @@ impl Editor {
                 if self.in_3d() {
                     inside.spacing_mut().item_spacing.y = size::CARD_GAP;
                     self.sky_card3(&mut inside);
+                    self.picture_card3(&mut inside);
                 }
                 self.level_card(&mut inside);
                 self.hints_card(

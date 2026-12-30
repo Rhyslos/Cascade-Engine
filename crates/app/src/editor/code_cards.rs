@@ -199,6 +199,14 @@ pub(super) fn moment_files(library: &crate::library::Library) -> Vec<(String, St
     })
 }
 
+/// The project's looks for the picture, each by its name (as `Look` names it in a
+/// 3D game) and its file's ID.
+pub(super) fn look_files(library: &crate::library::Library) -> Vec<(String, String)> {
+    named_files(library, crate::library::Kind::Look, |e| {
+        Some(e.id.as_ref()?.as_str().to_string())
+    })
+}
+
 /// The project's skeletons, each by its name (as `Bone` groups them, so
 /// one Cas can use, each once), its file's ID and its path in the
 /// project.
@@ -353,6 +361,10 @@ impl Editor {
                 materials: self.material_names(),
                 clips_files: clips_files(library),
                 effects: effect_files(library)
+                    .into_iter()
+                    .map(|(name, _)| name)
+                    .collect(),
+                look_files: look_files(library)
                     .into_iter()
                     .map(|(name, _)| name)
                     .collect(),

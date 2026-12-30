@@ -118,6 +118,8 @@ pub struct Names {
     pub effects: Vec<String>,
     /// The project's moments' names.
     pub moments: Vec<String>,
+    /// What a 3D game's look files are called.
+    pub look_files: Vec<String>,
     /// Where the game keeps its saves: saved games, and Cas's own `Save`.
     /// In memory, gone when the game stops, when none.
     pub saves: Option<std::path::PathBuf>,
@@ -255,8 +257,9 @@ export module Entity {{
     );
     if names.in_3d {
         format!(
-            "{}{}",
+            "{}{}{}",
             space3::ask_state(&names.asks),
+            space3::look_state(&names.look_files),
             space3::library(&flat)
         )
     } else {

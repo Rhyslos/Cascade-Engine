@@ -44,6 +44,7 @@ pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
     (Command::New(NewFile::Sound), "New sound…", ""),
     (Command::New(NewFile::Moment), "New moment…", ""),
     (Command::New(NewFile::Material), "New material…", ""),
+    (Command::New(NewFile::Look), "New look…", ""),
     (Command::New(NewFile::States), "New page of states…", ""),
     (Command::New(NewFile::TileMap), "New tile map…", ""),
     (Command::New(NewFile::Code), "New code file…", ""),
@@ -258,7 +259,7 @@ impl Editor {
             | Command::New(
                 NewFile::Sprite | NewFile::Skeleton | NewFile::Effect | NewFile::TileMap,
             ) => !self.in_3d(),
-            Command::New(NewFile::Material | NewFile::States)
+            Command::New(NewFile::Material | NewFile::Look | NewFile::States)
             | Command::AddShape(_)
             | Command::AddCharacter
             | Command::AddSun

@@ -32,6 +32,7 @@ fn goes(kind: Kind) -> Goes {
         | Kind::Effect
         | Kind::Moment
         | Kind::Material
+        | Kind::Look
         | Kind::States
         | Kind::MadeSound
         | Kind::Font

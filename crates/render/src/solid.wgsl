@@ -267,27 +267,16 @@ fn fs_mask() -> @location(0) vec4<f32> {
     return vec4(1.0);
 }
 
-// A colour as it's written, as light.
-fn light_of(c: vec3<f32>) -> vec3<f32> {
-    return select(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, c <= vec3(0.04045));
-}
+// Whether light's kept brighter than a screen shows, to be finished after: as its
+// square root, in which it blends much as it's shown.
+override is_kept_bright: bool = false;
 
-// Light as a colour the screen shows: bright light softly held back, so
-// nothing's burnt out.
-fn shown(light: vec3<f32>) -> vec3<f32> {
-    let c = light * 1.12 / 0.6;
-    let a = vec3(
-        dot(vec3(0.59719, 0.35458, 0.04823), c),
-        dot(vec3(0.07600, 0.90834, 0.01566), c),
-        dot(vec3(0.02840, 0.13383, 0.83777), c),
-    );
-    let b = (a * (a + 0.0245786) - 0.000090537) / (a * (0.983729 * a + 0.4329510) + 0.238081);
-    let d = clamp(vec3(
-        dot(vec3(1.60475, -0.53108, -0.07367), b),
-        dot(vec3(-0.10208, 1.10813, -0.00605), b),
-        dot(vec3(-0.00327, -0.07276, 1.07602), b),
-    ), vec3(0.0), vec3(1.0));
-    return select(1.055 * pow(d, vec3(1.0 / 2.4)) - 0.055, d * 12.92, d <= vec3(0.0031308));
+// A colour, as it's written into the picture.
+fn put(c: vec3<f32>) -> vec3<f32> {
+    if is_kept_bright {
+        return sqrt(unshown(c));
+    }
+    return c;
 }
 
 // The sky that way, as the screen shows it.
@@ -629,12 +618,17 @@ fn seen_in_light(s: Seen, w: Worn, flat_out: vec3<f32>) -> vec3<f32> {
         + by_lamps(s, falls, flat_out)
         + (scatters * round + sends * mirrored(reflect(-to_eye, out), rough)) * open
         + w.glow;
-    var seen = shown(light);
+    var seen = light;
+    if is_kept_bright {
+        seen = sqrt(max(light, vec3(0.0)));
+    } else {
+        seen = shown(light);
+    }
     if world.fog.z > 0.0 {
         let by = s.at - world.eye.xyz;
         let far = length(by);
         let thick = smoothstep(world.fog.x, world.fog.y, far);
-        seen = mix(seen, sky(vec3(by.x, max(by.y, 0.0), by.z) / max(far, 1.0e-3)), thick);
+        seen = mix(seen, put(sky(vec3(by.x, max(by.y, 0.0), by.z) / max(far, 1.0e-3))), thick);
     }
     return seen;
 }
@@ -700,17 +694,17 @@ fn fs_sky(a: All) -> @location(0) vec4<f32> {
     let way = normalize(world.ahead.xyz + world.right.xyz * a.at.x + world.up.xyz * a.at.y);
     if world.behind_top.w > 0.5 {
         if is_flat {
-            return vec4(world.behind_under.rgb, 1.0);
+            return vec4(put(world.behind_under.rgb), 1.0);
         }
         // One clean step at the horizon, a pixel wide.
         let over = clamp(way.y / max(fwidth(way.y), 1.0e-6) + 0.5, 0.0, 1.0);
         let up = mix(world.behind_foot.rgb, world.behind_top.rgb, clamp(way.y * 1.6, 0.0, 1.0));
-        return vec4(mix(world.behind_under.rgb, up, over), 1.0);
+        return vec4(put(mix(world.behind_under.rgb, up, over)), 1.0);
     }
     if is_flat {
-        return vec4(world.foot.rgb, 1.0);
+        return vec4(put(world.foot.rgb), 1.0);
     }
-    return vec4(sky(way), 1.0);
+    return vec4(put(sky(way)), 1.0);
 }
 
 struct OnGrid {

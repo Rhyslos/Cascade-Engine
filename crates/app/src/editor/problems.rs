@@ -615,6 +615,14 @@ pub(crate) fn file_problems(
                     }
                 }
             },
+            Kind::Look => {
+                if let Err(why) = read(entry).and_then(|text| game::look_files::read(&text)) {
+                    problem(
+                        Weight::Error,
+                        format!("{} can't be read: {why}", entry.name()),
+                    );
+                }
+            }
             Kind::States => {
                 if let Err(why) = read(entry).and_then(|text| game::states3::read(&text)) {
                     problem(

@@ -87,6 +87,10 @@ impl Editor {
         if let Some(library) = &self.library {
             copies::own_parts(&mut self.world, library, &self.copy_files);
         }
+        if let Err(why) = self.save_look() {
+            self.message = Some(format!("Couldn't save the level's look, {why}"));
+            return false;
+        }
         let saved = level_file::save(&path, &self.write_tile_maps());
         self.message = Some(match &saved {
             Ok(()) => {

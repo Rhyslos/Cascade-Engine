@@ -64,6 +64,7 @@ pub mod limp;
 pub mod limp3;
 pub mod lines;
 pub mod links;
+pub mod look_files;
 pub mod material_files;
 pub mod materials;
 pub mod mixes;

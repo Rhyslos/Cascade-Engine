@@ -105,6 +105,7 @@ mod paint_drawer;
 mod palettes;
 mod part_cards;
 pub(crate) mod particles;
+mod picture_card3d;
 mod picture_view;
 mod piece_names;
 mod placed_sounds;
@@ -479,6 +480,8 @@ pub(crate) struct Editor {
     sound_page: sound_page::SoundPage,
     /// The moments open, each on its tab.
     material_page: material_page::MaterialPage,
+    /// The project's looks for the picture.
+    kept_looks: picture_card3d::KeptLooks,
     states_page: states_page::StatesPage,
     model_page: model_page::ModelPage,
     material_looks: material_looks::MaterialLooks,
@@ -806,6 +809,7 @@ impl Editor {
             open_sheets: Default::default(),
             sound_page: sound_page::SoundPage::default(),
             material_page: material_page::MaterialPage::default(),
+            kept_looks: picture_card3d::KeptLooks::default(),
             states_page: states_page::StatesPage::default(),
             model_page: model_page::ModelPage::default(),
             material_looks: material_looks::MaterialLooks::default(),

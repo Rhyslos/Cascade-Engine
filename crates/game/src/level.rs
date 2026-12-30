@@ -167,6 +167,9 @@ struct File {
     screens: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     music: Option<SavedMusic>,
+    /// Its look's file, by its key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    look: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     level_code: Vec<SavedComponent>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -192,6 +195,9 @@ struct File {
     /// The same in a 3D game.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pull: Option<crate::in3d::V3>,
+    /// In a saved game: the look game code gave the picture, empty for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    look_now: Option<String>,
     /// How long wind and waves have gone on, in seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     blown: Option<f64>,
@@ -1636,6 +1642,8 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
         format: FORMAT,
         categories: world.categories.clone(),
         screens: world.screens.clone(),
+        look: world.look.as_ref().map(|look| look.key.clone()),
+        look_now: played.and(world.look_by_code()),
         music: world.music.as_ref().map(|m| SavedMusic {
             sound: m.sound.clone(),
             volume: m.volume,
@@ -1776,6 +1784,12 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
             sound: music.sound.clone(),
             volume: music.volume.clamp(0.0, crate::world::LevelMusic::LOUDEST),
         });
+    }
+    if let Some(key) = file.look.clone() {
+        if !crate::material_files::is_key(&key) {
+            return Err(LevelError("its look isn't a file's key".into()));
+        }
+        world.look = Some(crate::look_files::LevelLook { key, changed: None });
     }
     if file.level_code.len() > MOST_COMPONENTS {
         return Err(LevelError(format!(
@@ -2733,6 +2747,10 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
     }
     if let Some(blown) = file.blown.filter(|t| (0.0..1.0e9).contains(t)) {
         world.area_time = blown;
+    }
+    if let Some(name) = &file.look_now {
+        let name = Some(name.clone()).filter(|name| !name.is_empty());
+        world.set_look(name, 0.0);
     }
     Ok((world, ids))
 }

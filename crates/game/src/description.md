@@ -79,6 +79,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `strands.rs` | Ropes, grass and capes for looks alone, bent by the wind and by what passes. |
 | `ripples.rs` | The surface of water, rippling, for looks alone. |
 | `limbs3.rs` | Which bones of a 3D model go limp as one, how big each part is from its skin, and how it bends: elbows, knees, shoulders, necks. |
+| `look_files.rs` | Look files (`.clook`): how a 3D level's picture is finished, the ready-made ones, and going from one to another. |
 | `limp.rs` | Bones gone limp, all of a skeleton's or some, each a body; staggering and getting up. |
 | `limp3.rs` | The same in 3D: a model's limbs given over to the physics, all or some, staggering, and getting up on its back or front once there's room. |
 | `trying3.rs` | A 3D model tried in a small level of its own, for its page: let fall and pulled by a limb, or going round while what sways on it does. |

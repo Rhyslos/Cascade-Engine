@@ -289,19 +289,29 @@ impl Editor {
 
 /// A row with a share on a slider, and its number: what was done to either.
 pub(super) fn slid(ui: &mut Ui, label: &str, value: &mut f32, most: f64) -> egui::Response {
+    slid_between(ui, label, value, [0.0, most])
+}
+
+/// The same from the first of `ends` to the last.
+pub(super) fn slid_between(
+    ui: &mut Ui,
+    label: &str,
+    value: &mut f32,
+    [least, most]: [f64; 2],
+) -> egui::Response {
     fields::row(ui, label, |ui| {
         let width = fields::share_of(ui, 3);
         let room = vec2(ui.available_width() - width - size::GAP, size::FIELD_H);
         let mut wide = f64::from(*value);
         let slides = ui.allocate_ui(room, |ui| {
-            let slides = fields::slider(ui, label, &mut wide, 0.0, most);
+            let slides = fields::slider(ui, label, &mut wide, least, most);
             if slides.changed() {
                 *value = ((wide * 100.0).round() / 100.0) as f32;
             }
             slides
         });
         let number = Number {
-            range: 0.0..=most,
+            range: least..=most,
             speed: 0.01,
             ..Number::default()
         };
@@ -310,7 +320,7 @@ pub(super) fn slid(ui: &mut Ui, label: &str, value: &mut f32, most: f64) -> egui
 }
 
 /// A row with a colour.
-fn coloured(ui: &mut Ui, label: &str, rgb: &mut [f32; 3]) {
+pub(super) fn coloured(ui: &mut Ui, label: &str, rgb: &mut [f32; 3]) {
     fields::row(ui, label, |ui| {
         let [r, g, b] = *rgb;
         let mut rgba = [r, g, b, 1.0];

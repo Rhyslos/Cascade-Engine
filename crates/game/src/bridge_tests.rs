@@ -2285,6 +2285,7 @@ end
             sounds: Vec::new(),
             effects: Vec::new(),
             moments: Vec::new(),
+            look_files: Vec::new(),
             saves: None,
             window: Default::default(),
             conversations: Vec::new(),
@@ -2350,6 +2351,7 @@ end
                 sounds: Vec::new(),
                 effects: Vec::new(),
                 moments: Vec::new(),
+                look_files: Vec::new(),
                 saves: None,
                 window: Default::default(),
                 conversations: Vec::new(),
@@ -2432,6 +2434,7 @@ fn the_tags_example_in_the_docs_is_cas_the_engine_reads() {
             sounds: Vec::new(),
             effects: Vec::new(),
             moments: Vec::new(),
+            look_files: Vec::new(),
             saves: None,
             window: Default::default(),
             conversations: Vec::new(),
@@ -2541,6 +2544,7 @@ end
         sounds: Vec::new(),
         effects: Vec::new(),
         moments: Vec::new(),
+        look_files: Vec::new(),
         saves: None,
         window: Default::default(),
         conversations: Vec::new(),
@@ -2628,6 +2632,7 @@ end
         sounds: Vec::new(),
         effects: Vec::new(),
         moments: Vec::new(),
+        look_files: Vec::new(),
         saves: None,
         window: Default::default(),
         conversations: Vec::new(),
@@ -2759,6 +2764,7 @@ end
         sounds: Vec::new(),
         effects: Vec::new(),
         moments: Vec::new(),
+        look_files: Vec::new(),
         saves: None,
         window: Default::default(),
         conversations: Vec::new(),
@@ -4184,6 +4190,7 @@ end
         in_3d: false,
         effects: vec!["Sparks".into()],
         moments: Vec::new(),
+        look_files: Vec::new(),
         ..Names::default()
     };
     let mut bridge = Bridge::cas_with_tables(
@@ -6315,6 +6322,7 @@ fn hit_by(moment: crate::moments::Moment, call: &str) -> (Bridge, World, crate::
     let names = Names {
         in_3d: false,
         moments: vec!["Hit".into()],
+        look_files: Vec::new(),
         ..Names::default()
     };
     let mut bridge = Bridge::cas_with_tables(
