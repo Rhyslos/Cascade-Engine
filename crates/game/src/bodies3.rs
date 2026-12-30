@@ -1222,9 +1222,9 @@ impl Bodies3 {
         });
         if steps.low != walks.is_low {
             walks.is_low = steps.low;
-            // The pill among the bodies changes with it.
+            // The pill among the bodies changes with it, in the place of the last
+            // one: what's joined to it stays so.
             let (body, parts) = Self::stand_in(walks.now(), feet, walks.from[4], walks.meets);
-            self.space.remove(key);
             self.space.put(key, body, parts).ok()?;
         }
         let by = steps.speed * seconds;

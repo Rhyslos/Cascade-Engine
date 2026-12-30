@@ -2,6 +2,7 @@ use super::*;
 use crate::areas3::Area3;
 use crate::in3d::{Camera3, In3d, Is3, Shape3};
 use crate::input::{Actions, Devices};
+use crate::joints::{Is, Joint};
 use crate::solid3::{Body3, Collider3};
 use crate::world::Transform;
 
@@ -269,6 +270,39 @@ fn it_crouches_under_a_table_and_stands_up_once_theres_room() {
     assert!((went - 1.0).abs() < 0.15, "at a crouch: {went}");
     game.ticks(80);
     assert!(!game.goes().low && game.at()[2] > 6.0, "{:?}", game.at());
+}
+
+#[test]
+fn whats_joined_to_it_stays_so_as_it_crouches() {
+    let mut game = Game::new([0.0; 3]);
+    let mut lantern = solid(Is3::Ball, [0.2; 3], [0.8, 0.5, 0.0]);
+    lantern.body = Some(Body3::default());
+    let lantern = add(&mut game.world, "Lantern", lantern);
+    game.world.get_mut(lantern).unwrap().joint = Some(Box::new(Joint {
+        to: Some(game.hero),
+        ..Joint::new(Is::Rope)
+    }));
+    game.ticks(10);
+    game.keys.set("C", true);
+    game.ticks(20);
+    assert!(game.goes().low);
+    let joint = game.world.get(lantern).unwrap().joint.clone().unwrap();
+    assert!(!joint.off && game.world.joint_now(lantern).is_some());
+    game.keys.set("C", false);
+    game.ticks(20);
+    assert!(!game.goes().low && game.world.joint_now(lantern).is_some());
+    // Or as its card changes.
+    let is = game
+        .world
+        .get_mut(game.hero)
+        .unwrap()
+        .in3d
+        .as_mut()
+        .unwrap();
+    is.character.as_mut().unwrap().high = 1.5;
+    game.ticks(20);
+    let joint = game.world.get(lantern).unwrap().joint.clone().unwrap();
+    assert!(!joint.off && game.world.joint_now(lantern).is_some());
 }
 
 #[test]
