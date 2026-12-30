@@ -3149,7 +3149,14 @@ impl Space {
                 self.pairs.remove(&pair);
             }
         }
-        // Asleep again within the step isn't waking.
+        // Woken again within the step isn't sleeping, nor asleep again waking.
+        let mut slept = std::mem::take(&mut self.report.slept);
+        let mut told: BTreeSet<Key> = BTreeSet::new();
+        slept.retain(|key| {
+            let sleeps = self.state(*key).is_some_and(|state| !state.awake);
+            sleeps && told.insert(*key)
+        });
+        self.report.slept = slept;
         let slept: BTreeSet<Key> = self.report.slept.iter().copied().collect();
         let mut woke = std::mem::take(&mut self.woke);
         woke.sort_unstable();

@@ -1112,3 +1112,24 @@ fn something_still_that_may_be_met_now_is_met_at_once() {
         assert!(low > -0.01, "{low}");
     }
 }
+
+#[test]
+fn what_fell_asleep_and_woke_in_one_long_step_isnt_told_to_sleep() {
+    for n in 0..60 {
+        let mut space = Space::new(Settings::default());
+        floor(&mut space);
+        put(
+            &mut space,
+            2,
+            v3(0.0, 0.5, 0.0),
+            Shape::a_box(1.0, 1.0, 1.0),
+        );
+        let high = 1.6 + 0.02 * n as f32;
+        put(&mut space, 3, v3(0.0, high, 0.0), Shape::ball(0.3));
+        for _ in 0..20 {
+            for key in space.step(0.25).slept.clone() {
+                assert!(!space.state(key).unwrap().awake, "{high}: {key}");
+            }
+        }
+    }
+}
