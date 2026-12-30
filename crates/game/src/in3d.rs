@@ -8,6 +8,7 @@ use crate::broken3::{Broken3, bit_problem};
 use crate::character3::{Character3, Round3, character3_problem, round3_problem};
 use crate::copies::Part;
 use crate::hills::{Ground3, ground3_problem};
+use crate::lines3::{Line3, line3_problem};
 use crate::model_is::ModelIs;
 use crate::moves3::{EASES, Moves3, Playing3};
 use crate::pointing3::{Trace3, trace3_problem};
@@ -839,6 +840,17 @@ impl Shell3 {
         made
     }
 
+    /// The same for what never falls and isn't cut: made in no time.
+    pub(crate) fn that_stays(shell: models::Shell) -> Self {
+        Self {
+            shell,
+            mostly: String::new(),
+            ground: OnceLock::new(),
+            wrapped: None,
+            cut: Arc::default(),
+        }
+    }
+
     /// The same, most of it having its file's own `material`.
     pub fn made_of(mut self, material: &str) -> Self {
         self.mostly = material.to_string();
@@ -1081,6 +1093,9 @@ pub struct In3d {
     /// The ground of hills it is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ground: Option<Box<Ground3>>,
+    /// The line it has, for things to lie and go along.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<Box<Line3>>,
     /// What the room standing on its place does to what's in it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub area: Option<Box<Area3>>,
@@ -1135,6 +1150,7 @@ impl In3d {
             model: None,
             broken: None,
             ground: None,
+            line: None,
             area: None,
             trace: None,
             collider: None,
@@ -1332,6 +1348,9 @@ pub fn problem(is: &In3d) -> Option<String> {
         return Some("where its limp limbs are is ordinary numbers".into());
     }
     if let Some(why) = is.ground.as_deref().and_then(ground3_problem) {
+        return Some(why);
+    }
+    if let Some(why) = is.line.as_deref().and_then(line3_problem) {
         return Some(why);
     }
     if let Some(why) = is.trace.as_deref().and_then(trace3_problem) {
@@ -1555,6 +1574,29 @@ impl World {
                 });
             }
         }
+        for id in self.having(crate::kinds::Kind::Line3) {
+            if but.is_some_and(|top| self.is_of(id, top)) || self.hidden(id) {
+                continue;
+            }
+            let laid = self.in3d(id).and_then(|is| Some(is.line.as_ref()?.laid()));
+            let shell = laid.and_then(|laid| laid.shell.clone());
+            let Some((shell, place)) = shell.zip(self.place3(id)) else {
+                continue;
+            };
+            let size = place.size.max(f32::EPSILON);
+            let own_way = place.turn.back(way).map(|n| n / size);
+            let met = shell.shell().meets(place.into_own(from), own_way);
+            let Some(met) = met.filter(|met| first.is_none_or(|f| met.far < f.far)) else {
+                continue;
+            };
+            let out = place.turn.turn(met.out);
+            first = Some(Met3 {
+                id,
+                far: met.far,
+                at: along(from, way, met.far),
+                out: out.map(|n| n / length(out).max(1.0e-20)),
+            });
+        }
         let bits = |id: &EntityId| self.in3d(*id).is_some_and(|is| is.broken.is_some());
         let shapes = self.having(crate::kinds::Kind::Shape3).into_iter();
         let bits = shapes
@@ -1652,6 +1694,20 @@ impl World {
         if let (Some(ground), None) = (is.ground.as_deref(), &is.shape) {
             let ([w, d], [low, high]) = (ground.wide(), ground.heights());
             return Some([[-w / 2.0, low, -d / 2.0], [w / 2.0, high, d / 2.0]]);
+        }
+        if let (Some(line), None) = (is.line.as_deref(), &is.shape) {
+            let laid = line.laid();
+            let of_it = laid.shell.as_ref().map(|shell| shell.shell().bounds());
+            return of_it.or_else(|| {
+                let first = laid.stops.first()?.at;
+                let round = laid.stops.iter().fold([first; 2], |[low, high], stop| {
+                    [
+                        [0, 1, 2].map(|n| low[n].min(stop.at[n])),
+                        [0, 1, 2].map(|n| high[n].max(stop.at[n])),
+                    ]
+                });
+                Some(round)
+            });
         }
         let size = is.shape.as_ref().map(|shape| shape.size);
         let size = size.or_else(|| Some(is.area.as_deref()?.size));

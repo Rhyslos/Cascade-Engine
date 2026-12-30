@@ -694,6 +694,11 @@ impl Bodies3 {
                         });
                         As3::Hills(Box::new(ground.clone()), earths.collect())
                     }
+                    // So does what lies along a line.
+                    None if is.line.is_some() => {
+                        let line = is.line.as_deref().filter(|_| !has_body)?;
+                        As3::Model(line.laid().solid.clone()?)
+                    }
                     None => {
                         let known = world.known3(id)?;
                         let shell = known.shell.clone();

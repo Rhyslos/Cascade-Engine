@@ -35,6 +35,7 @@ fn slow(world: &World, kind: Kind) -> Vec<crate::world::EntityId> {
             Kind::Model3 => e.in3d.as_ref().is_some_and(|i| i.model.is_some()),
             Kind::OnBone3 => e.in3d.as_ref().is_some_and(|i| !i.bone.is_empty()),
             Kind::Ground3 => e.in3d.as_ref().is_some_and(|i| i.ground.is_some()),
+            Kind::Line3 => e.in3d.as_ref().is_some_and(|i| i.line.is_some()),
             Kind::Area3 => e.in3d.as_ref().is_some_and(|i| i.area.is_some()),
             Kind::Collider3 => e.in3d.as_ref().is_some_and(|i| i.collider.is_some()),
             Kind::Body3 => e.in3d.as_ref().is_some_and(|i| i.body.is_some()),

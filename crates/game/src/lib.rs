@@ -57,6 +57,7 @@ pub mod keyboard;
 pub mod kinds;
 #[cfg(test)]
 mod kinds_tests;
+pub mod laid3;
 pub mod lamps3;
 pub mod level;
 pub mod lights;
@@ -64,6 +65,7 @@ pub mod limbs3;
 pub mod limp;
 pub mod limp3;
 pub mod lines;
+pub mod lines3;
 pub mod links;
 pub mod look_files;
 pub mod material_files;
