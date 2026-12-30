@@ -15,6 +15,7 @@ use crate::solver::{self, Contact, Heft, Pushes, Quick, Ready, Soft, four, three
 use crate::touching::{MARGIN, MOST_POINTS, SLOP, Touch, apart_along, touch_from};
 use crate::tree::Tree;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
 
 /// The numbers a space runs by.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -436,6 +437,9 @@ pub struct Space {
     loose: Tree,
     still: Tree,
     near: Vec<Near>,
+    /// Which of those each slot's body is in, once it's asked: forgotten as any
+    /// come or go.
+    near_of: OnceLock<NearOf>,
     in_order: bool,
     /// What was looked at anew in this step, in the order of their names.
     was: Vec<Was>,
@@ -462,6 +466,42 @@ pub struct Space {
     small: f32,
     report: Report,
     work: Work,
+}
+
+/// Which of many pairs each slot's body is in, in their order.
+#[derive(Debug, Clone, Default)]
+struct NearOf {
+    /// Where each slot's begin in `which`, and where the last one's end.
+    from: Vec<u32>,
+    which: Vec<u32>,
+}
+
+impl NearOf {
+    fn new(near: &[Near], slots: usize) -> Self {
+        let mut from = vec![0; slots + 1];
+        for n in near {
+            from[n.a as usize + 1] += 1;
+            from[n.b as usize + 1] += 1;
+        }
+        for slot in 0..slots {
+            from[slot + 1] += from[slot];
+        }
+        let mut next = from.clone();
+        let mut which = vec![0; 2 * near.len()];
+        for (n, pair) in (0..).zip(near) {
+            for slot in [pair.a, pair.b] {
+                let next = &mut next[slot as usize];
+                which[*next as usize] = n;
+                *next += 1;
+            }
+        }
+        Self { from, which }
+    }
+
+    fn of(&self, slot: u32) -> &[u32] {
+        let ends = self.from.get(slot as usize..=slot as usize + 1);
+        ends.map_or(&[], |ends| &self.which[ends[0] as usize..ends[1] as usize])
+    }
 }
 
 fn holds_of(slot: u32, part: usize) -> u64 {
@@ -609,6 +649,7 @@ impl Space {
                 self.loose.take(part.leaf);
             }
         }
+        self.near_of.take();
         let mut near = std::mem::take(&mut self.near);
         near.retain(|n| {
             let keep = n.a != slot && n.b != slot;
@@ -691,6 +732,7 @@ impl Space {
             self.up.insert((key, slot));
             self.woke.push(key);
         }
+        self.near_of.take();
         self.near.extend(room.near);
         self.in_order = false;
     }
@@ -1231,11 +1273,10 @@ impl Space {
             .flatten()
             .filter(|_| !is_loose)
             .flat_map(|g| &g.near);
-        self.near
-            .iter()
-            .chain(group.into_iter().flat_map(|g| &g.near))
-            .chain(others)
-            .filter(|n| n.a == slot || n.b == slot)
+        let near = (self.near_of).get_or_init(|| NearOf::new(&self.near, self.slots.len()));
+        let near = near.of(slot).iter().map(|n| &self.near[*n as usize]);
+        let asleep = group.into_iter().flat_map(|g| &g.near).chain(others);
+        near.chain(asleep.filter(|n| n.a == slot || n.b == slot))
             .collect()
     }
 
@@ -1454,6 +1495,7 @@ impl Space {
     /// Whatever `a` and `b` touch each other with, forgotten.
     fn part_pair(&mut self, a: Key, b: Key) {
         let pair = pair_of(a, b);
+        self.near_of.take();
         let mut near = std::mem::take(&mut self.near);
         near.retain(|n| {
             let is_it = (n.id.a, n.id.b) == pair;
@@ -1710,6 +1752,7 @@ impl Space {
     /// Moves everything on by `seconds`: what happened.
     pub fn step(&mut self, seconds: f32) -> &Report {
         self.report = Report::default();
+        self.near_of.take();
         if !(seconds > 0.0 && seconds.is_finite()) {
             return &self.report;
         }
