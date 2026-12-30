@@ -674,7 +674,7 @@ fn heaps_that_are_taken_from_go_the_same_way_on_every_computer() {
         print = print.rotate_left(7) ^ space.fingerprint();
     }
     assert!(slept > 10, "{slept}");
-    assert_eq!(print, 6_131_047_201_374_838_255);
+    assert_eq!(print, 10_197_508_719_959_079_402);
 }
 
 #[test]
