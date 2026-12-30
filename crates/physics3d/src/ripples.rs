@@ -4,6 +4,7 @@
 
 use crate::forces::Who;
 use crate::maths::{Bounds, M3, Place, V3, least, most, v3, within};
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 /// How wide a cell is, in units.
@@ -76,6 +77,53 @@ pub struct Ripples {
     is_new: bool,
 }
 
+/// The first cell in it and the first past it, across and forward.
+#[derive(Debug, Clone, Copy)]
+struct Sides([[i32; 2]; 2]);
+
+impl Sides {
+    fn within(self, x: i32, z: i32) -> [i32; 2] {
+        let side = |v: i32, [low, end]: [i32; 2]| v.clamp(low, end - 1);
+        [side(x, self.0[0]), side(z, self.0[1])]
+    }
+}
+
+/// Cells read one after another: those beside each other are mostly of one
+/// square.
+struct Reader<'a> {
+    squares: &'a BTreeMap<Which, Box<Square>>,
+    sides: Sides,
+    last: Cell<Option<(Which, Option<&'a Square>)>>,
+}
+
+impl<'a> Reader<'a> {
+    fn read(&self, of: impl Fn(&'a Square) -> &'a [f32; ALL], x: i32, z: i32) -> f32 {
+        let [x, z] = self.sides.within(x, z);
+        let (which, cell) = Ripples::square_of(x, z);
+        let square = match self.last.get() {
+            Some((last, square)) if last == which => square,
+            _ => {
+                let square = self.squares.get(&which).map(Box::as_ref);
+                self.last.set(Some((which, square)));
+                square
+            }
+        };
+        square.map_or(0.0, |s| of(s)[cell])
+    }
+
+    /// Between four cells' middles: how high, or how fast it rises.
+    fn smooth(&self, of: impl Fn(&'a Square) -> &'a [f32; ALL] + Copy, at: [f32; 2]) -> f32 {
+        let at = at.map(|v| v - 0.5);
+        let low = at.map(f32::floor);
+        let [x, z] = low.map(|v| v as i32);
+        let [a, b] = [at[0] - low[0], at[1] - low[1]];
+        let read = |dx: i32, dz: i32| self.read(of, x + dx, z + dz);
+        let near = read(0, 0) * (1.0 - a) + read(1, 0) * a;
+        let far = read(0, 1) * (1.0 - a) + read(1, 1) * a;
+        near * (1.0 - b) + far * b
+    }
+}
+
 /// The cube root of `v`, over 0 and near enough 1.
 fn cube_root(v: f32) -> f32 {
     (0..8).fold(1.0, |root, _| {
@@ -143,8 +191,12 @@ impl Ripples {
     /// The cell `x` across and `z` forward of all of it, brought in from past
     /// its sides, which ripples come back from.
     fn within(&self, x: i32, z: i32) -> [i32; 2] {
-        let side = |v: i32, [low, end]: [i32; 2]| v.clamp(low, end - 1);
-        [side(x, self.ends(0)), side(z, self.ends(1))]
+        self.sides().within(x, z)
+    }
+
+    /// Its sides now: for whoever asks of many cells.
+    fn sides(&self) -> Sides {
+        Sides([self.ends(0), self.ends(1)])
     }
 
     fn square_of(x: i32, z: i32) -> (Which, usize) {
@@ -158,16 +210,13 @@ impl Ripples {
         self.squares.get(&which).map_or(0.0, |s| of(s)[cell])
     }
 
-    /// Between four cells' middles: how high, or how fast it rises.
-    fn smooth(&self, of: impl Fn(&Square) -> &[f32; ALL] + Copy, at: [f32; 2]) -> f32 {
-        let at = at.map(|v| v - 0.5);
-        let low = at.map(f32::floor);
-        let [x, z] = low.map(|v| v as i32);
-        let [a, b] = [at[0] - low[0], at[1] - low[1]];
-        let read = |dx: i32, dz: i32| self.read(of, x + dx, z + dz);
-        let near = read(0, 0) * (1.0 - a) + read(1, 0) * a;
-        let far = read(0, 1) * (1.0 - a) + read(1, 1) * a;
-        near * (1.0 - b) + far * b
+    /// For reading many cells near each other.
+    fn reader(&self) -> Reader<'_> {
+        Reader {
+            squares: &self.squares,
+            sides: self.sides(),
+            last: Cell::new(None),
+        }
     }
 
     /// How high they are at the place `at`, how that slopes, across and
@@ -180,13 +229,14 @@ impl Ripples {
         let at = self.cells(at);
         // Wide things feel what's round them, not one cell.
         let by = within(0.6 * across / CELL, 0.5, 24.0);
-        let high = |dx: f32, dz: f32| self.smooth(|s| &s.high, [at[0] + dx, at[1] + dz]);
+        let near = self.reader();
+        let high = |dx: f32, dz: f32| near.smooth(|s| &s.high, [at[0] + dx, at[1] + dz]);
         let [right, left] = [high(by, 0.0), high(-by, 0.0)];
         let [ahead, back] = [high(0.0, by), high(0.0, -by)];
         let slope = |a: f32, b: f32| (a - b) / (2.0 * by * CELL);
         let slope = self.ways[0] * slope(right, left) + self.ways[1] * slope(ahead, back);
         let middle = 0.2 * (high(0.0, 0.0) + right + left + ahead + back);
-        (middle, slope, self.smooth(|s| &s.rises, at))
+        (middle, slope, near.smooth(|s| &s.rises, at))
     }
 
     /// Lifts the water `round` a place by so much, less towards its edge.
@@ -303,9 +353,10 @@ impl Ripples {
         // What's pushed aside now, and by that the water round it.
         let mut now: BTreeMap<Which, Box<[f32; ALL]>> = BTreeMap::new();
         let mut wet = vec![false; bodies.len()];
+        let sides = self.sides();
         for ((who, high), wet) in bodies.iter().zip(&mut wet) {
             self.aside(who, *high, &mut |x, z, deep| {
-                if self.within(x, z) == [x, z] {
+                if sides.within(x, z) == [x, z] {
                     *wet = true;
                     let (which, cell) = Self::square_of(x, z);
                     now.entry(which).or_insert_with(|| Box::new([0.0; ALL]))[cell] += deep;
@@ -359,12 +410,13 @@ impl Ripples {
             .filter(|(x, z)| is_past(*x, ends[0]) || is_past(*z, ends[1]))
             .copied()
             .collect();
+        let sides = self.sides();
         for which in past {
             let mut changed = Vec::new();
             for z in 0..ACROSS {
                 for x in 0..ACROSS {
                     let at = [which.0 * ACROSS + x, which.1 * ACROSS + z];
-                    if self.within(at[0], at[1]) != at {
+                    if sides.within(at[0], at[1]) != at {
                         changed.push((cell_of(x, z), self.read(|s| &s.high, at[0], at[1])));
                     }
                 }
