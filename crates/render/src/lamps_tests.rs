@@ -79,6 +79,8 @@ impl Room {
             outline: ([0.0; 3], 0.0),
             plain: false,
             dry: [None; crate::solid::MOST_DRY],
+            time: 0.0,
+            under: None,
         };
         self.solids.light(lamps);
         let (device, queue) = (&self.device, &self.queue);

@@ -68,6 +68,15 @@ pub struct Area3 {
     /// The water's colour.
     #[serde(with = "crate::short")]
     pub colour: [f32; 3],
+    /// How far is seen into the water, in metres.
+    #[serde(with = "crate::short", skip_serializing_if = "is_as_clear")]
+    pub clear: f32,
+    /// How much of it foams, where it meets things and on steep waves, from 0 to 1.
+    #[serde(with = "crate::short", skip_serializing_if = "is_as_foamy")]
+    pub foam: f32,
+    /// How much its surface ripples, from 0 a mirror to 1: only to look at.
+    #[serde(with = "crate::short", skip_serializing_if = "is_as_rippled")]
+    pub ripples: f32,
     /// The moment played where something splashes into its water: empty for
     /// none.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -102,6 +111,23 @@ pub const HIGHEST_WAVES: f32 = 20.0;
 
 fn is_as_long(v: &f32) -> bool {
     *v == LONG
+}
+
+/// The least and the most water's seen into, in metres.
+pub const CLEARS: [f32; 2] = [0.05, 200.0];
+/// How far into water is seen, and how much foams and ripples, as made.
+const USUAL: [f32; 3] = [5.0, 0.4, 0.4];
+
+fn is_as_clear(v: &f32) -> bool {
+    *v == USUAL[0]
+}
+
+fn is_as_foamy(v: &f32) -> bool {
+    *v == USUAL[1]
+}
+
+fn is_as_rippled(v: &f32) -> bool {
+    *v == USUAL[2]
 }
 
 impl Default for Area3 {
@@ -142,6 +168,9 @@ impl Area3 {
             full: None,
             lid: false,
             colour: [0.16, 0.42, 0.55],
+            clear: USUAL[0],
+            foam: USUAL[1],
+            ripples: USUAL[2],
             splash: String::new(),
             layers: 1,
             ball: false,
@@ -423,6 +452,27 @@ impl World {
         highest
     }
 
+    /// The water the place `at` is under, if it is.
+    pub fn under_water3(&self, at: V3) -> Option<&Area3> {
+        let high = self.water3(at)?;
+        let is_in = |id: &EntityId| {
+            let is = self.in3d(*id).and_then(|is| is.area.as_deref());
+            is.zip(self.place3(*id)).is_some_and(|(area, place)| {
+                let [x, y, z] = place.into_own(at);
+                let [w, _, d] = area.size.map(|v| 0.5 * v);
+                area.does == What::Water && !area.off && x.abs() <= w && y >= 0.0 && z.abs() <= d
+            })
+        };
+        let id = self.having(Kind::Area3).into_iter().find(is_in);
+        let id = id.filter(|_| at[1] < high)?;
+        self.in3d(id)?.area.as_deref()
+    }
+
+    /// How long wind and waves have gone on, in seconds.
+    pub fn waved_for(&self) -> f64 {
+        self.area_time
+    }
+
     /// What's in each area of a 3D level, as (area, what's inside) pairs: what
     /// falls, is moved by hand or walks, never the area's own family.
     pub(crate) fn inside3(&mut self) -> Vec<(EntityId, EntityId)> {
@@ -563,6 +613,13 @@ pub fn area3_problem(area: &Area3) -> Option<String> {
     }
     if area.splash.chars().count() > 200 {
         return Some("its splash's name is too long".to_string());
+    }
+    let looks = (CLEARS[0]..=CLEARS[1]).contains(&area.clear)
+        && [area.foam, area.ripples]
+            .iter()
+            .all(|v| (0.0..=1.0).contains(v));
+    if !looks {
+        return Some("its water can't look like that".into());
     }
     let colours = area.colour.iter().all(|c| (0.0..=1.0).contains(c));
     (!colours).then(|| "its colour is three shares from 0 to 1".to_string())

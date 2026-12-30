@@ -128,6 +128,19 @@ pub struct Skin<'a> {
     pub is_clear: bool,
     /// Seen from behind too.
     pub both_sides: bool,
+    /// It's water, seen into as far as this says: its colour's the water's.
+    pub water: Option<Water>,
+}
+
+/// How water looks.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Water {
+    /// How far into it is seen, in units.
+    pub clear: f32,
+    /// How much foams where it meets things and on steep waves, from 0 to 1.
+    pub foam: f32,
+    /// How rough its surface is with small ripples, from 0 to 1.
+    pub ripples: f32,
 }
 
 impl Default for Skin<'_> {
@@ -147,6 +160,7 @@ impl Default for Skin<'_> {
             cut: None,
             is_clear: false,
             both_sides: false,
+            water: None,
         }
     }
 }
@@ -164,6 +178,7 @@ struct Worn {
     is_cut: bool,
     is_clear: bool,
     both_sides: bool,
+    is_water: bool,
 }
 
 /// A shape on the graphics card.
@@ -283,6 +298,10 @@ pub struct Scene {
     /// Rooms the sea doesn't come into, as boxes: each stands with its middle
     /// there, its ways as long as from there to its sides.
     pub dry: [Option<Stands>; MOST_DRY],
+    /// How long water has gone on moving, in seconds.
+    pub time: f32,
+    /// What the eye's under, if it is: the water's colour, and how far is seen in it.
+    pub under: Option<([f32; 3], f32)>,
 }
 
 /// A colour as it's written, as light.
@@ -324,6 +343,7 @@ struct Uniforms {
     dry: [[f32; 4]; 3 * MOST_DRY],
     suns: Told,
     corners: [f32; 4],
+    under: [f32; 4],
 }
 
 #[repr(C)]
@@ -932,9 +952,9 @@ fn program(
 #[derive(Debug)]
 struct Coloured {
     sky: wgpu::RenderPipeline,
-    /// The solids: whole, cut away by their pictures, or see-through; from outside, or
+    /// The solids: whole, cut away by their pictures, see-through or water; from outside, or
     /// from inside too.
-    solid: [[Programs; 2]; 3],
+    solid: [[Programs; 2]; 4],
     grid: wgpu::RenderPipeline,
 }
 
@@ -979,21 +999,25 @@ impl Coloured {
                 &[],
                 (false, Always),
             ),
-            solid: [("fs_solid", None), ("fs_cut", None), ("fs_clear", over)].map(
-                |(fragment, blend)| {
-                    ["solids, from outside", "solids"].map(|label| {
-                        ways("vs_solid").map(|(vertex, count)| {
-                            made(
-                                label,
-                                &seen,
-                                (&vertex, Some((fragment, Some(format), blend))),
-                                &shapes[..count],
-                                (blend.is_none(), Greater),
-                            )
-                        })
+            solid: [
+                ("fs_solid", None),
+                ("fs_cut", None),
+                ("fs_clear", over),
+                ("fs_water", over),
+            ]
+            .map(|(fragment, blend)| {
+                ["solids, from outside", "solids"].map(|label| {
+                    ways("vs_solid").map(|(vertex, count)| {
+                        made(
+                            label,
+                            &seen,
+                            (&vertex, Some((fragment, Some(format), blend))),
+                            &shapes[..count],
+                            (blend.is_none(), Greater),
+                        )
                     })
-                },
-            ),
+                })
+            }),
             grid: made(
                 "grid",
                 &seen[..1],
@@ -1221,7 +1245,7 @@ impl Solids {
     ) -> SkinId {
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("a skin"),
-            size: 64,
+            size: 80,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -1237,6 +1261,9 @@ impl Solids {
                 is_there(skin.feel_picture.is_some() && skin.has_dark, 1.0),
             ],
             [skin.laid.unwrap_or(0.0).max(0.0), 0.0, 0.0, 0.0],
+            skin.water.map_or([0.0; 4], |water| {
+                [water.clear.max(0.01), water.foam, water.ripples, 0.0]
+            }),
         ];
         queue.write_buffer(&uniform, 0, bytemuck::cast_slice(&numbers));
         let pictures = [
@@ -1265,8 +1292,9 @@ impl Solids {
                 entries: &entries,
             }),
             is_cut: skin.cut.is_some(),
-            is_clear: skin.is_clear,
+            is_clear: skin.is_clear || skin.water.is_some(),
             both_sides: skin.both_sides,
+            is_water: skin.water.is_some(),
         };
         let free = self.skins.iter().position(Option::is_none);
         let n = free.unwrap_or(self.skins.len());
@@ -1600,7 +1628,10 @@ impl Solids {
             by_sun.push((n, runs));
         }
         self.suns_again = by_sun.len();
-        if has_corners {
+        // Water's seen into as far as what's behind it.
+        let is_water = |run: &Run| self.worn(run.0).is_some_and(|(worn, _)| worn.is_water);
+        let knows_far = has_corners || (!self.no_corners && through.iter().any(is_water));
+        if knows_far {
             self.see_otherwise(queue, FROM_THE_EYE, scene.eye.to_clip(size));
             self.corners.ready(queue, &scene.eye, size);
         }
@@ -1669,7 +1700,7 @@ impl Solids {
         queue.write_buffer(
             &self.world,
             0,
-            bytemuck::bytes_of(&uniforms(scene, told, has_corners, size)),
+            bytemuck::bytes_of(&uniforms(scene, told, [has_corners, knows_far], size)),
         );
         self.ready_ms = start.elapsed().as_secs_f64() * 1.0e3;
         let ([r, g, b], wide) = scene.outline;
@@ -1775,7 +1806,7 @@ impl Solids {
                 },
             );
         }
-        if has_corners {
+        if knows_far {
             let far = depth(&pictures.half.depth, wgpu::StoreOp::Store);
             pass_over(&mut encoder, "how far off", &[], Some(far), &|pass| {
                 pass.set_bind_group(0, &self.hooks.others[FROM_THE_EYE], &[]);
@@ -1783,7 +1814,9 @@ impl Solids {
                     &self.shadow[usize::from(worn.is_cut)]
                 });
             });
-            self.corners.draw(&mut encoder, &pictures.half);
+            if has_corners {
+                self.corners.draw(&mut encoder, &pictures.half);
+            }
         }
         let (one, many, colours) = match (&pictures.unfinished, &self.bright_colours) {
             (Some(own), Some(bright)) => (&own.one, &own.many, bright),
@@ -1803,7 +1836,9 @@ impl Solids {
                 pass.draw(0..3, 0..1);
                 pass.set_bind_group(1, &pictures.lit_by, &[]);
                 let solid = |worn: &Worn| {
-                    let how = if worn.is_clear {
+                    let how = if worn.is_water {
+                        3
+                    } else if worn.is_clear {
                         2
                     } else {
                         usize::from(worn.is_cut)
@@ -2119,7 +2154,12 @@ fn sides(eye: &Eye, size: [u32; 2]) -> Vec<(V3, f32)> {
 
 /// What the drawing programs know of `scene`, its sun's pictures being as `suns`
 /// says.
-fn uniforms(scene: &Scene, suns: Told, has_corners: bool, size: [u32; 2]) -> Uniforms {
+fn uniforms(
+    scene: &Scene,
+    suns: Told,
+    [has_corners, knows_far]: [bool; 2],
+    size: [u32; 2],
+) -> Uniforms {
     let Scene { eye, day, .. } = scene;
     let four = |[x, y, z]: V3, w: f32| [x, y, z, w];
     // Where the picture's right and top edges are, one unit ahead.
@@ -2146,7 +2186,10 @@ fn uniforms(scene: &Scene, suns: Told, has_corners: bool, size: [u32; 2]) -> Uni
         right: four(eye.ways[0].map(|n| n * up * w / h), 0.0),
         up: four(eye.ways[1].map(|n| n * up), 0.0),
         ahead: four(eye.ways[2], 0.0),
-        sun_way: four(unit(day.to_sun, [0.0, 1.0, 0.0]), 0.0),
+        sun_way: four(
+            unit(day.to_sun, [0.0, 1.0, 0.0]),
+            if knows_far { 1.0 } else { 0.0 },
+        ),
         sun: light(day.sun, day.sun_bright),
         top: four(day.top, 1.0),
         foot: four(day.foot, 1.0),
@@ -2155,7 +2198,7 @@ fn uniforms(scene: &Scene, suns: Told, has_corners: bool, size: [u32; 2]) -> Uni
             begins,
             thick.max(begins + 0.1),
             if fog.is_some() { 1.0 } else { 0.0 },
-            0.0,
+            scene.time,
         ],
         // Lying round what's under the eye, and reaching farther the higher
         // it's seen from.
@@ -2184,6 +2227,10 @@ fn uniforms(scene: &Scene, suns: Told, has_corners: bool, size: [u32; 2]) -> Uni
                 Deep::Near(all) | Deep::Flat(all) => all,
             },
         ],
+        under: scene.under.map_or([0.0; 4], |(colour, clear)| {
+            let [r, g, b, _] = light(colour, 1.0);
+            [r, g, b, 1.0 / clear.max(0.01)]
+        }),
     }
 }
 

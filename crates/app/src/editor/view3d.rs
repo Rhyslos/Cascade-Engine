@@ -23,9 +23,7 @@ use game::kinds::Kind;
 use game::shown3::Goes;
 use game::world::{EntityId, World};
 use render::eye::{Eye, Width};
-use render::solid::{
-    Behind, Day, Grid, Mesh, MeshId, Scene, Shows, Skin, SkinId, Solid, Solids, Stands,
-};
+use render::solid::{Behind, Day, Grid, MeshId, Scene, Shows, Solid, Solids, Stands};
 
 /// How much the view sees from top to bottom, in degrees.
 const ANGLE: f32 = 50.0;
@@ -259,7 +257,6 @@ pub(super) struct Drawn3 {
     shapes: ShapesOnCard,
     /// A box of calm water, how water looks, and the surfaces with waves.
     water: Option<MeshId>,
-    water_skin: Option<SkinId>,
     waters: Waters,
     grounds: super::ground_card3d::GroundsOnCard,
     pub(super) models: OnCard,
@@ -283,38 +280,17 @@ const MOST_SOLIDS: usize = 400;
 const SETTLES: f64 = 6.0;
 /// How far within its room water is drawn, in units.
 pub(super) const WITHIN: f32 = 0.01;
-/// How much water hides of what's in it.
-const WATER_SOLID: f32 = 0.6;
 
 impl Drawn3 {
     pub(super) fn new(gpu: &egui_wgpu::RenderState) -> Self {
         let without = crate::graphics::is_without_a_card(&gpu.adapter);
         let mut solids = Solids::new(&gpu.device, &gpu.queue, without);
         let shapes = ShapesOnCard::new(gpu, &mut solids);
-        let clear = solids.add_skin(
-            &gpu.device,
-            &gpu.queue,
-            &Skin {
-                colour: [1.0, 1.0, 1.0, WATER_SOLID],
-                is_clear: true,
-                both_sides: true,
-                rough: 0.12,
-                ..Skin::default()
-            },
-        );
-        let water = solids.add_mesh(
-            &gpu.device,
-            &gpu.queue,
-            &Mesh {
-                skin: Some(clear),
-                ..mesh_of(Is3::Box)
-            },
-        );
+        let water = solids.add_mesh(&gpu.device, &gpu.queue, &mesh_of(Is3::Box));
         Self {
             solids,
             shapes,
             water,
-            water_skin: Some(clear),
             waters: Waters::default(),
             grounds: Default::default(),
             models: OnCard::default(),
@@ -692,6 +668,16 @@ impl Editor {
             outline: (shares(colour::ACCENT), 1.5 * view.per_point),
             plain,
             dry: super::water3d::dry_rooms(world, place_of, view.eye.at),
+            time: if drawn.waters.is_any() {
+                // Kept short, or its ripples would stutter after some hours.
+                (world.waved_for() % 3600.0) as f32 - late
+            } else {
+                0.0
+            },
+            under: world
+                .under_water3(view.eye.at)
+                .filter(|_| !plain)
+                .map(|area| (area.colour, area.clear)),
         };
         let lamps = if in_game_light {
             // A flame's still while the level's worked on.
@@ -701,11 +687,13 @@ impl Editor {
             Vec::new()
         };
         let shows = Shows::over(&scene, view.size, &lamps);
-        let of_water = (&mut drawn.solids, drawn.water_skin);
-        if drawn
-            .waters
-            .follow(gpu, of_water, world, place_of, (view.eye.at, late, &shows))
-        {
+        if drawn.waters.follow(
+            gpu,
+            &mut drawn.solids,
+            world,
+            place_of,
+            (view.eye.at, late, &shows),
+        ) {
             drawn.last = None;
         }
         let waters = &drawn.waters;
@@ -836,10 +824,11 @@ impl Editor {
             }
             let place = place_of(id)?;
             let tint = if plain { [0.4; 3] } else { area.colour };
+            let wears = waters.skin(area);
             if let Some(mesh) = waters.of(id) {
                 return Some(Solid {
                     mesh,
-                    wears: None,
+                    wears,
                     stands: Stands {
                         ways: [0, 1, 2].map(|n| [0, 1, 2].map(|m| f32::from(u8::from(n == m)))),
                         at: place.at,
@@ -862,7 +851,7 @@ impl Editor {
                 .map(|s| (s * place.size - 2.0 * WITHIN).max(WITHIN));
             Some(Solid {
                 mesh: water?,
-                wears: None,
+                wears,
                 stands: Stands {
                     ways: [0, 1, 2].map(|n| place.turn.0[n].map(|v| v * size[n])),
                     at: along(place.at, place.turn.0[1], 2.0 * WITHIN),

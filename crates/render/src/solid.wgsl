@@ -12,7 +12,7 @@ struct World {
     right: vec4<f32>,
     up: vec4<f32>,
     ahead: vec4<f32>,
-    // Towards the sun.
+    // Towards the sun; and 1 if how far off everything is is known.
     sun_way: vec4<f32>,
     sun: vec4<f32>,
     // The sky straight up and at its foot, as they're written; and the light
@@ -20,7 +20,8 @@ struct World {
     top: vec4<f32>,
     foot: vec4<f32>,
     ground: vec4<f32>,
-    // Where fog begins and is thickest, and whether there's any.
+    // Where fog begins and is thickest, whether there's any, and how long water's
+    // gone on moving.
     fog: vec4<f32>,
     // How wide a cell of the grid is, how high it lies and how far it goes;
     // and the colours of its lines through the middle.
@@ -47,6 +48,9 @@ struct World {
     // How dark corners are, how much of the picture's size the one of them is, and
     // what takes a depth to how far ahead it is.
     corners: vec4<f32>,
+    // The colour, as light, of the water the eye's under, and one over how far is seen
+    // in it: 0 for none.
+    under: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> world: World;
@@ -101,6 +105,8 @@ struct Skin {
     // How many units wide one picture lies on it, whatever its size: 0 to lie
     // as the shape says.
     laid: vec4<f32>,
+    // For water: how far into it is seen, how much foams and how much ripples.
+    water: vec4<f32>,
 }
 
 @group(2) @binding(0) var<uniform> skin: Skin;
@@ -335,6 +341,14 @@ fn sunlit(at: vec3<f32>, out: vec3<f32>) -> f32 {
     return 1.0;
 }
 
+// How far ahead what's as deep as `d` is.
+fn ahead_of(d: f32) -> f32 {
+    if world.eye.w > 0.0 {
+        return (0.5 - d) * world.corners.w;
+    }
+    return world.corners.w / max(d, 1.0e-10);
+}
+
 // How much of the light from all round gets to what's seen at a dot, that's at `at`.
 fn open_at(clip: vec2<f32>, at: vec3<f32>) -> f32 {
     if world.corners.x <= 0.0 {
@@ -351,8 +365,7 @@ fn open_at(clip: vec2<f32>, at: vec3<f32>) -> f32 {
     for (var n = 0; n < 4; n++) {
         let step = vec2(n & 1, n >> 1u);
         let to = clamp(vec2<i32>(low) + step, vec2(0), most);
-        let d = textureLoad(far_off, to, 0);
-        let far = select(world.corners.w / max(d, 1.0e-10), (0.5 - d) * world.corners.w, world.eye.w > 0.0);
+        let far = ahead_of(textureLoad(far_off, to, 0));
         let beside = mix(1.0 - by, by, vec2<f32>(step));
         let share = beside.x * beside.y * max(1.0 - abs(far - ahead) / near, 0.0);
         sum += share * textureLoad(opened, to, 0).r;
@@ -630,7 +643,7 @@ fn seen_in_light(s: Seen, w: Worn, flat_out: vec3<f32>) -> vec3<f32> {
         let thick = smoothstep(world.fog.x, world.fog.y, far);
         seen = mix(seen, put(sky(vec3(by.x, max(by.y, 0.0), by.z) / max(far, 1.0e-3))), thick);
     }
-    return seen;
+    return in_water(seen, length(s.at - world.eye.xyz));
 }
 
 @fragment
@@ -686,6 +699,175 @@ fn vs_all(@builtin(vertex_index) n: u32) -> All {
     o.at = p;
     o.clip = vec4(p, 0.0, 1.0);
     return o;
+}
+
+// Light in water, from the sky and the sun, sent back by what's in it.
+fn water_lit(colour: vec3<f32>, sun: f32) -> vec3<f32> {
+    let round = light_of(mix(world.foot.rgb, world.top.rgb, 0.5));
+    return colour * (0.55 * round + world.sun.rgb * sun * 0.2 * max(world.sun_way.y, 0.0));
+}
+
+// `seen`, as it's written into the picture, `far` through the water the eye's under.
+fn in_water(seen: vec3<f32>, far: f32) -> vec3<f32> {
+    if world.under.w <= 0.0 {
+        return seen;
+    }
+    var deep = water_lit(world.under.rgb, 1.0);
+    if is_kept_bright {
+        deep = sqrt(deep);
+    } else {
+        deep = shown(deep);
+    }
+    return mix(deep, seen, exp(-3.0 * far * world.under.w));
+}
+
+fn dice(p: vec2<f32>) -> f32 {
+    let q = fract(vec3(p.xyx) * 0.1031);
+    let r = q + dot(q, q.yzx + 33.33);
+    return fract((r.x + r.y) * r.z);
+}
+
+// Soft patches, from 0 to 1.
+fn patches(p: vec2<f32>) -> f32 {
+    let cell = floor(p);
+    let by = p - cell;
+    let soft = by * by * (3.0 - 2.0 * by);
+    return mix(
+        mix(dice(cell), dice(cell + vec2(1.0, 0.0)), soft.x),
+        mix(dice(cell + vec2(0.0, 1.0)), dice(cell + vec2(1.0, 1.0)), soft.x),
+        soft.y,
+    );
+}
+
+// How far small ripples lean the water at `p`, those a dot of the picture, `wide`,
+// can show.
+fn ripples(p: vec2<f32>, wide: f32) -> vec2<f32> {
+    var leans = vec2(0.0);
+    var long = 1.9;
+    var way = vec2(0.8, 0.6);
+    for (var n = 0; n < 7; n++) {
+        // Shorter ones go slower.
+        let k = 6.2831853 / long;
+        let at = dot(way, p) * k - world.fog.w * sqrt(9.8 * k) + f32(n) * 1.7;
+        let shows = clamp(long / max(wide, 1.0e-4) * 0.25 - 0.5, 0.0, 1.0);
+        leans += way * cos(at) * shows * 0.06;
+        long *= 0.68;
+        way = vec2(way.x * -0.36 - way.y * 0.933, way.x * 0.933 - way.y * 0.36);
+    }
+    return leans;
+}
+
+// How far through the water seen at a dot what's behind it is, `ahead` being how far
+// off its surface is: as long as it's seen into where that isn't known.
+fn through_water(clip: vec2<f32>, ahead: f32) -> f32 {
+    if world.sun_way.w < 0.5 {
+        return skin.water.x * 0.3;
+    }
+    let on = clip * world.corners.yz - 0.5;
+    let low = floor(on);
+    let by = on - low;
+    let most = vec2<i32>(textureDimensions(far_off)) - 1;
+    var sum = 0.0;
+    var all = 0.0;
+    for (var n = 0; n < 4; n++) {
+        let step = vec2(n & 1, n >> 1u);
+        let far = ahead_of(textureLoad(far_off, clamp(vec2<i32>(low) + step, vec2(0), most), 0)) - ahead;
+        let beside = mix(1.0 - by, by, vec2<f32>(step));
+        // What's in front of it is beside it in the picture, not behind.
+        let share = select(0.0, beside.x * beside.y + 1.0e-4, far > -0.02 * ahead);
+        sum += max(far, 0.0) * share;
+        all += share;
+    }
+    return sum / max(all, 1.0e-4);
+}
+
+@fragment
+fn fs_water(s: Seen, @builtin(front_facing) is_front: bool) -> @location(0) vec4<f32> {
+    let flat_out = faced(s, is_front);
+    let far = length(s.at - world.eye.xyz);
+    let ahead = dot(s.at - world.eye.xyz, world.ahead.xyz);
+    let to_eye = normalize(select(world.eye.xyz - s.at, -world.ahead.xyz, world.eye.w > 0.0));
+    let wide = length(fwidth(s.at));
+    let is_top = abs(flat_out.y) > 0.4;
+    let through = through_water(s.clip.xy, ahead) * select(far / max(ahead, 1.0e-3), 1.0, world.eye.w > 0.0);
+    // Its far sides are seen only from in it: from over it there's no telling where it
+    // ends.
+    let is_far_side = !is_front && world.under.w <= 0.0;
+    if is_far_side || (s.stays_out > 0.5 && is_in_dry(s.at)) {
+        discard;
+    }
+    let colour = light_of(skin.colour.rgb) * s.colour.rgb;
+    let lit = sunlit(s.at, flat_out);
+    if !is_front {
+        // From in it: up out of it, or out by its side, through all that's between.
+        let deep = 1.0 - exp(-3.0 * far / skin.water.x);
+        var from_under = water_lit(colour, lit);
+        if is_kept_bright {
+            from_under = sqrt(from_under);
+        } else {
+            from_under = shown(from_under);
+        }
+        // Looked along, it's a mirror of what's under it.
+        let out = abs(dot(flat_out, to_eye));
+        let hides = max(deep, select(0.0, 1.0 - smoothstep(0.55, 0.75, out), is_top));
+        return vec4(from_under * hides, hides);
+    }
+    var out = flat_out;
+    if is_top && skin.water.z > 0.0 {
+        let leans = ripples(s.at.xz, wide) * skin.water.z;
+        out = normalize(flat_out + vec3(-leans.x, 0.0, -leans.y));
+        // Never turned from the eye.
+        out = normalize(out + to_eye * max(0.02 - dot(out, to_eye), 0.0));
+    }
+    let seen_on = clamp(dot(out, to_eye), 0.001, 1.0);
+    // How much it mirrors: little looked down into, all of it looked along.
+    let mirrors = 0.02 + 0.98 * pow(1.0 - seen_on, 5.0);
+    let hides = 1.0 - exp(-3.0 * through / skin.water.x);
+    let rough = 0.06 + 0.12 * skin.water.z;
+    let falls = Falls(out, to_eye, seen_on, colour * 0.5, vec3(0.02), rough);
+    var glints = vec3(0.0);
+    let to_sun = world.sun_way.xyz;
+    if dot(out, to_sun) > 0.0 && lit > 0.0 {
+        let shines = Falls(out, to_eye, seen_on, vec3(0.0), vec3(0.02), rough);
+        glints = sent(shines, to_sun) * world.sun.rgb * lit;
+    }
+    glints += by_lamps(s, falls, flat_out);
+    let mirrored_sky = mirrored(reflect(-to_eye, out), rough);
+
+    // Foam where it's shallow, and where waves are steep.
+    var foam = 0.0;
+    if skin.water.y > 0.0 && is_top {
+        let t = world.fog.w;
+        let p = s.at.xz;
+        let torn = patches(p * 5.0 + vec2(t * 0.35, t * 0.2)) * 0.6 + patches(p * 11.0 - vec2(t * 0.3, t * 0.45)) * 0.4;
+        let down = through * max(abs(to_eye.y), 0.15);
+        let shore = 1.0 - clamp(down / (0.45 * skin.water.y), 0.0, 1.0);
+        let steep = smoothstep(0.93, 0.8, abs(flat_out.y)) * skin.water.y;
+        let much = 0.8 * max(shore * world.sun_way.w, steep);
+        let shows = clamp(0.4 / max(wide * 5.0, 1.0e-3), 0.0, 1.0);
+        foam = mix(much * 0.6, smoothstep(1.0 - much, 1.15 - much, torn), shows) * step(0.001, much);
+    }
+    let body = water_lit(colour, lit) * hides * (1.0 - mirrors);
+    var light = body + mirrored_sky * mirrors + glints;
+    var solid = hides * (1.0 - mirrors) + mirrors;
+    light = mix(light, water_lit(vec3(0.9), lit) * 2.0, foam);
+    solid = mix(solid, 0.9, foam);
+    // What glints isn't seen through.
+    solid = clamp(max(solid, glints.g), 0.02, 1.0);
+    light /= solid;
+    var seen = light;
+    if is_kept_bright {
+        seen = sqrt(light);
+    } else {
+        seen = shown(light);
+    }
+    if world.fog.z > 0.0 {
+        let by = s.at - world.eye.xyz;
+        let thick = smoothstep(world.fog.x, world.fog.y, far);
+        seen = mix(seen, put(sky(vec3(by.x, max(by.y, 0.0), by.z) / max(far, 1.0e-3))), thick);
+        solid = mix(solid, 1.0, thick);
+    }
+    return vec4(seen * solid, solid);
 }
 
 @fragment

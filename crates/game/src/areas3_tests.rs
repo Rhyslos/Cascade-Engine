@@ -285,3 +285,33 @@ fn a_splash_plays_its_moment_once_and_ripples_go_out_that_code_may_stir_too() {
     assert!(lifted > 0.02, "{lifted}");
     assert!(!world.stir_water3([0.0, 9.0, 0.0], 1.0, 1.0), "over it");
 }
+
+#[test]
+fn whats_under_water_is_known_and_how_water_looks_is_kept() {
+    let mut world = World::default();
+    let id = world.spawn("Sea", crate::world::Transform::default());
+    let area = Area3 {
+        clear: 12.0,
+        ripples: 0.0,
+        ..Area3::default()
+    };
+    world.get_mut(id).unwrap().in3d = Some(Box::new(crate::in3d::In3d {
+        area: Some(Box::new(area)),
+        ..Default::default()
+    }));
+    let clear = |at| world.under_water3(at).map(|area| area.clear);
+    assert_eq!(clear([0.0, 1.0, 0.0]), Some(12.0));
+    assert_eq!(clear([0.0, 3.5, 0.0]), None);
+    assert_eq!(clear([6.0, 1.0, 0.0]), None);
+    assert_eq!(clear([0.0, -0.5, 0.0]), None);
+    let text = crate::level::write(&world);
+    assert!(
+        text.contains("clear = 12") && !text.contains("foam"),
+        "{text}"
+    );
+    let wrong = Area3 {
+        foam: 2.0,
+        ..Area3::default()
+    };
+    assert!(area3_problem(&wrong).is_some());
+}
