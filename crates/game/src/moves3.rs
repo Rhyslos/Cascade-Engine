@@ -1196,10 +1196,11 @@ impl World {
             let Some(known) = self.known3(id).filter(|k| k.moves.is_some()).cloned() else {
                 continue;
             };
-            let playing = self.playing3(id);
             // All limp, it stays as it was.
-            let playing = playing.filter(|p| !p.limp.as_ref().is_some_and(|l| l.is_all()));
-            let Some(mut playing) = playing.map(std::mem::take) else {
+            if self.is_all_limp3(id) {
+                continue;
+            }
+            let Some(mut playing) = self.playing3(id).map(std::mem::take) else {
                 continue;
             };
             let going = self.going3(id, playing.was, seconds);

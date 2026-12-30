@@ -621,3 +621,29 @@ cargo test --release -p game scale3 -- --ignored --nocapture --test-threads 1
 | A picture of 2,048 dots each way made half as big | 36 ms | 20 ms, beside the editor |
 
 These are of a build made quickly to work on. As it's shipped, the physics by itself is about twice as fast: 2.4 ms a tick for the 1,000 crates, 4.4 ms for 60 limp people of 11 limbs (4.9 before), 4.6 ms for 1,000 things afloat (5.3 before).
+
+A second look, at what's drawn of a 3D level, at people lying limp and at long play. What's drawn is timed on the processor alone, before the graphics card, with:
+
+```
+cargo test --release -p app scale3 -- --ignored --nocapture --test-threads 1
+cargo test --release -p render scale -- --ignored --nocapture --test-threads 1
+```
+
+| What | Before | After |
+| --- | --- | --- |
+| A frame of 5,000 things that stand still, the eye moving | 3.6 ms | 1.1 ms |
+| A frame of 20,000 that do | 16.4 ms | 3.6 ms |
+| A frame of 20,000 that all move | 20.8 ms | 11.4 ms |
+| Noting where 20,000 are, a tick | 1.6 ms | 0.9 ms |
+| Getting 20,000 things ready with 128 lamps, ten with shadows, one thing moving | 5.7 ms | 1.9 ms |
+| A sea with waves, a frame | 1.8 ms | 0.7 ms |
+| The same and eight lakes out of sight, a frame | 3.1 ms | 0.7 ms |
+| Wide ground of 32 by 32 pieces dug, a frame and a tick | 1.8 and 1.6 ms | 1.8 and 1.5 ms |
+| Telling the physics of that ground, once as a level begins | 571 ms | 264 ms on two cores |
+| Code asking where five bones are of each of 100 models | 11.9 ms | 0.07 ms |
+| 100 models with a sword in hand, a tick | 4.6 ms | 3.9 ms |
+| 50 limp people of 19 limbs who lie still, a tick | 0.87 ms | 0.23 ms |
+| One crate taken from 4,000 asleep, a tick | 0.60 ms | 0.27 ms |
+| Twenty taken at once | 6.6 ms | 1.7 ms |
+
+One thing that moves has only the lamps' pictures it's in drawn again, and a lamp out of sight keeps its own. All 50 limp people are asleep within ten seconds, lying apart or in a heap. Making and taking away 100,000 things, and going to 200 levels, takes no more memory at the end than soon after the start.

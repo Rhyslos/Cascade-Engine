@@ -761,7 +761,7 @@ impl World {
                 continue;
             };
             // One that only stands has feet too, if it's a character's.
-            if !self.runs(id) || !plays && self.stands3(id).is_none() {
+            if !self.runs(id) || !plays && self.stands3(id).is_none() || self.lies_still3(id) {
                 continue;
             }
             let Some(known) = self.known3(id).filter(|k| k.moves.is_some()).cloned() else {
