@@ -475,6 +475,10 @@ icons! {
     /// A pillar: drawing round ones, drawn for Cascade.
     Pillar = "pillar", Line,
         lines: ["M3 4a5 2 0 1 0 10 0a5 2 0 1 0 -10 0z", "M3 4v8a5 2 0 0 0 10 0v-8"];
+    /// A bent line between two points: lines in a 3D level, drawn for Cascade.
+    Bend = "bend", Line,
+        lines: ["M4.5 12.5c5 0 2 -9 7 -9"],
+        fills: ["M1.5 11h3v3h-3z", "M11.5 2h3v3h-3z"];
     /// A barrel with two hoops: the barrel's template, drawn for Cascade.
     Barrel = "barrel", Line,
         lines: ["M4.5 2h7c1.6 4 1.6 8 0 12h-7c-1.6 -4 -1.6 -8 0 -12z", "M3.6 5.5h8.8M3.6 10.5h8.8"];

@@ -197,7 +197,17 @@ fn a_road_is_kept_in_a_level_met_and_stood_on() {
     let mut line = winding();
     line.points[2].sharp = true;
     line.put_in(1.5).unwrap();
-    line.along = vec![Along3::new(Runs3::Road)];
+    let beside = Along3 {
+        beside: [-2.0, 0.0],
+        ..Along3::new(Runs3::Wall)
+    };
+    line.along = vec![Along3::new(Runs3::Road), beside];
+    let place = line.place_at(3.0).unwrap();
+    let which = |x: f32| {
+        let over = place.point([x, 5.0, 0.0]);
+        line.laid().met(over, [0.0, -1.0, 0.0])
+    };
+    assert_eq!([0.0, -2.0, 9.0].map(which), [Some(0), Some(1), None]);
     let (mut world, id) = level(line);
     let text = crate::level::write(&world);
     let read = crate::level::read(&text).unwrap();

@@ -205,6 +205,9 @@ impl Editor {
             .map(|room| room * now.size.powi(3));
         let is = match (&now.shape, &now.model) {
             (None, _) if now.ground.is_some() => SolidAs::Shape,
+            (None, _) if now.line.as_ref().is_some_and(|line| !line.along.is_empty()) => {
+                SolidAs::Shape
+            }
             (Some(_), _) => SolidAs::Shape,
             (None, Some(_)) => SolidAs::Model {
                 falls,
@@ -218,7 +221,10 @@ impl Editor {
             (None, Some(model)) => {
                 known.and_then(|known| model.wears(&known.is, known.shell.mostly()))
             }
-            (None, None) => None,
+            (None, None) => {
+                let line = now.line.as_deref();
+                line.and_then(|line| Some(line.along.first()?.material.as_str()))
+            }
         };
         let worn = worn.unwrap_or_default();
         let made_of = (materials.as_slice(), worn);

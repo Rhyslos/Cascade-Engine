@@ -394,7 +394,7 @@ impl Ran3 {
             let rails = side.ends.map(rail);
             let first = made.corners.len() as u32;
             for (n, stop) in stops.iter().enumerate() {
-                for end in 0..2 {
+                for (end, rail) in rails.iter().enumerate() {
                     let [x, y] = side.outs[end];
                     let out = along(stop.right.map(|v| v * x), ups[n], y);
                     let out = along(out, stop.ahead, -dot(out, stop.ahead));
@@ -404,8 +404,7 @@ impl Ran3 {
                         Goes::Right => [far[n], side.on[end]],
                         Goes::Left => [-far[n], side.on[end]],
                     };
-                    made.corners
-                        .push((rails[end][n], out.map(|v| v / long), on));
+                    made.corners.push((rail[n], out.map(|v| v / long), on));
                 }
             }
             for n in 0..stops.len() as u32 - 1 {
@@ -462,6 +461,17 @@ impl Ran3 {
 }
 
 impl Laid3 {
+    /// Which of what lies along it a line from its own place `from` meets first, going
+    /// `way`: its number.
+    pub fn met(&self, from: V3, way: V3) -> Option<usize> {
+        let met = self.shell.as_ref()?.shell().meets(from, way)?;
+        let mut before = 0;
+        self.ran.iter().position(|ran| {
+            before += ran.each.len();
+            (met.which as usize) < before
+        })
+    }
+
     pub(crate) fn of(stops: Vec<Stop3>, closed: bool, all: &[Along3]) -> Self {
         let ran: Vec<Ran3> = all
             .iter()

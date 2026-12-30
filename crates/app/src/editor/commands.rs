@@ -69,6 +69,8 @@ pub(super) enum Command {
     AddArea(game::areas::What),
     /// Add ground of hills to a 3D level.
     AddGround,
+    /// Take up the Line tool, to draw one in a 3D level.
+    AddLine,
     /// Adds a character to a 3D level.
     AddCharacter,
     /// Adds the sun and sky to a 3D level.
@@ -313,6 +315,7 @@ impl Editor {
         if let Some(drag) = self.dragged3.take() {
             self.let_go3(&drag);
         }
+        self.let_go_of_line3();
         self.let_go_of_pull3();
         self.end_stroke3();
         self.area_shaping.let_go();
@@ -412,6 +415,7 @@ impl Editor {
             (Command::AddShape(is), _) => self.add_shape3(is),
             (Command::AddArea(does), _) => self.add_area3(does),
             (Command::AddGround, _) => self.add_ground3(),
+            (Command::AddLine, _) => self.begin_line3(),
             (Command::PutDown, _) => self.put_down3(),
             (Command::AddCharacter, _) => self.add_character3(),
             (Command::AddSun, _) => self.add_sun3(),

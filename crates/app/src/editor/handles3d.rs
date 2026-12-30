@@ -951,6 +951,11 @@ impl Editor {
         words_at(ui, painter, at, &format!("{} m up", plain(up)), false);
     }
 
+    /// Whether the mouse is the handles', and no tool's that draws.
+    pub(super) fn uses_handles3(&self) -> bool {
+        !self.block_tool.on && !self.line_tool.on && !self.pulls_parts3()
+    }
+
     /// The tools at the view's foot, and where moved things land.
     pub(super) fn tool_bar3(&mut self, ui: &mut egui::Ui, area: Rect) -> Rect {
         let mut buttons: Vec<_> = Tool::ALL
@@ -959,7 +964,7 @@ impl Editor {
                 icon: *icon,
                 name,
                 key: Some(*key),
-                on: self.tool == *tool && !self.block_tool.on && !self.pulls_parts3(),
+                on: self.tool == *tool && self.uses_handles3(),
             })
             .collect();
         let name = self.snapping.words3();
@@ -975,16 +980,27 @@ impl Editor {
             key: Some(egui::Key::B),
             on: self.block_tool.on,
         });
+        buttons.push(ToolButton {
+            icon: Icon::Bend,
+            name: "Draw a line",
+            key: Some(egui::Key::L),
+            on: self.line_tool.on,
+        });
         let foot = area.bottom() - size::TOOL_BAR_GAP;
         let (bar, clicked, responses) = tool_bar(ui, area, foot, "tool", &buttons);
         if let Some((tool, ..)) = clicked.and_then(|n| Tool::ALL.get(n)) {
             self.tool = *tool;
-            self.block_tool.turn(false);
-            self.stop_pulling3();
+            self.put_down_tools3();
         }
         if clicked == Some(Tool::ALL.len() + 1) {
             let on = !self.block_tool.on;
+            self.put_down_tools3();
             self.block_tool.turn(on);
+        }
+        if clicked == Some(Tool::ALL.len() + 2) {
+            let on = !self.line_tool.on;
+            self.put_down_tools3();
+            self.line_tool.turn(on);
         }
         if let Some(snap) = responses.get(Tool::ALL.len()) {
             self.snap_menu(snap);
