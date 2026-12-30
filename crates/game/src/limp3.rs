@@ -120,6 +120,16 @@ pub struct Limp3 {
 }
 
 impl Limp3 {
+    /// Whether it's made of numbers.
+    pub(crate) fn is_fine(&self) -> bool {
+        let own = |limb: &Own| {
+            let turn = limb.turn.iter().flatten();
+            let mut all = turn.chain(&limb.at).chain(&limb.moving).chain(&limb.spinning);
+            all.all(|v| v.is_finite())
+        };
+        self.limbs.iter().all(own)
+    }
+
     /// How much its limbs have it, `ago` of the last tick ago: less and less as
     /// it gets up.
     fn share(&self, ago: f32) -> f32 {

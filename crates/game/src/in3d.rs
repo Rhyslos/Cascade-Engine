@@ -1274,6 +1274,11 @@ pub fn problem(is: &In3d) -> Option<String> {
             return Some("its shape's colour is three numbers from 0 to 1".into());
         }
     }
+    let playing = is.model.as_ref().and_then(|model| model.playing.as_deref());
+    let limp = playing.and_then(|playing| playing.limp.as_deref());
+    if limp.is_some_and(|limp| !limp.is_fine()) {
+        return Some("where its limp limbs are is ordinary numbers".into());
+    }
     if let Some(why) = is.ground.as_deref().and_then(ground3_problem) {
         return Some(why);
     }

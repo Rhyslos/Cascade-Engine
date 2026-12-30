@@ -272,6 +272,17 @@ fn it_crouches_under_a_table_and_stands_up_once_theres_room() {
 }
 
 #[test]
+fn a_camera_thats_nowhere_is_refused() {
+    let mut round = Round3::default();
+    assert_eq!(round3_problem(&round), None);
+    round.now = Some(Looks3 {
+        high: f32::NAN,
+        ..Looks3::default()
+    });
+    assert!(round3_problem(&round).is_some());
+}
+
+#[test]
 fn it_stays_down_under_a_table_when_its_loaded_or_changed() {
     let mut game = Game::new([0.0, 0.0, 2.6]);
     game.keys.set("C", true);

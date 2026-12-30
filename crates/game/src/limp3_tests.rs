@@ -254,6 +254,19 @@ fn someone_who_lies_still_lies_still_in_a_saved_game() {
 }
 
 #[test]
+fn limbs_that_are_nowhere_are_refused() {
+    let (mut world, id) = someone([0.0; 3]);
+    go(&mut world, 1);
+    world.go_limp3(id, Which::All, 0.0, None).unwrap();
+    let is = world.get_mut(id).unwrap().in3d.as_mut().unwrap();
+    assert_eq!(crate::in3d::problem(is), None);
+    let playing = is.model.as_mut().unwrap().playing.as_mut().unwrap();
+    playing.limp.as_mut().unwrap().limbs[2].at[1] = f32::NAN;
+    let why = crate::in3d::problem(is).unwrap();
+    assert!(why.contains("limbs"), "{why}");
+}
+
+#[test]
 fn twenty_fall_down_some_stairs_and_lie_still() {
     let (mut world, first) = someone([0.0; 3]);
     for step in 0..12 {

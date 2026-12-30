@@ -919,6 +919,11 @@ pub fn round3_problem(is: &Round3) -> Option<String> {
     if !(0.0..=10_000.0).contains(&is.speed) || !(0.0..=10_000.0).contains(&is.mouse_speed) {
         return Some("a camera turns at up to 10,000 degrees a second".into());
     }
+    let now = is.now.unwrap_or_default();
+    let numbers = [now.round, now.down, now.far, now.high];
+    if !numbers.iter().chain(&now.tipped).all(|v| v.is_finite()) {
+        return Some("where a camera is as it goes round is ordinary numbers".into());
+    }
     if !(-89.0..=89.0).contains(&low) || !(-89.0..=89.0).contains(&high) || low > high {
         return Some("a camera looks from 89 degrees down to 89 up, the lowest first".into());
     }
