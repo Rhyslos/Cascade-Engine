@@ -451,8 +451,12 @@ pub(super) fn worn_in(world: &World) -> BTreeSet<AssetId> {
         let every = world.known3(id).into_iter();
         Some(own.chain(every.flat_map(|known| known.is.materials.values())))
     });
+    let lines = world.having(game::kinds::Kind::Line3).into_iter();
+    let lines = lines.filter_map(|id| world.in3d(id)?.line.as_deref());
+    let lines = lines.flat_map(|line| line.along.iter().map(|own| own.material.as_str()));
     shapes
         .chain(blocks)
+        .chain(lines)
         .chain(models.flatten().map(String::as_str))
         .filter(|key| !key.is_empty())
         .filter_map(AssetId::parse)

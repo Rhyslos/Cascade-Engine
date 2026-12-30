@@ -1549,3 +1549,7 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Each run asks how high after its first wall,** starting from the last one's height, so a click keeps that. *Alternative:* it's asked once, and set on the card after that.
 - **Walls can't run through each other in one run:** it says to end there and draw the next as new ones. *Alternative:* they're joined where they cross.
 - **Round corners, and pillars, are lit as one bent side,** and bricks go on round them. *Alternative:* flat sides, as they were.
+- **A new line has nothing along it** until a shape's added on its card: a road, a wall or a pipe. *Alternative:* it starts with a road.
+- **A line bends by itself between its points,** and the amber handles are only for changing how. Sharp ones turn at once, with a clean corner. *Alternative:* handles set for every point.
+- **Walls and roads along a line stand straight up on slopes,** pipes lean with it. *Alternative:* all lean.
+- **A line with a Body isn't solid:** what's along it stands still, as ground does. *Alternative:* it's cut into solids and falls.

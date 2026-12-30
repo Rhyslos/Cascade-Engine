@@ -144,7 +144,9 @@ fn made_of3(is: &mut game::in3d::In3d) -> impl Iterator<Item = &mut String> {
     let collider = is.collider.as_mut().map(|c| &mut c.material);
     let earths = is.ground.iter_mut().flat_map(|g| &mut g.earths);
     let earths = earths.map(|earth| &mut earth.material);
-    shape.into_iter().chain(collider).chain(earths)
+    let along = is.line.iter_mut().flat_map(|line| &mut line.along);
+    let along = along.map(|own| &mut own.material);
+    shape.into_iter().chain(collider).chain(earths).chain(along)
 }
 
 /// Gives everything in `world` made of `was` the material `now` instead, or
@@ -155,7 +157,9 @@ fn remake(world: &mut World, was: &str, now: &str) -> bool {
             return false;
         };
         let earths = is.ground.iter().flat_map(|g| &g.earths);
-        is.shape.as_ref().is_some_and(|s| s.material == was)
+        let mut along = is.line.iter().flat_map(|line| &line.along);
+        along.any(|own| own.material == was)
+            || is.shape.as_ref().is_some_and(|s| s.material == was)
             || is.collider.as_ref().is_some_and(|c| c.material == was)
             || earths.into_iter().any(|earth| earth.material == was)
     };
@@ -236,7 +240,9 @@ pub(super) fn made_of_problems(world: &World, choices: &[(String, String)]) -> V
         let collider = (is.collider.as_ref()).map(|c| (c.material.as_str(), "Collider"));
         let earths = is.ground.iter().flat_map(|g| &g.earths);
         let earths = earths.map(|e| (e.material.as_str(), "Ground"));
-        let mut all = shape.into_iter().chain(collider).chain(earths);
+        let along = is.line.iter().flat_map(|line| &line.along);
+        let along = along.map(|own| (own.material.as_str(), "Along the line"));
+        let mut all = shape.into_iter().chain(collider).chain(earths).chain(along);
         let Some((material, card)) = all.find(|(m, _)| gone(m)) else {
             continue;
         };

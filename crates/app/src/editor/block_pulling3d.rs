@@ -204,7 +204,11 @@ impl Editor {
 
     /// Whether what's picked can be pulled about: its strip shows then.
     pub(super) fn can_pull3(&self) -> bool {
-        !self.block_tool.on && !self.running() && !self.looks_back() && self.pulled3().is_some()
+        !self.block_tool.on
+            && !self.line_tool.on
+            && !self.running()
+            && !self.looks_back()
+            && self.pulled3().is_some()
     }
 
     /// Whether the mouse is for a block's faces, edges or corners now.

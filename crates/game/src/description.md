@@ -15,6 +15,7 @@ The running game, apart from the editor and from drawing: everything a game need
 - **Boxes and points as something stands:** `Transform::then` and `into_local`; `grid::around`, `grid::meet`, `colliders::box_area`
 - **Places, turns and what a line meets in a 3D level:** `World::place3`, `put3`, `met3`, `below3`, `box3`, and `Turn3` (`in3d.rs`)
 - **A model as solids:** `Shell3::cut`, or `cut_soon` where nothing may wait for it (`in3d.rs`); a whole level's before it begins, `World::ready_solids3` (`bodies3.rs`)
+- **A line that bends smoothly, and a place so far along it:** `Line3::stops`, `place_at` (`lines3.rs`); what lies along it, made once, `Line3::laid`
 - **Whether something in 3D is just as it was, without working it out:** `World::stamp3` (`in3d.rs`)
 - **Where a 3D model's bones are, to be drawn or asked:** `World::bones_of3`, `bone_place3` (`moves3.rs`)
 - **How full a tank or a ship's hold is, and what runs through a hole:** `World::tank3`, `runs3`, `joins3` (`tanks3.rs`)
@@ -88,6 +89,8 @@ The running game, apart from the editor and from drawing: everything a game need
 | `carrying3.rs` | Holding things in a 3D level: carried, tossed and pulled to a place, and who goes through whom. |
 | `fastened3.rs` | Things fastened to a 3D model's bones: a sword in a hand, a camera at the eyes. |
 | `felt3.rs` | What a 3D level's things are made of, and where things are heard from the game's camera. |
+| `lines3.rs` | A line through a 3D level: its points, how it bends between them, and where along it something is. |
+| `laid3.rs` | What lies along such a line: roads, walls and pipes, as triangles that bend with it. |
 | `hills.rs` | Ground of hills in a 3D level: its heights in pieces, what it's made of, its brushes, and it as drawn and as stood on. |
 | `joints3.rs` | The Joint part in a 3D level: what it has of its own there, and the game's side of the 3D physics' joints. |
 | `joints.rs` | The Joint part: what holds a body to another or to a place, its limits, motor, spring and breaking, and the game's side of the physics' joints. |

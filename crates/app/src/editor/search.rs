@@ -60,6 +60,7 @@ pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
     (Command::AddShape(Is3::Ramp), "Add a ramp", ""),
     (Command::AddShape(Is3::Stairs), "Add stairs", ""),
     (Command::AddGround, "Add ground", "hills to shape"),
+    (Command::AddLine, "Draw a line", "a road, a wall or a pipe"),
     (Command::AddArea(What::Water), "Add water", ""),
     (Command::AddArea(What::Wind), "Add wind", ""),
     (
@@ -261,6 +262,7 @@ impl Editor {
             ) => !self.in_3d(),
             Command::New(NewFile::Material | NewFile::Look | NewFile::States)
             | Command::AddShape(_)
+            | Command::AddLine
             | Command::AddCharacter
             | Command::AddSun
             | Command::AddLight { .. }

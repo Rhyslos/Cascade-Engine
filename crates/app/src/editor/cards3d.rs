@@ -111,6 +111,9 @@ pub(super) fn carried3(own: &In3d, before: &In3d, after: &In3d, dragged: bool) -
         (own, Some(_), None) => *own = None,
         _ => {}
     }
+    if after.line != before.line {
+        now.line.clone_from(&after.line);
+    }
     if after.ground != before.ground {
         now.ground.clone_from(&after.ground);
     }
@@ -215,6 +218,7 @@ impl Editor {
         holding |= self.shape_card3(ui, &picked, &mut after);
         holding |= self.model_card3(ui, &picked, &mut after);
         if !picked.many() {
+            holding |= self.line_cards3(ui, &picked, &mut after);
             holding |= self.ground_card3(ui, &picked, &mut after);
         }
         holding |= self.character_card3(ui, &picked, &mut after);
@@ -277,6 +281,7 @@ impl Editor {
             ("Shape", after.shape.is_none()),
             ("Model", after.model.is_none() && !models.is_empty()),
             ("Ground", !picked.many() && after.ground.is_none()),
+            ("Line", !picked.many() && after.line.is_none()),
             ("Area", after.area.is_none()),
             ("Collider", after.collider.is_none()),
             ("Trace", after.trace.is_none()),
@@ -327,6 +332,11 @@ impl Editor {
                             }
                             "Ground" => {
                                 after.ground = Some(Box::default());
+                                after.collider.get_or_insert_default();
+                            }
+                            "Line" => {
+                                let ends = [[0.0; 3], [0.0, 0.0, 6.0]];
+                                after.line = Some(Box::new(game::lines3::Line3::through(&ends)));
                                 after.collider.get_or_insert_default();
                             }
                             "Area" => after.area = Some(Box::default()),

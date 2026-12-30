@@ -186,13 +186,13 @@ impl Editor {
         for (tool, _, _, key) in Tool::ALL {
             if crate::ui::widgets::pressed_alone(input, key) {
                 self.tool = tool;
-                self.block_tool.turn(false);
-                self.stop_pulling3();
+                self.put_down_tools3();
                 return true;
             }
         }
         if self.in_3d() && crate::ui::widgets::pressed_alone(input, egui::Key::B) {
             let on = !self.block_tool.on;
+            self.put_down_tools3();
             self.block_tool.turn(on);
             return true;
         }

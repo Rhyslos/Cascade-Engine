@@ -260,6 +260,7 @@ pub(super) struct Drawn3 {
     waters: Waters,
     grounds: super::ground_card3d::GroundsOnCard,
     blocks: super::blocks3d::BlocksOnCard,
+    lines: super::lines3d::LinesOnCard,
     pub(super) models: OnCard,
     bits: super::bits3d::BitsOnCard,
     last: Option<(Scene, Vec<Solid>, Vec<render::solid::Rows>)>,
@@ -295,6 +296,7 @@ impl Drawn3 {
             waters: Waters::default(),
             grounds: Default::default(),
             blocks: Default::default(),
+            lines: Default::default(),
             models: OnCard::default(),
             bits: super::bits3d::BitsOnCard::default(),
             last: None,
@@ -428,7 +430,8 @@ fn far_along(world: &World, (from, way): (V3, V3)) -> f32 {
 /// Whether something with a light is nothing else besides.
 fn is_bare(is: Option<&In3d>) -> bool {
     is.is_some_and(|is| {
-        let looks = is.shape.is_some() || is.model.is_some() || is.ground.is_some();
+        let looks =
+            is.shape.is_some() || is.model.is_some() || is.ground.is_some() || is.line.is_some();
         !looks && is.camera.is_none() && is.character.is_none() && is.area.is_none()
     })
 }
@@ -481,6 +484,8 @@ pub(super) fn kind_of(entity: &game::world::Entity) -> (Icon, &'static str) {
         (Icon::Cube, shape.is.name())
     } else if is.is_some_and(|is| is.ground.is_some()) {
         (Icon::Cube, "Ground")
+    } else if is.is_some_and(|is| is.line.is_some()) {
+        (Icon::Bend, "Line")
     } else if is.is_some_and(|is| is.model.is_some()) {
         (Icon::Cube, "Model")
     } else if let Some(area) = is.and_then(|is| is.area.as_ref()) {
@@ -601,6 +606,7 @@ impl Editor {
         self.keep_looks();
         let finishing = self.finishing3(edit, 0.0);
         let brushed = self.brushed3();
+        let edited_line = self.edited_line3().filter(|_| edit);
         let drawn = self.drawn3.get_or_insert_with(|| Drawn3::new(gpu));
         let shown = (&self.world, self.model_page.seen());
         drawn.put_models_of(&mut self.models, shown, gpu);
@@ -612,6 +618,9 @@ impl Editor {
             drawn.last = None;
         }
         if drawn.blocks.follow(gpu, &mut drawn.solids, &self.world) {
+            drawn.last = None;
+        }
+        if drawn.lines.follow(gpu, &mut drawn.solids, &self.world) {
             drawn.last = None;
         }
         let Some(target) = &self.shown else {
@@ -651,6 +660,10 @@ impl Editor {
         drawn
             .blocks
             .draw(world, (looks, picked), (plain, between), &mut solids);
+        let of_lines = (looks, picked, edited_line);
+        drawn
+            .lines
+            .draw(world, of_lines, (plain, between), &mut solids);
         let on_card = (gpu, &mut drawn.solids);
         if drawn.shapes.follow(on_card, world, &how, &mut solids) {
             drawn.last = None;
@@ -947,8 +960,14 @@ impl Editor {
         self.world
             .iter()
             .filter(|(id, e)| {
-                let is_seen = |is: &In3d| is.shape.is_some() || self.world.shell(*id).is_some();
-                e.in3d.as_deref().is_some_and(|is| !is_seen(is)) && !self.world.hidden(*id)
+                let has_line =
+                    |is: &In3d| is.line.as_ref().is_some_and(|line| !line.along.is_empty());
+                let is_seen = |is: &In3d| {
+                    is.shape.is_some() || has_line(is) || self.world.shell(*id).is_some()
+                };
+                e.in3d.as_deref().is_some_and(|is| !is_seen(is))
+                    && !self.world.hidden(*id)
+                    && self.edited_line3() != Some(*id)
             })
             .filter_map(|(id, e)| {
                 let (at, ahead) = view.screen_of(self.world.place3(id)?.at)?;
@@ -983,6 +1002,10 @@ impl Editor {
             return;
         }
         if self.look3.round.is_none() && self.draw_blocks3(ui, &response, view) {
+            self.hovered = None;
+            return;
+        }
+        if self.look3.round.is_none() && self.draw_line3(ui, &response, view) {
             self.hovered = None;
             return;
         }
@@ -1047,7 +1070,9 @@ impl Editor {
             File::Model => self.place_model(&dragged, place),
             File::Material => {
                 let key = dragged.id.as_ref().map(|id| id.as_str().to_string());
-                if !key.is_some_and(|key| self.drop_on_face3(view, at, &key)) {
+                if !key.is_some_and(|key| {
+                    self.drop_on_face3(view, at, &key) || self.drop_on_line3(view, at, &key)
+                }) {
                     self.drop_material(&dragged, onto);
                 }
             }
@@ -1403,9 +1428,10 @@ impl Editor {
         }
         if self.pulls_parts3() {
             self.draw_parts3(ui, view);
-        } else if !self.block_tool.on {
+        } else if self.uses_handles3() {
             self.draw_handles3(ui, view);
         }
+        self.draw_the_line3(ui, view);
         let mut marks = self.marked3(view);
         marks.sort_by(|a, b| b.2.total_cmp(&a.2));
         for (id, at, _, icon) in marks {
@@ -1499,6 +1525,8 @@ impl Editor {
         let mut bar = self.tool_bar3(&mut over, area);
         if self.block_tool.on {
             bar = self.block_strip3(&mut over, area, bar.top() - size::GAP);
+        } else if self.draws_lines3() {
+            bar = self.line_strip3(&mut over, area, bar.top() - size::GAP);
         } else if self.can_pull3() {
             bar = self.pulling_strip3(&mut over, area, bar.top() - size::GAP);
         }
@@ -1510,6 +1538,8 @@ impl Editor {
             ];
             let hints: &[_] = if self.block_tool.on {
                 self.block_hints3()
+            } else if self.draws_lines3() {
+                self.line_hints3()
             } else if self.pulls_parts3() {
                 self.pulling_hints3()
             } else {

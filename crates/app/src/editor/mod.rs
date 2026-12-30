@@ -95,6 +95,9 @@ mod level_panel;
 mod library_panel;
 mod light_card;
 mod light_card3d;
+mod line_card3d;
+mod line_tool3d;
+mod lines3d;
 mod links_tab;
 mod live_cards;
 mod loading;
@@ -489,6 +492,8 @@ pub(crate) struct Editor {
     /// Drawing 3D levels out of blocks.
     block_tool: block_tool3d::BlockTool,
     pulling: block_pulling3d::BlockPulling,
+    line_tool: line_tool3d::LineTool,
+    line_list: line_card3d::LineList,
     states_page: states_page::StatesPage,
     model_page: model_page::ModelPage,
     material_looks: material_looks::MaterialLooks,
@@ -819,6 +824,8 @@ impl Editor {
             kept_looks: picture_card3d::KeptLooks::default(),
             block_tool: block_tool3d::BlockTool::default(),
             pulling: block_pulling3d::BlockPulling::default(),
+            line_tool: line_tool3d::LineTool::default(),
+            line_list: line_card3d::LineList::default(),
             states_page: states_page::StatesPage::default(),
             model_page: model_page::ModelPage::default(),
             material_looks: material_looks::MaterialLooks::default(),
@@ -1082,6 +1089,7 @@ impl Editor {
                     || self.zone_keys(input)
                     || self.scatter_keys(input)
                     || self.paint_keys(input)
+                    || self.line_keys(input)
                     || self.pulling_keys(input)
                     || self.tool_keys(input)
             });

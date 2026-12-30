@@ -98,6 +98,10 @@ impl World {
                 .filter(|m| !m.is_empty())
                 .map(String::as_str);
         }
+        if let Some(line) = &is.line {
+            let own = line.along.first().map(|own| own.material.as_str());
+            return own.filter(|material| !material.is_empty());
+        }
         let known = self.known3(id)?;
         is.model.as_ref()?.wears(&known.is, known.shell.mostly())
     }
