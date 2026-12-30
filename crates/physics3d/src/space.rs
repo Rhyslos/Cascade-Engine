@@ -1605,7 +1605,11 @@ impl Space {
                 pulled: V3::ZERO,
                 twisted: V3::ZERO,
                 at_limit: false,
+                stands: Default::default(),
             });
+        }
+        for joint in &mut work.joints {
+            joint.look(&work.quick, &work.hefts);
         }
     }
 
@@ -1792,6 +1796,7 @@ impl Space {
                 strong.solve(&mut work.quick[strong.index], &work.hefts[strong.index]);
             }
             for joint in &mut work.joints {
+                joint.look(&work.quick, &work.hefts);
                 joint.solve(&mut work.quick, &work.hefts, small, false);
                 joint.count();
             }
