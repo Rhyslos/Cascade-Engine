@@ -114,6 +114,9 @@ impl Editor {
             return false;
         }
         let pressed = |key| widgets::pressed_alone(input, key);
+        if pressed(egui::Key::Escape) && self.joining3.take().is_some() {
+            return true;
+        }
         if pressed(egui::Key::L) {
             let on = !self.line_tool.on;
             self.put_down_tools3();

@@ -764,3 +764,35 @@ fn models_of_your_own() {
         );
     }
 }
+
+#[test]
+fn a_model_that_is_written_reads_back_as_it_was() {
+    let part = |material: &str, by: f32| Sent {
+        material: material.into(),
+        colour: [0.2, 0.5, 1.0],
+        corners: vec![
+            ([by, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.25]),
+            ([by + 1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [3.0, 0.25]),
+            ([by, 2.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.5]),
+        ],
+        triangles: vec![[0, 1, 2]],
+    };
+    let parts = [
+        part("Brick \"red\"", 1.0),
+        Sent::default(),
+        part("Plain", -4.0),
+    ];
+    let bytes = write_glb("Wall", &parts);
+    assert_eq!(bytes.len() % 4, 0);
+    let model = read(&bytes, "glb", &NoFiles, &Limits::default()).unwrap();
+    assert_eq!(model.bounds, [[-4.0, 0.0, 0.0], [2.0, 2.0, 0.0]]);
+    let names: Vec<&str> = model.materials.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names[..2], ["Brick \"red\"", "Plain"]);
+    assert!((model.materials[0].colour[1] - 0.5).abs() < 0.01);
+    for (made, sent) in model.parts.iter().zip([&parts[0], &parts[2]]) {
+        let read: Vec<_> = made.corners.iter().map(|c| (c.at, c.out, c.on)).collect();
+        assert_eq!(read, sent.corners);
+        assert_eq!(made.triangles.len(), 1);
+    }
+    assert!(facings(&model).iter().all(|out| out[2] > 0.9));
+}

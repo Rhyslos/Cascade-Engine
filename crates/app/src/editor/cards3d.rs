@@ -216,6 +216,7 @@ impl Editor {
         }
         let (mut holding, dragged) = self.place_card3(ui, &picked, &mut after);
         holding |= self.shape_card3(ui, &picked, &mut after);
+        self.block_card3(ui);
         holding |= self.model_card3(ui, &picked, &mut after);
         if !picked.many() {
             holding |= self.line_cards3(ui, &picked, &mut after);

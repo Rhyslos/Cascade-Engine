@@ -152,6 +152,9 @@ impl Editor {
                 &mut adding,
             )
         };
+        if self.in_3d() && !self.looks_back() {
+            self.do_with_block3();
+        }
         if let Some(step) = kept {
             self.first_clips(&ids);
             self.commit(&step);

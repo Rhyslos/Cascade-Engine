@@ -220,6 +220,56 @@ impl Block {
         each.sum()
     }
 
+    /// The pieces of it that touch none of the others, each by itself, in the order of
+    /// their first faces.
+    pub fn pieces_apart(&self) -> Vec<Self> {
+        // Which corner stands for all that each is joined to.
+        let mut whose: Vec<usize> = (0..self.corners.len()).collect();
+        fn top(whose: &mut [usize], mut n: usize) -> usize {
+            while whose[n] != n {
+                whose[n] = whose[whose[n]];
+                n = whose[n];
+            }
+            n
+        }
+        for face in &self.faces {
+            let mut corners = face.corners().map(|n| n as usize);
+            let Some(first) = corners.next() else {
+                continue;
+            };
+            for other in corners {
+                let (a, b) = (top(&mut whose, first), top(&mut whose, other));
+                whose[a.max(b)] = a.min(b);
+            }
+        }
+        let mut made: Vec<(usize, Self, BTreeMap<u32, u32>)> = Vec::new();
+        for face in &self.faces {
+            let Some(first) = face.corners().next() else {
+                continue;
+            };
+            let own = top(&mut whose, first as usize);
+            let n = made.iter().position(|(which, ..)| *which == own);
+            let n = n.unwrap_or_else(|| {
+                let piece = Self {
+                    from: self.from,
+                    ..Self::default()
+                };
+                made.push((own, piece, BTreeMap::new()));
+                made.len() - 1
+            });
+            let (_, piece, had) = &mut made[n];
+            let mut face = face.clone();
+            for corner in face.rings.iter_mut().flatten() {
+                *corner = *had.entry(*corner).or_insert_with(|| {
+                    piece.corners.push(self.corners[*corner as usize]);
+                    piece.corners.len() as u32 - 1
+                });
+            }
+            piece.faces.push(face);
+        }
+        made.into_iter().map(|(_, piece, _)| piece).collect()
+    }
+
     /// The low and the high corner of the room it takes up.
     pub fn takes_up(&self) -> [V3; 2] {
         let mut room = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
