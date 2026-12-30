@@ -719,7 +719,7 @@ impl Editor {
     }
 
     /// Lets go of what `drag` held: a step to undo, if anything changed.
-    fn let_go3(&mut self, drag: &Drag3) {
+    pub(super) fn let_go3(&mut self, drag: &Drag3) {
         let shape = self.world.in3d(drag.starts[0].0);
         let shape = shape.and_then(|is| is.shape.as_ref());
         let measured = drag.handle.is_of_shape() && shape != drag.was.as_ref();

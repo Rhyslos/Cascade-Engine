@@ -321,16 +321,7 @@ impl Editor {
             return true;
         }
         if !down {
-            if let Some((id, _, true)) = self.brush3.stroke.take() {
-                let what = match self.brush3.does {
-                    Some(Does::Paint) => "Paint",
-                    Some(Does::Hole) => "Cut",
-                    _ => "Shape",
-                };
-                let step = super::selection::step_name(&self.world, what, &[id]);
-                self.commit(&step);
-                self.message = Some(step);
-            }
+            self.end_stroke3();
             return response.hovered() && !ui.input(|i| i.pointer.any_down());
         }
         let at = ui.input(|i| i.pointer.latest_pos());
@@ -341,6 +332,21 @@ impl Editor {
         }
         ui.ctx().request_repaint();
         true
+    }
+
+    /// Lifts the brush off the ground: a step to undo, if anything changed.
+    pub(super) fn end_stroke3(&mut self) {
+        let Some((id, _, true)) = self.brush3.stroke.take() else {
+            return;
+        };
+        let what = match self.brush3.does {
+            Some(Does::Paint) => "Paint",
+            Some(Does::Hole) => "Cut",
+            _ => "Shape",
+        };
+        let step = super::selection::step_name(&self.world, what, &[id]);
+        self.commit(&step);
+        self.message = Some(step);
     }
 
     /// Goes over the ground `id` at a place for so many seconds: `other` for

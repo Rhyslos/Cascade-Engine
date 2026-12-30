@@ -76,3 +76,17 @@ fn what_stands_on_ground_goes_up_with_it_and_what_flies_doesnt() {
     let at = |one| editor.world.place3(one).unwrap().at[1];
     assert!((at(stands) - up).abs() < 0.01 && at(flies) == 3.0);
 }
+
+#[test]
+fn an_undo_in_the_middle_of_a_stroke_undoes_the_stroke() {
+    let (mut editor, id, _) = editor();
+    let at = [1.0, 0.0, 2.0];
+    editor.stroke3(id, at, 0.05, false, false);
+    editor.stroke3(id, at, 0.05, false, false);
+    let raised = high(&editor, id, at);
+    assert!(raised > 0.1);
+    editor.step(true);
+    assert_eq!(high(&editor, id, at), 0.0);
+    editor.step(false);
+    assert_eq!(high(&editor, id, at), raised);
+}

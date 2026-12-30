@@ -283,3 +283,21 @@ fn a_joints_limit_is_a_handle_and_a_step_to_undo_and_esc_puts_it_back() {
     editor.put_back3(&held);
     assert_eq!(limits(&editor), Some([0.0, 90.0]));
 }
+
+#[test]
+fn an_undo_in_the_middle_of_a_drag_undoes_the_drag() {
+    let (mut editor, id, view) = editor(Tool::Move);
+    let grip = 50.0 * editor.seen3(&view).unwrap().unit;
+    let was = editor.world.place3(id).unwrap();
+    let at = |place: V3| view.screen_of(place).unwrap().0;
+    let mut held = editor.take_hold3(&view, at([grip, 1.0, 0.0])).unwrap();
+    editor.drag_to3(&mut held, &view, at([grip + 2.0, 1.0, 0.0]), false);
+    let moved = editor.world.place3(id).unwrap();
+    assert_ne!(moved, was);
+    editor.dragged3 = Some(held);
+    editor.step(true);
+    assert_eq!(editor.world.place3(id), Some(was));
+    assert!(editor.dragged3.is_none());
+    editor.step(false);
+    assert_eq!(editor.world.place3(id), Some(moved));
+}
