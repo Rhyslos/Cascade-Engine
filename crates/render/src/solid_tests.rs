@@ -731,3 +731,119 @@ fn scale_5000_boxes_in_3d() {
     );
     assert!(took[5] < 2.0);
 }
+
+/// A lamp at `at`, called `name`, that throws shadows if it `shades`.
+fn lamp(name: u64, at: V3, shades: bool) -> Lamp {
+    Lamp {
+        name,
+        at,
+        colour: [1.0, 0.9, 0.7],
+        bright: 10.0,
+        reach: 9.0,
+        cone: None,
+        shades,
+    }
+}
+
+#[test]
+fn a_shape_in_anothers_place_on_the_card_throws_its_own_shadow_from_a_lamp() {
+    let Some((device, queue)) = gpu() else {
+        return;
+    };
+    let mut solids = Solids::new(&device, &queue, true);
+    let target = Target::new(&device, SIZE);
+    let add = |solids: &mut Solids, wide: f32| {
+        let mut mesh = box_mesh([200, 200, 200, 255]);
+        mesh.corners.iter_mut().for_each(|c| c.at[0] *= wide);
+        solids.add_mesh(&device, &queue, &mesh).unwrap()
+    };
+    let floor = add(&mut solids, 1.0);
+    let post = add(&mut solids, 0.2);
+    let eye = Eye::looking([0.0, 9.0, -8.0], 0.0, -45.0, Width::Angle(60.0));
+    let scene = Scene {
+        day: Day {
+            sun_bright: 0.0,
+            ..scene(eye).day
+        },
+        ..scene(eye)
+    };
+    let drawn = |solids: &mut Solids, post: MeshId| {
+        solids.light(vec![lamp(1, [0.0, 2.5, -2.0], true)]);
+        let all = [
+            solid(floor, [0.0, -1.0, 0.0], [20.0, 1.0, 20.0]),
+            solid(post, [0.0; 3], [1.0; 3]),
+        ];
+        solids.draw(&device, &queue, &target, &scene, &all, &[]);
+        let pixels = read(&device, &queue, &target);
+        let ([x, y], _) = eye.to_pixel([0.6, 0.0, 1.85], SIZE).unwrap();
+        pixel(&pixels, [x, y])[0]
+    };
+    let beside = drawn(&mut solids, post);
+    solids.forget(post);
+    let wide = add(&mut solids, 2.0);
+    assert_eq!(wide, post, "in the same place");
+    let behind = drawn(&mut solids, wide);
+    assert!(behind + 10 < beside, "{behind} {beside}");
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_lamps_in_a_level_of_20000() {
+    let Some((device, queue)) = gpu() else {
+        return;
+    };
+    let mut solids = Solids::new(&device, &queue, true);
+    let shapes: Vec<MeshId> = (0..4u8)
+        .map(|n| {
+            let mesh = box_mesh([100 + 30 * n, 200, 200, 255]);
+            solids.add_mesh(&device, &queue, &mesh).unwrap()
+        })
+        .collect();
+    let target = Target::new(&device, SIZE);
+    let mut all: Vec<Solid> = (0..20_000)
+        .map(|n| {
+            let at = [(n % 142) as f32 * 2.0 - 142.0, 0.0, (n / 142) as f32 * 2.0];
+            solid(shapes[n % 4], at, [1.0; 3])
+        })
+        .collect();
+    for (count, shading) in [(0, 0), (128, 0), (128, 10)] {
+        let lamps: Vec<Lamp> = (0..count)
+            .map(|n| {
+                let at = [(n % 8) as f32 * 7.0 - 24.0, 2.0, (n / 8) as f32 * 7.0 + 4.0];
+                lamp(n, at, n < shading)
+            })
+            .collect();
+        for how in ["the eye turning", "one thing moving", "a crowd moving"] {
+            let (mut times, mut again) = (Vec::new(), 0);
+            for frame in 0..40 {
+                let right = if how == "the eye turning" {
+                    frame as f32 * 5.0
+                } else {
+                    0.0
+                };
+                let eye = Eye::looking([0.0, 4.0, 0.0], right, -20.0, Width::Angle(60.0));
+                let crowd = match how {
+                    "the eye turning" => 0,
+                    "one thing moving" => 1,
+                    _ => 200,
+                };
+                for one in &mut all[..crowd * 71].iter_mut().step_by(71) {
+                    one.stands.at[1] = 0.01 * frame as f32;
+                }
+                solids.light(lamps.clone());
+                solids.draw(&device, &queue, &target, &scene(eye), &all, &[]);
+                let _ = device.poll(wgpu::PollType::wait_indefinitely());
+                if frame > 0 {
+                    times.push(solids.ready_ms());
+                    again += solids.lamps_again();
+                }
+            }
+            times.sort_by(f64::total_cmp);
+            println!(
+                "scale | {count} lamps, {shading} with shadows, {how} | {:.2} ms, {:.1} pictures drawn again",
+                times[times.len() / 2],
+                again as f64 / 39.0
+            );
+        }
+    }
+}

@@ -153,6 +153,8 @@ pub struct SkinId(usize);
 /// A skin as it's kept there.
 #[derive(Debug)]
 struct Worn {
+    /// A number no other shape or skin has had.
+    named: u64,
     group: wgpu::BindGroup,
     is_cut: bool,
     is_clear: bool,
@@ -349,6 +351,9 @@ impl Instance {
 /// A shape's own room on the card.
 #[derive(Debug)]
 struct Loaded {
+    /// A number no other shape or skin has had: its place here goes to another
+    /// once it's let go of.
+    named: u64,
     corners: wgpu::Buffer,
     /// What its corners hang on, if it bends.
     holds: Option<wgpu::Buffer>,
@@ -376,6 +381,21 @@ struct Pictures {
 type Run = (Look, std::ops::Range<u32>);
 /// A shape, the skin worn over its own, and whether it bends.
 type Look = (MeshId, Option<SkinId>, bool);
+/// Something to be drawn: which of the list, and the ball round it.
+#[derive(Debug, Clone, Copy)]
+struct Ball {
+    of: u32,
+    at: V3,
+    round: f32,
+}
+
+/// Those that look the same, beside each other: which of all the balls.
+struct Alike {
+    look: Look,
+    is_clear: bool,
+    all: std::ops::Range<usize>,
+}
+
 /// A drawing program for what's stiff, and one for what bends.
 type Programs = [wgpu::RenderPipeline; 2];
 
@@ -429,6 +449,8 @@ pub struct Solids {
     /// Has a picture be of nothing again.
     wipe: wgpu::RenderPipeline,
     meshes: Vec<Option<Loaded>>,
+    /// How many shapes and skins were put on the card ever.
+    named: u64,
     skin_layout: wgpu::BindGroupLayout,
     /// The first is plain, for what has none.
     skins: Vec<Option<Worn>>,
@@ -438,6 +460,8 @@ pub struct Solids {
     pictures: Option<Pictures>,
     /// How long getting the last picture ready took, in milliseconds.
     ready_ms: f64,
+    /// How many of the lamps' pictures were drawn again for it.
+    lamps_again: usize,
 }
 
 fn texture(
@@ -1038,9 +1062,11 @@ impl Solids {
             shadow_view,
             shadow_dots,
             meshes: Vec::new(),
+            named: 0,
             instances: instance_room(device, 64),
             pictures: None,
             ready_ms: 0.0,
+            lamps_again: 0,
             skin_layout,
             skins: Vec::new(),
             plain: false,
@@ -1093,7 +1119,9 @@ impl Solids {
             .zip(std::iter::once(uniform.as_entire_binding()).chain(resources))
             .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
             .collect();
+        self.named += 1;
         let worn = Worn {
+            named: self.named,
             group: device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("a skin"),
                 layout: &self.skin_layout,
@@ -1169,7 +1197,9 @@ impl Solids {
             dot(by, by)
         };
         let round = mesh.corners.iter().map(far).fold(0.0, f32::max).sqrt();
+        self.named += 1;
         let loaded = Loaded {
+            named: self.named,
             corners: buffer(
                 "a shape's corners",
                 bytemuck::cast_slice(&mesh.corners),
@@ -1222,6 +1252,12 @@ impl Solids {
     /// card, in milliseconds.
     pub fn ready_ms(&self) -> f64 {
         self.ready_ms
+    }
+
+    /// How many of the lamps' pictures of what's round them were drawn again for the
+    /// last picture.
+    pub fn lamps_again(&self) -> usize {
+        self.lamps_again
     }
 
     /// The ball round `solid` where it stands, bent as `hooks` have it.
@@ -1302,39 +1338,36 @@ impl Solids {
         let size = target.size();
         let sun = Sun::over(scene, self.shadow_dots);
         let sides = sides(&scene.eye, size);
-        // Each with the ball round it, those of a shape beside each other.
-        let mut all: Vec<(&Solid, V3, f32)> = solids
-            .iter()
-            .filter_map(|s| self.ball(s, hooks).map(|(at, round)| (s, at, round)))
-            .collect();
-        let look = |s: &Solid| (s.mesh, s.wears, s.hooks.is_some());
-        if !all.is_sorted_by_key(|(s, ..)| look(s)) {
-            all.sort_by_key(|(s, ..)| look(s));
-        }
-        let mut list: Vec<Instance> = Vec::with_capacity(2 * all.len());
-        let mut runs = |keep: &dyn Fn(&Solid, V3, f32) -> bool| -> Vec<Run> {
+        let (balls, alike) = self.sorted(solids, hooks);
+        let mut list: Vec<Instance> = Vec::with_capacity(balls.len());
+        let is_seen = |ball: &Ball| is_within(&sides, ball);
+        let mut runs = |keep: &dyn Fn(&Ball) -> bool, clear: bool| -> Vec<Run> {
             let mut runs: Vec<Run> = Vec::new();
-            for (solid, ..) in all.iter().filter(|(s, at, round)| keep(s, *at, *round)) {
-                let n = list.len() as u32;
-                list.push(Instance::of(solid));
-                match runs.last_mut() {
-                    Some((is, range)) if *is == look(solid) => range.end = n + 1,
-                    _ => runs.push((look(solid), n..n + 1)),
+            for own in alike.iter().filter(|own| clear || !own.is_clear) {
+                let from = list.len() as u32;
+                let kept = balls[own.all.clone()].iter().filter(|ball| keep(ball));
+                list.extend(kept.map(|ball| Instance::of(&solids[ball.of as usize])));
+                let to = list.len() as u32;
+                if to > from {
+                    runs.push((own.look, from..to));
                 }
             }
             runs
         };
-        let is_seen =
-            |at: V3, round: f32| sides.iter().all(|(way, off)| dot(*way, at) + off >= -round);
-        let is_clear = |s: &Solid| self.worn(look(s)).is_some_and(|(worn, _)| worn.is_clear);
-        let seen = runs(&|s, at, round| is_seen(at, round) && !is_clear(s));
-        let shading = runs(&|s, at, round| s.shades && sun.meets(at, round) && !is_clear(s));
-        let picked = runs(&|s, at, round| s.picked && is_seen(at, round));
+        let of = |ball: &Ball| &solids[ball.of as usize];
+        let seen = runs(&is_seen, false);
+        let shading = runs(&|ball| sun.meets(ball) && of(ball).shades, false);
+        let picked = if solids.iter().any(|s| s.picked) {
+            runs(&|ball| of(ball).picked && is_seen(ball), true)
+        } else {
+            Vec::new()
+        };
         // What's clear one by one, the farthest first.
-        let mut far_first: Vec<(&Solid, f32)> = all
-            .iter()
-            .filter(|(s, at, round)| is_clear(s) && is_seen(*at, *round))
-            .map(|(s, at, _)| (*s, dot(scene.eye.ways[2], *at)))
+        let clear = alike.iter().filter(|own| own.is_clear);
+        let clear = clear.flat_map(|own| &balls[own.all.clone()]);
+        let mut far_first: Vec<(&Solid, f32)> = clear
+            .filter(|ball| is_seen(ball))
+            .map(|ball| (of(ball), dot(scene.eye.ways[2], ball.at)))
             .collect();
         far_first.sort_by(|a, b| b.1.total_cmp(&a.1));
         let through: Vec<Run> = far_first
@@ -1342,7 +1375,7 @@ impl Solids {
             .map(|(solid, _)| {
                 let n = list.len() as u32;
                 list.push(Instance::of(solid));
-                (look(solid), n..n + 1)
+                (look_of(solid), n..n + 1)
             })
             .collect();
 
@@ -1351,56 +1384,49 @@ impl Solids {
         let lighting = lamps::Lighting::over(&self.lit, &scene.eye, &sides, size, dots, &mut kept);
         let mut round_lamps: Vec<(usize, Vec<Run>)> = Vec::new();
         for (lamp, tiles) in &lighting.tiles {
-            let near = |at: V3, round: f32| {
-                let by = along(at, lamp.at, -1.0);
-                let far = lamp.reach + round;
-                dot(by, by) < far * far
-            };
-            let near: Vec<&(&Solid, V3, f32)> = all
-                .iter()
-                .filter(|(s, at, round)| s.shades && near(*at, *round) && !is_clear(s))
-                .collect();
+            // Those near it, each way of looking by itself.
+            let mut near: Vec<Ball> = Vec::new();
+            let mut near_alike: Vec<(&Alike, std::ops::Range<usize>)> = Vec::new();
+            for own in alike.iter().filter(|own| !own.is_clear) {
+                let from = near.len();
+                let all = balls[own.all.clone()].iter();
+                near.extend(all.filter(|ball| lamp.reaches(ball.at, ball.round)));
+                if near.len() > from {
+                    near_alike.push((own, from..near.len()));
+                }
+            }
             for tile in tiles {
                 let from = list.len();
                 let mut runs: Vec<Run> = Vec::new();
-                let mut bent: Vec<&[Rows]> = Vec::new();
-                for (solid, at, round) in &near {
-                    if !tile
-                        .sides
-                        .iter()
-                        .all(|(way, off)| dot(*way, *at) + off >= -round)
-                    {
-                        continue;
+                // What it's a picture of.
+                let mut print = lamps::Print::default();
+                print.add(bytemuck::bytes_of(&tile.clip));
+                for (own, all) in &near_alike {
+                    let start = list.len();
+                    for ball in &near[all.clone()] {
+                        let solid = of(ball);
+                        if !solid.shades || !is_within(&tile.sides, ball) {
+                            continue;
+                        }
+                        let instance = Instance::of(solid);
+                        // Which hooks it starts at makes no difference, what those
+                        // say does.
+                        print.add(bytemuck::bytes_of(&Instance {
+                            hooks: 0,
+                            ..instance
+                        }));
+                        if let Some(rows) = self.hooks_of(solid, hooks) {
+                            print.add(bytemuck::cast_slice(rows));
+                        }
+                        list.push(instance);
                     }
-                    let n = list.len() as u32;
-                    list.push(Instance::of(solid));
-                    match runs.last_mut() {
-                        Some((is, range)) if *is == look(solid) => range.end = n + 1,
-                        _ => runs.push((look(solid), n..n + 1)),
+                    let run = (own.look, start as u32..list.len() as u32);
+                    if !run.1.is_empty() {
+                        print.add(bytemuck::cast_slice(&self.names_of(&run)));
+                        runs.push(run);
                     }
-                    bent.extend(self.hooks_of(solid, hooks));
                 }
-                let looks: Vec<[usize; 4]> = runs
-                    .iter()
-                    .map(|((mesh, wears, _), range)| {
-                        [mesh.0, wears.map_or(0, |w| w.0 + 1), range.len(), 0]
-                    })
-                    .collect();
-                // Which hooks they start at makes no difference, what those say does.
-                let stand: Vec<Instance> = list[from..]
-                    .iter()
-                    .map(|own| Instance { hooks: 0, ..*own })
-                    .collect();
-                let mut what: Vec<&[u8]> = vec![
-                    bytemuck::bytes_of(&tile.clip),
-                    bytemuck::cast_slice(&looks),
-                    bytemuck::cast_slice(&stand),
-                ];
-                what.extend(
-                    bent.iter()
-                        .map(|rows| bytemuck::cast_slice::<Rows, u8>(rows)),
-                );
-                if kept.is_old(tile.n, &what) {
+                if kept.is_old(tile.n, print) {
                     let world = Uniforms {
                         sun_clip: tile.clip,
                         ..Uniforms::zeroed()
@@ -1413,6 +1439,7 @@ impl Solids {
             }
         }
         self.kept = kept;
+        self.lamps_again = round_lamps.len();
         queue.write_buffer(&self.lamps[0], 0, lighting.lamps());
         queue.write_buffer(&self.lamps[1], 0, lighting.cells());
 
@@ -1587,6 +1614,75 @@ impl Solids {
         }
     }
 
+    /// `solids` with the balls round them, those that look alike beside each other,
+    /// bent as `hooks` have them.
+    fn sorted(&self, solids: &[Solid], hooks: &[Rows]) -> (Vec<Ball>, Vec<Alike>) {
+        const NONE: u32 = u32::MAX;
+        // Each way of looking found so far, how many do, and another of its shape.
+        let mut looks: Vec<(Look, u32, u32)> = Vec::new();
+        let mut first_of = vec![NONE; self.meshes.len()];
+        let mut found: Vec<(u32, Ball)> = Vec::with_capacity(solids.len());
+        for (of, solid) in solids.iter().enumerate() {
+            let Some((at, round)) = self.ball(solid, hooks) else {
+                continue;
+            };
+            let look = look_of(solid);
+            let first = &mut first_of[solid.mesh.0];
+            let mut n = *first;
+            while n != NONE && looks[n as usize].0 != look {
+                n = looks[n as usize].2;
+            }
+            if n == NONE {
+                n = looks.len() as u32;
+                looks.push((look, 0, *first));
+                *first = n;
+            }
+            looks[n as usize].1 += 1;
+            let of = of as u32;
+            found.push((n, Ball { of, at, round }));
+        }
+        let mut order: Vec<usize> = (0..looks.len()).collect();
+        order.sort_unstable_by_key(|n| looks[*n].0);
+        let mut alike: Vec<Alike> = Vec::with_capacity(looks.len());
+        // Where the next of each goes.
+        let mut next = vec![0; looks.len()];
+        let mut from = 0;
+        for n in order {
+            let (look, count, _) = looks[n];
+            next[n] = from;
+            alike.push(Alike {
+                look,
+                is_clear: self.worn(look).is_some_and(|(worn, _)| worn.is_clear),
+                all: from..from + count as usize,
+            });
+            from += count as usize;
+        }
+        let nowhere = Ball {
+            of: 0,
+            at: [0.0; 3],
+            round: 0.0,
+        };
+        let mut balls = vec![nowhere; found.len()];
+        for (n, ball) in found {
+            let at = &mut next[n as usize];
+            balls[*at] = ball;
+            *at += 1;
+        }
+        (balls, alike)
+    }
+
+    /// The names of the shape and the skin of `run`, and how many it has.
+    fn names_of(&self, run: &Run) -> [u64; 3] {
+        let ((mesh, ..), range) = run;
+        let mesh = self.meshes.get(mesh.0).and_then(Option::as_ref);
+        let worn = self.worn(run.0);
+        [
+            mesh.map_or(0, |mesh| mesh.named),
+            worn.map_or(0, |(worn, _)| worn.named),
+            range.len() as u64,
+        ]
+    }
+
     /// How the hooks `solid` hangs on stand, of all `hooks`.
     fn hooks_of<'a>(&self, solid: &Solid, hooks: &'a [Rows]) -> Option<&'a [Rows]> {
         let loaded = self.meshes.get(solid.mesh.0)?.as_ref()?;
@@ -1644,6 +1740,17 @@ impl Solids {
     }
 }
 
+/// What tells how `solid` is drawn from others.
+fn look_of(solid: &Solid) -> Look {
+    (solid.mesh, solid.wears, solid.hooks.is_some())
+}
+
+/// Whether any of `ball` may be within `sides`, each a way in and how far along it.
+fn is_within(sides: &[(V3, f32)], ball: &Ball) -> bool {
+    let inside = |(way, off): &(V3, f32)| dot(*way, ball.at) + off >= -ball.round;
+    sides.iter().all(inside)
+}
+
 /// The sun's own picture of the level, which shadows are read from.
 struct Sun {
     /// Its right, up, and the way its light goes.
@@ -1694,8 +1801,9 @@ impl Sun {
         }
     }
 
-    /// Whether the shadow of a ball `round` at `at` may be seen in it.
-    fn meets(&self, at: V3, round: f32) -> bool {
+    /// Whether the shadow of what's in `ball` may be seen in it.
+    fn meets(&self, ball: &Ball) -> bool {
+        let (at, round) = (ball.at, ball.round);
         let by = along(at, self.middle, -1.0);
         dot(self.ways[0], by).abs() < self.reach + round
             && dot(self.ways[1], by).abs() < self.reach + round

@@ -32,6 +32,7 @@ const NEAR: f32 = 0.05;
 const FLAT: f32 = 2_000.0;
 
 /// How far `a` goes along `b`.
+#[inline]
 pub fn dot(a: V3, b: V3) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
@@ -46,8 +47,9 @@ pub fn cross(a: V3, b: V3) -> V3 {
 }
 
 /// `a` with `by` times `b` added.
+#[inline]
 pub fn along(a: V3, b: V3, by: f32) -> V3 {
-    [0, 1, 2].map(|n| a[n] + b[n] * by)
+    [a[0] + b[0] * by, a[1] + b[1] * by, a[2] + b[2] * by]
 }
 
 /// `v` one unit long, or `or` if it has no length.
