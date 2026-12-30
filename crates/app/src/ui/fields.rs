@@ -471,7 +471,8 @@ fn shortened(value: f64, most: usize) -> String {
 /// words, if that's too long.
 fn fitted(ui: &Ui, value: f64, number: &Number) -> (&'static str, Option<String>) {
     let long = |words: &str| super::widgets::width_of(ui, words, text::mono());
-    let room = ui.available_width();
+    // It may go nearly up to the box's side.
+    let room = ui.available_width() + size::FIELD_PAD - 2.0 * size::LINE;
     let whole = format!("{value:.*}{}", number.decimals, number.unit);
     if long(&whole) <= room {
         return (number.unit, None);
