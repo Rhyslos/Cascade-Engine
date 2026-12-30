@@ -225,6 +225,8 @@ struct Near {
     ground: Option<u16>,
     /// The last way found between them.
     way: Option<V3>,
+    /// One of them has been taken out: it's let go of before the next step.
+    is_gone: bool,
 }
 
 /// What a pair's touch was before it was looked at anew.
@@ -438,8 +440,10 @@ pub struct Space {
     still: Tree,
     near: Vec<Near>,
     /// Which of those each slot's body is in, once it's asked: forgotten as any
-    /// come or go.
+    /// come, or are let go of.
     near_of: OnceLock<NearOf>,
+    /// Some of them are of a body that's gone.
+    strays: bool,
     in_order: bool,
     /// What was looked at anew in this step, in the order of their names.
     was: Vec<Was>,
@@ -649,16 +653,14 @@ impl Space {
                 self.loose.take(part.leaf);
             }
         }
-        self.near_of.take();
-        let mut near = std::mem::take(&mut self.near);
-        near.retain(|n| {
-            let keep = n.a != slot && n.b != slot;
-            if !keep && n.holds {
-                self.count(n.id, false);
+        for n in self.near_index().of(slot).to_vec() {
+            let near = &mut self.near[n as usize];
+            if !std::mem::replace(&mut near.is_gone, true) && near.holds {
+                let id = near.id;
+                self.count(id, false);
             }
-            keep
-        });
-        self.near = near;
+            self.strays = true;
+        }
         // Sleepers near it, but not touching it, slept on.
         for parked in self.groups.iter_mut().flatten() {
             parked.near.retain(|n| n.a != slot && n.b != slot);
@@ -667,6 +669,20 @@ impl Space {
         self.up.remove(&(key, slot));
         self.free.push(slot);
         true
+    }
+
+    /// Which near pairs each slot's body is in, those of what's gone too.
+    fn near_index(&self) -> &NearOf {
+        (self.near_of).get_or_init(|| NearOf::new(&self.near, self.slots.len()))
+    }
+
+    /// Lets go of the near pairs of what's gone, all at once however many there
+    /// are.
+    fn tidy_near(&mut self) {
+        if std::mem::take(&mut self.strays) {
+            self.near.retain(|n| !n.is_gone);
+            self.near_of.take();
+        }
     }
 
     /// One touch more, or less, between two bodies.
@@ -688,7 +704,9 @@ impl Space {
                 round.push(if n.a == slot { n.b } else { n.a });
             }
         };
-        self.near.iter().for_each(&mut look);
+        let near = self.near_index().of(slot).iter();
+        let near = near.map(|n| &self.near[*n as usize]);
+        near.filter(|n| !n.is_gone).for_each(&mut look);
         let groups = self.groups.iter().flatten();
         groups.flat_map(|g| &g.near).for_each(&mut look);
         round.sort_unstable();
@@ -1273,8 +1291,9 @@ impl Space {
             .flatten()
             .filter(|_| !is_loose)
             .flat_map(|g| &g.near);
-        let near = (self.near_of).get_or_init(|| NearOf::new(&self.near, self.slots.len()));
-        let near = near.of(slot).iter().map(|n| &self.near[*n as usize]);
+        let near = self.near_index().of(slot).iter();
+        let near = near.map(|n| &self.near[*n as usize]);
+        let near = near.filter(|n| !n.is_gone);
         let asleep = group.into_iter().flat_map(|g| &g.near).chain(others);
         near.chain(asleep.filter(|n| n.a == slot || n.b == slot))
             .collect()
@@ -1284,7 +1303,7 @@ impl Space {
     /// `least`.
     pub fn sliding(&self, least: f32) -> Vec<Slide> {
         let mut found = Vec::new();
-        for near in self.near.iter().filter(|n| n.holds) {
+        for near in self.near.iter().filter(|n| n.holds && !n.is_gone) {
             let presses = near.pushes.out.iter().any(|out| *out > 0.0);
             let (Some(a), Some(b)) = (self.kept(near.a), self.kept(near.b)) else {
                 continue;
@@ -1360,11 +1379,12 @@ impl Space {
 
     /// How much there is.
     pub fn counts(&self) -> Counts {
-        let touching = self.near.iter().filter(|n| !n.touch.is_none());
+        let near = self.near.iter().filter(|n| !n.is_gone);
+        let touching = near.clone().filter(|n| !n.touch.is_none());
         Counts {
             bodies: self.names.len(),
             awake: self.awake().count(),
-            near: self.near.len(),
+            near: near.count(),
             touching: touching.clone().count(),
             points: touching.map(|n| n.touch.points().len()).sum(),
             joints: self.joints.len(),
@@ -1396,7 +1416,11 @@ impl Space {
             add(small(kept.rested));
             add(u64::from(kept.awake));
         }
-        for near in self.near.iter().filter(|n| !n.touch.is_none()) {
+        for near in self
+            .near
+            .iter()
+            .filter(|n| !n.is_gone && !n.touch.is_none())
+        {
             add(near.id.a ^ near.id.b.rotate_left(32));
             near.pushes.out.iter().for_each(|v| add(small(*v)));
             let along = near.pushes.along.three();
@@ -1495,6 +1519,7 @@ impl Space {
     /// Whatever `a` and `b` touch each other with, forgotten.
     fn part_pair(&mut self, a: Key, b: Key) {
         let pair = pair_of(a, b);
+        self.tidy_near();
         self.near_of.take();
         let mut near = std::mem::take(&mut self.near);
         near.retain(|n| {
@@ -1752,6 +1777,7 @@ impl Space {
     /// Moves everything on by `seconds`: what happened.
     pub fn step(&mut self, seconds: f32) -> &Report {
         self.report = Report::default();
+        self.tidy_near();
         self.near_of.take();
         if !(seconds > 0.0 && seconds.is_finite()) {
             return &self.report;
@@ -1993,6 +2019,7 @@ impl Space {
                     pushes: Pushes::default(),
                     holds: false,
                     way: None,
+                    is_gone: false,
                     ground: ground.then_some(0),
                 });
                 self.in_order = false;

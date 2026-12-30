@@ -615,6 +615,7 @@ cargo test --release -p game scale3 -- --ignored --nocapture --test-threads 1
 | The same, each with a tail of 14 bones that sways | 37.0 ms | 12.6 ms |
 | 50 people going limp at once | 61 ms | 6.9 ms |
 | Those 50 falling, a tick of the physics | 23.8 ms | 18.6 ms |
+| 1,000 awake crates taken away at once, the tick after | 56 ms | 2.3 ms |
 | A model of 50,000 triangles shattered into 32 by a hit | 175 ms | 9 ms |
 | Cutting how those 32 look, on one core (it's shared over all there are) | 1,409 ms | 250 ms |
 | A picture of 2,048 dots each way made half as big | 36 ms | 20 ms, beside the editor |

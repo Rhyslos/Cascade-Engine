@@ -199,6 +199,23 @@ fn scale_1000_crates_awake_in_3d() {
 
 #[test]
 #[ignore = "the scale check, run at a stage's end"]
+fn scale_1000_crates_taken_away_in_3d() {
+    let mut world = World::default();
+    floor(&mut world);
+    crates(&mut world, 1_001);
+    for _ in 0..60 {
+        world.step_bodies3(TICK);
+    }
+    for id in world.having(crate::kinds::Kind::Body3).into_iter().skip(1) {
+        world.despawn(id);
+    }
+    timed("1,000 awake crates taken away, the tick after", 1, || {
+        world.step_bodies3(TICK);
+    });
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
 fn scale_5000_things_that_stand_still_in_3d() {
     let mut world = World::default();
     floor(&mut world);

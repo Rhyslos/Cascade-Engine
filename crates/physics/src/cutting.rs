@@ -439,10 +439,10 @@ fn triangles(ring: &[V2]) -> Vec<Vec<usize>> {
         ears.remove(n);
         let count = left.len();
         let beside = [(n + count - 1) % count, n % count];
-        for k in 0..count {
-            let was_held = matches!(ears[k], Ear::Holds(o) if o == gone);
+        for (k, ear) in ears.iter_mut().enumerate() {
+            let was_held = matches!(*ear, Ear::Holds(o) if o == gone);
             if was_held || beside.contains(&k) {
-                ears[k] = ear_at(ring, &left, k);
+                *ear = ear_at(ring, &left, k);
             }
         }
     }

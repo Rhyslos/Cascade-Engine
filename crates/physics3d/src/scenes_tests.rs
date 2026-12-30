@@ -995,7 +995,8 @@ fn what_a_body_touches_is_told_right_as_pairs_come_and_go() {
         for key in space.awake() {
             let slot = space.slot(key).unwrap();
             let all = space.near.iter();
-            let plainly = all.filter(|n| n.holds && (n.a == slot || n.b == slot));
+            let plainly = all.filter(|n| !n.is_gone && n.holds);
+            let plainly = plainly.filter(|n| n.a == slot || n.b == slot);
             let plainly: Vec<_> = plainly.map(|n| n.id).collect();
             let told = space.nears_of(slot).into_iter().filter(|n| n.holds);
             assert_eq!(told.map(|n| n.id).collect::<Vec<_>>(), plainly, "{key}");

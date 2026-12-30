@@ -291,11 +291,11 @@ impl Known3 {
     pub(crate) fn into_part(&self, n: usize) -> &[usize] {
         let all = self.worked.into.get_or_init(|| {
             let parts = self.parts();
-            let into = |n: usize| {
+            let found = |n: usize| {
                 let before = 0..n;
                 before.filter(move |m| parts[*m].is_into(&parts[n]))
             };
-            (0..parts.len()).map(|n| into(n).collect()).collect()
+            (0..parts.len()).map(|n| found(n).collect()).collect()
         });
         all.get(n).map_or(&[], Vec::as_slice)
     }
