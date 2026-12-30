@@ -5,8 +5,11 @@
 use super::Editor;
 use super::handles3d::{plain, stepped, words_at};
 use super::view3d::{View3, line3};
+use super::walls3d::NewWalls;
 use crate::ui::fields::{self, Number};
-use crate::ui::theme::{colour, size};
+use crate::ui::icons::Icon;
+use crate::ui::theme::colour;
+use crate::ui::tool_bar::{self, NamedButton};
 use crate::ui::widgets;
 use blocks::Block;
 use eframe::egui::{self, PointerButton, Pos2, Rect, vec2};
@@ -19,6 +22,7 @@ use game::world::EntityId;
 pub(super) enum Makes {
     #[default]
     Box,
+    Walls,
     Room,
     Stairs,
     Ramp,
@@ -26,18 +30,45 @@ pub(super) enum Makes {
 }
 
 impl Makes {
-    const ALL: [(Self, &'static str); 5] = [
-        (Self::Box, "Box"),
-        (Self::Room, "Room"),
-        (Self::Stairs, "Stairs"),
-        (Self::Ramp, "Ramp"),
-        (Self::Round, "Round"),
+    const ALL: [(Self, Icon, &'static str, &'static str); 6] = [
+        (
+            Self::Box,
+            Icon::Cube,
+            "Box",
+            "Drag its floor, then say how high",
+        ),
+        (
+            Self::Walls,
+            Icon::Walls,
+            "Walls",
+            "Click each corner: they're joined by a piece of their own",
+        ),
+        (
+            Self::Room,
+            Icon::Room,
+            "Room",
+            "Four walls and a floor, open on top",
+        ),
+        (
+            Self::Stairs,
+            Icon::Stairs,
+            "Stairs",
+            "They go up the way you drag",
+        ),
+        (
+            Self::Ramp,
+            Icon::Ramp,
+            "Ramp",
+            "It goes up the way you drag",
+        ),
+        (Self::Round, Icon::Pillar, "Round", "A pillar"),
     ];
 
     /// What a new one's called.
     fn name(self) -> &'static str {
         match self {
             Self::Box => "Block",
+            Self::Walls => "Walls",
             Self::Room => "Room",
             Self::Stairs => "Stairs",
             Self::Ramp => "Ramp",
@@ -76,11 +107,12 @@ pub(super) struct BlockTool {
     makes: Makes,
     cuts: bool,
     /// The material it's made of, by its file's key.
-    material: String,
-    /// How thick a room's walls are, and how high each of the stairs' steps.
-    walls: f32,
+    pub(super) material: String,
+    /// How thick walls are, a room's too, and how high each of the stairs' steps.
+    pub(super) walls: f32,
     steps: f32,
     stage: Stage,
+    pub(super) new_walls: NewWalls,
 }
 
 impl Default for BlockTool {
@@ -93,6 +125,7 @@ impl Default for BlockTool {
             walls: 0.2,
             steps: 0.25,
             stage: Stage::Ready,
+            new_walls: NewWalls::default(),
         }
     }
 }
@@ -127,7 +160,7 @@ impl Sheet {
         [dot(by, self.right), dot(by, self.up)]
     }
 
-    fn point(&self, [x, y]: [f32; 2], high: f32) -> V3 {
+    pub(super) fn point(&self, [x, y]: [f32; 2], high: f32) -> V3 {
         let on = along(along(self.at, self.right, x), self.up, y);
         along(on, self.out, high)
     }
@@ -279,7 +312,7 @@ impl BlockTool {
     fn block(&self, size: V3) -> Block {
         let size = size.map(f64::from);
         match self.makes {
-            Makes::Box => Block::a_box(size),
+            Makes::Box | Makes::Walls => Block::a_box(size),
             // A room's cut away whole, not its walls.
             Makes::Room if self.cuts => Block::a_box(size),
             Makes::Room => Block::room(size, f64::from(self.walls)),
@@ -297,7 +330,7 @@ impl BlockTool {
         };
         shape.wear(&self.material);
         match self.makes {
-            Makes::Box => {}
+            Makes::Box | Makes::Walls => {}
             Makes::Ramp => shape.is = Is3::Ramp,
             Makes::Round => shape.is = Is3::Cylinder,
             Makes::Room | Makes::Stairs => {
@@ -312,12 +345,13 @@ impl BlockTool {
     pub(super) fn turn(&mut self, on: bool) {
         self.on = on;
         self.stage = Stage::Ready;
+        self.new_walls.stop();
     }
 }
 
 impl Editor {
     /// What's drawn on under the window point `at`: what's there, or the ground at 0.
-    fn sheet_at(&self, view: &View3, at: Pos2) -> Option<(Sheet, V3)> {
+    pub(super) fn sheet_at(&self, view: &View3, at: Pos2) -> Option<(Sheet, V3)> {
         let line = view.line(at);
         let met = self.world.met3(line.0, line.1, None);
         let sheet = match met {
@@ -340,6 +374,9 @@ impl Editor {
     ) -> bool {
         if !self.block_tool.on || self.running() {
             return false;
+        }
+        if self.block_tool.makes == Makes::Walls {
+            return self.draw_walls3(ui, response, view);
         }
         let (now, pressed, down, alt, free) = ui.input(|i| {
             (
@@ -409,7 +446,7 @@ impl Editor {
 
     /// How far out of `sheet` the mouse has pulled what's drawn, from where it `began`
     /// over the corner `on` it.
-    fn pulled_to(
+    pub(super) fn pulled_to(
         &self,
         view: &View3,
         sheet: &Sheet,
@@ -491,24 +528,28 @@ impl Editor {
         let makes = self.block_tool.makes;
         let (place, size) = stands(sheet, floor, [high.min(0.0), high.max(0.0)], makes);
         let size = size.map(|v| v.clamp(SIZES[0], SIZES[1]));
-        let made = In3d {
-            shape: Some(self.block_tool.shape(size)),
-            collider: Some(Collider3::default()),
-            ..In3d::at(place.at)
-        };
         let name = super::commands::free_name(&self.world, makes.name());
-        let id = self
-            .world
-            .spawn(&name, game::world::Transform::at([0.0; 2]));
-        if let Some(entity) = self.world.get_mut(id) {
-            entity.in3d = Some(Box::new(made));
-        }
-        self.put_under_the_top(id);
-        self.world.put3(id, &place);
+        let id = self.stand_shape3(&name, self.block_tool.shape(size), &place);
         let step = format!("Draw {name}");
         self.commit(&step);
         self.message = Some(step);
         self.selection.only(id);
+    }
+
+    /// Adds something solid called `name`, a `shape` that stands at `place`.
+    pub(super) fn stand_shape3(&mut self, name: &str, shape: Shape3, place: &Place3) -> EntityId {
+        let made = In3d {
+            shape: Some(shape),
+            collider: Some(Collider3::default()),
+            ..In3d::at(place.at)
+        };
+        let id = self.world.spawn(name, game::world::Transform::at([0.0; 2]));
+        if let Some(entity) = self.world.get_mut(id) {
+            entity.in3d = Some(Box::new(made));
+        }
+        self.put_under_the_top(id);
+        self.world.put3(id, place);
+        id
     }
 
     fn cut_block3(&mut self, sheet: &Sheet, floor: [[f32; 2]; 2], high: f32) {
@@ -570,6 +611,10 @@ impl Editor {
 
     /// What's being drawn out: its edges, its sides and its measures.
     pub(super) fn draw_new_block3(&self, ui: &egui::Ui, view: &View3) {
+        if self.block_tool.makes == Makes::Walls {
+            self.draw_new_walls3(ui, view);
+            return;
+        }
         let (sheet, floor, high) = match self.block_tool.stage {
             Stage::Ready => return,
             Stage::Floor(sheet, floor) => (sheet, floor, 0.0),
@@ -620,35 +665,40 @@ impl Editor {
     /// The Block tool's choices, over the tools at `foot`: the room they take.
     pub(super) fn block_strip3(&mut self, ui: &mut egui::Ui, area: Rect, foot: f32) -> Rect {
         let tool = &mut self.block_tool;
-        let high = size::SEGMENT_H + 2.0 * size::SEGMENT_WELL_PAD + 2.0 * size::TOOL_PAD;
-        let wide = widgets::segmented_width(ui, &Makes::ALL)
-            + widgets::segmented_width(ui, &CUTS)
-            + size::CARD_GAP
-            + 2.0 * size::TOOL_PAD;
-        let middle = egui::pos2(area.center().x, foot - 0.5 * high);
-        let room = Rect::from_center_size(middle, vec2(wide, high));
-        ui.interact(
-            room,
-            ui.id().with("block strip"),
-            egui::Sense::click_and_drag(),
-        );
-        ui.painter()
-            .rect_filled(room, size::radius::CONTROL, colour::PILL);
-        let inside = room.shrink(size::TOOL_PAD);
+        let buttons = Makes::ALL.map(|(makes, icon, name, what)| NamedButton {
+            icon: Some(icon),
+            name,
+            key: None,
+            what,
+            on: tool.makes == makes,
+        });
+        let after = widgets::segmented_width(ui, &CUTS);
+        let id = "block strip";
+        let (room, end, clicked) = tool_bar::named_bar(ui, area, foot, id, &[&buttons], after);
         let row = egui::Layout::left_to_right(egui::Align::Center);
-        let mut at = ui.new_child(egui::UiBuilder::new().max_rect(inside).layout(row));
-        at.spacing_mut().item_spacing.x = size::CARD_GAP;
+        let mut at = ui.new_child(egui::UiBuilder::new().max_rect(end).layout(row));
         let before = (tool.makes, tool.cuts);
-        widgets::segmented(&mut at, "Draws", &mut tool.makes, &Makes::ALL);
-        widgets::segmented(&mut at, "It", &mut tool.cuts, &CUTS);
+        if let Some(n) = clicked {
+            tool.makes = Makes::ALL[n].0;
+        }
+        // Walls are only ever added.
+        let is_walls = tool.makes == Makes::Walls;
+        tool.cuts &= !is_walls;
+        widgets::segmented_some(&mut at, "It", &mut tool.cuts, &CUTS, |cuts| {
+            !is_walls || !cuts
+        });
         if before != (tool.makes, tool.cuts) {
             tool.stage = Stage::Ready;
+            tool.new_walls.stop();
         }
         room
     }
 
     /// What the mouse does with the Block tool now.
     pub(super) fn block_hints3(&self) -> &'static [(&'static str, &'static str)] {
+        if self.block_tool.makes == Makes::Walls {
+            return self.block_tool.new_walls.hints();
+        }
         match (self.block_tool.stage, self.block_tool.cuts) {
             (Stage::Ready | Stage::Floor(..), false) => &[
                 ("Drag", "its floor"),
@@ -675,6 +725,10 @@ impl Editor {
 
     /// How what's drawn next is, while the tool's in hand.
     pub(super) fn new_block_card(&mut self, ui: &mut egui::Ui) {
+        if self.block_tool.makes == Makes::Walls {
+            self.new_walls_card(ui);
+            return;
+        }
         let materials = self.material_file_choices();
         let tool = &mut self.block_tool;
         fields::card(ui, "New blocks", |ui| {

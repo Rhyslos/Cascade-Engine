@@ -37,6 +37,8 @@ pub struct Face {
     pub wears: u16,
     /// How that lies.
     pub laid: Laid,
+    /// It's part of a bent side: lit as going on into those beside it that are too.
+    pub bends: bool,
 }
 
 /// A shape made of flat faces.
@@ -70,6 +72,10 @@ pub enum Trouble {
     Broken,
     /// There's nothing left of it.
     Nothing,
+    /// A wall's shorter than its corners take of it.
+    Short,
+    /// Walls run into each other.
+    Crosses,
 }
 
 impl Trouble {
@@ -82,6 +88,10 @@ impl Trouble {
             Self::Open => "That would leave the block open: nothing was changed",
             Self::Broken => "Its corners aren't places a block can have",
             Self::Nothing => "That would leave nothing of it",
+            Self::Short => "That wall's too short for its corners: make it longer, or thinner",
+            Self::Crosses => {
+                "Those walls run into each other: end them here, and draw the next as new ones"
+            }
         }
     }
 }

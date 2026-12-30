@@ -312,3 +312,95 @@ fn what_isnt_a_shape_is_said_so() {
     assert_eq!(nowhere.check(), Err(Trouble::Broken));
     assert_eq!(Block::default().check(), Err(Trouble::Nothing));
 }
+
+#[test]
+fn walls_are_joined_by_a_piece_of_their_own_and_never_run_into_each_other() {
+    let (thick, high) = (0.5, 2.0);
+    let made = |line: &[[f64; 2]], closed, corners| {
+        Block::walls(line, closed, [thick, high], corners).unwrap()
+    };
+    let bend = [[0.0, 0.0], [0.0, 4.0], [3.0, 4.0]];
+    // Two walls a half shorter each, and a square between them.
+    let square = made(&bend, false, Corners::Square);
+    is_sound(&square);
+    let walls = (4.0 - 0.25 + 3.0 - 0.25) * thick;
+    holds(&square, (walls + thick * thick) * high);
+    let of_corners = square.faces.iter().filter(|face| face.wears == 1);
+    assert_eq!(of_corners.count(), 4, "its top, its foot and two sides");
+    let quarter = made(&bend, false, Corners::Round);
+    is_sound(&quarter);
+    let round = std::f64::consts::PI * 0.25 * thick * thick;
+    let much = quarter.holds();
+    assert!((much - (walls + round) * high).abs() < 2.0e-3, "{much}");
+
+    // At an angle: an angled piece, or one that comes to a point. Either way round.
+    for turn in [30.0_f64, 45.0, 60.0, 120.0, -30.0, -45.0, -90.0, -135.0] {
+        let (sin, cos) = turn.to_radians().sin_cos();
+        let line = [[1.0, 1.0], [1.0, 5.0], [1.0 + 4.0 * sin, 5.0 + 4.0 * cos]];
+        let takes = 0.5 * thick * (0.5 * turn.abs()).to_radians().tan();
+        let walls = 2.0 * (4.0 - takes) * thick;
+        let between = 0.5 * thick * thick * turn.abs().to_radians().sin();
+        for corners in [Corners::Square, Corners::Pointed, Corners::Round] {
+            let block = made(&line, false, corners);
+            is_sound(&block);
+            let much = block.holds() / high - walls;
+            match corners {
+                Corners::Square if turn.abs() != 90.0 => {
+                    assert!((much - between).abs() < 1.0e-6, "{turn}: {much}");
+                }
+                _ => assert!(much > between, "{turn} {corners:?}: {much}"),
+            }
+        }
+    }
+
+    // All the way round, and straight on.
+    let round = [[0.0, 0.0], [6.0, 0.0], [6.0, 2.0], [6.0, 5.0], [0.0, 5.0]];
+    for corners in [Corners::Square, Corners::Pointed] {
+        let ring = made(&round, true, corners);
+        is_sound(&ring);
+        holds(&ring, (6.5 * 5.5 - 5.5 * 4.5) * high);
+    }
+    let mut back = round;
+    back.reverse();
+    holds(
+        &made(&back, true, Corners::Square),
+        (6.5 * 5.5 - 5.5 * 4.5) * high,
+    );
+
+    let not = |line: &[[f64; 2]], closed| Block::walls(line, closed, [0.5, 2.0], Corners::Square);
+    assert_eq!(not(&[[0.0, 0.0]], false), Err(Trouble::Nothing));
+    let short = [[0.0, 0.0], [0.0, 3.0], [0.4, 3.0], [0.4, 0.0]];
+    assert_eq!(not(&short, false), Err(Trouble::Short));
+    let across = [[0.0, 0.0], [0.0, 4.0], [3.0, 4.0], [3.0, 2.0], [-3.0, 2.0]];
+    assert_eq!(not(&across, false), Err(Trouble::Crosses));
+}
+
+#[test]
+fn a_round_corner_is_lit_and_its_picture_lies_as_one_with_the_wall() {
+    for x in [3.0, -3.0] {
+        let line = [[0.0, 0.0], [0.0, 4.0], [x, 4.0]];
+        let block = Block::walls(&line, false, [0.5, 2.0], Corners::Round).unwrap();
+        let lighting = block.lighting();
+        let bent: Vec<usize> = (0..block.faces.len())
+            .filter(|n| block.faces[*n].bends)
+            .collect();
+        assert_eq!(bent.len(), 12);
+        let mut goes_on = 0;
+        for a in &bent {
+            for b in 0..block.faces.len() {
+                if b == *a || block.out(b)[1].abs() > 0.5 {
+                    continue;
+                }
+                let shared = block.faces[*a].corners();
+                for corner in shared.filter(|n| block.faces[b].corners().any(|o| o == *n)) {
+                    let [one, other] = [*a, b].map(|n| block.lit(&lighting, n, corner));
+                    assert!(dot(one, other) > 0.9999, "{one:?} {other:?}");
+                    let at = block.corners[corner as usize];
+                    let [one, other] = [*a, b].map(|n| block.lies(n, at));
+                    goes_on += usize::from((one[0] - other[0]).abs() < 1.0e-4);
+                }
+            }
+        }
+        assert_eq!(goes_on, 11 * 4 + 2 + 2, "{x}");
+    }
+}
