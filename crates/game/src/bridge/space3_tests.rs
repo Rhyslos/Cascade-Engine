@@ -1274,6 +1274,26 @@ fn what_code_makes_is_as_big_and_turned_as_its_kept() {
     assert_eq!(world.in3d(made), Some(&kept));
 }
 
+#[test]
+fn a_lamp_hung_from_a_place_hangs_from_there_wherever_its_copied() {
+    let mut file = World::default();
+    let top = add(&mut file, "Lamp", a_box([0.2; 3], [5.0, 1.0, 0.0]));
+    let solid = crate::joints3::Solid {
+        there: Some([5.0, 3.0, 0.0]),
+        ..Default::default()
+    };
+    file.get_mut(top).unwrap().joint = Some(Box::new(Joint {
+        solid: Some(Box::new(solid)),
+        ..Joint::new(Is::Rope)
+    }));
+    let mut world = World::default();
+    let copy = add(&mut world, "Lamp", In3d::at([-4.0, 2.0, 7.0]));
+    world.graft(&file, top, copy);
+    let joint = world.get(copy).unwrap().joint.as_deref().unwrap();
+    let there = joint.solid.as_ref().unwrap().there;
+    assert_eq!(there, Some([-4.0, 4.0, 7.0]));
+}
+
 /// A hero with bones and a Trace, a crate and a field: whoever can be told
 /// anything.
 fn everything() -> (World, EntityId) {

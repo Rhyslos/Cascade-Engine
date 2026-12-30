@@ -2631,7 +2631,13 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 return;
             };
             if let Some(place) = c.world.place3(id) {
+                let family = super::things::family(&c.world, id).into_iter();
+                let stood = family.filter_map(|id| Some((id, c.world.stood(id)?)));
+                let stood: Vec<_> = stood.collect();
                 c.world.put3(id, &Place3 { at, ..place });
+                for (id, was) in stood {
+                    c.world.hang_as(id, &was);
+                }
                 c.changed.insert(id);
             }
         })

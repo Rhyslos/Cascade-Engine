@@ -247,6 +247,13 @@ impl Joint {
     }
 }
 
+/// Where something stands in the world, in a flat level and in a 3D one.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stood {
+    flat: Transform,
+    solid: Option<crate::in3d::Place3>,
+}
+
 /// Why `joint` can't be used as it is, if it can't.
 pub fn joint_problem(joint: &Joint) -> Option<String> {
     let most = crate::colliders::BIGGEST;
@@ -638,20 +645,38 @@ impl World {
         Some([there, at])
     }
 
-    /// Has the joint of `id`, copied from something that stood at `was`, held
+    /// Where `id` stands in the world.
+    pub fn stood(&self, id: EntityId) -> Option<Stood> {
+        Some(Stood {
+            flat: self.world_transform(id)?,
+            solid: self.place3(id),
+        })
+    }
+
+    /// Has the joint of `id`, copied from something that stood as `was`, held
     /// by the same place from where it stands: one held by a place in the
     /// world that was set.
-    pub fn hang_as(&mut self, id: EntityId, was: &Transform) {
-        let Some(now) = self.world_transform(id) else {
+    pub fn hang_as(&mut self, id: EntityId, was: &Stood) {
+        let Some(now) = self.stood(id) else {
             return;
         };
         let joint = self.get(id).and_then(|e| e.joint.as_deref());
-        let Some(there) = joint.filter(|j| j.to.is_none()).and_then(|j| j.there) else {
+        let Some(joint) = joint.filter(|j| j.to.is_none()) else {
             return;
         };
-        let there = from(&now, was.into_local(there));
+        let flat = joint.there.map(|at| from(&now.flat, was.flat.into_local(at)));
+        let solid = joint.solid.as_deref().and_then(|solid| solid.there);
+        let solid = solid
+            .zip(now.solid.zip(was.solid))
+            .map(|(there, (now, was))| now.point(was.into_own(there)));
+        if flat.is_none() && solid.is_none() {
+            return;
+        }
         if let Some(joint) = self.get_mut(id).and_then(|e| e.joint.as_mut()) {
-            joint.there = Some(there);
+            joint.there = flat;
+            if let Some(own) = joint.solid.as_mut().filter(|_| solid.is_some()) {
+                own.there = solid;
+            }
         }
     }
 

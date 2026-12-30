@@ -385,3 +385,30 @@ fn a_copy_s_joint_is_its_file_s_until_it_s_joined_or_hung_elsewhere() {
     joint(&mut world, lamp).to = Some(post);
     assert_eq!(own(&world), [Part::Joint]);
 }
+
+#[test]
+fn a_copy_in_3d_held_by_a_place_as_its_file_is_isn_t_changed() {
+    use game::in3d::In3d;
+    use game::joints::{Is, Joint};
+    let lamp = |world: &mut World, at: [f32; 3], there: [f32; 3]| {
+        let id = world.spawn("Lamp", Transform::default());
+        let entity = world.get_mut(id).unwrap();
+        entity.in3d = Some(Box::new(In3d::at(at)));
+        let solid = game::joints3::Solid {
+            there: Some(there),
+            ..Default::default()
+        };
+        entity.joint = Some(Box::new(Joint {
+            solid: Some(Box::new(solid)),
+            ..Joint::new(Is::Rope)
+        }));
+        id
+    };
+    let (mut file, mut world) = (World::default(), World::default());
+    let top = lamp(&mut file, [0.0; 3], [0.0, 2.0, 0.0]);
+    let same = lamp(&mut world, [4.0, 1.0, 9.0], [4.0, 3.0, 9.0]);
+    let other = lamp(&mut world, [4.0, 1.0, 9.0], [4.0, 5.0, 9.0]);
+    assert_eq!(differing_at(&world, same, &file, top), Some(vec![]));
+    let own = differing_at(&world, other, &file, top);
+    assert_eq!(own, Some(vec![Part::Joint]));
+}
