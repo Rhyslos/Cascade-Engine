@@ -2519,7 +2519,12 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         f64,
         f64
     )| {
-        let at = kept("entity.toWorld", x, y, z)?;
+        let tool = if out {
+            "entity.toWorld"
+        } else {
+            "entity.toOwn"
+        };
+        let at = kept(tool, x, y, z)?;
         context(lua, |c| {
             let place = found(c, id).ok().and_then(|id| c.world.place3(id));
             let seen = place.map(|p| if out { p.point(at) } else { p.into_own(at) });
