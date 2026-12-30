@@ -114,11 +114,7 @@ impl World {
         let known = self.known3(model)?.clone();
         let place = self.place3(model)?;
         let moves = known.moves.clone()?;
-        let pose = self.pose3(model, 0.0);
-        let places = match &pose {
-            Some(pose) => moves.skeleton.places(pose),
-            None => moves.limbs.rest.clone(),
-        };
+        let places = self.bones3(model)?;
         let all = known.parts().iter().map(|part| Place3 {
             size: place.size,
             ..stands(&moves, part, &places, &place)

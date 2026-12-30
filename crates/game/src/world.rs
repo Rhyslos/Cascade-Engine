@@ -383,6 +383,8 @@ pub struct World {
     kinds: crate::kinds::Shared,
     /// The entities changed since [`World::take_changed`] last gave them.
     changed: crate::kinds::Changed,
+    /// When each slot last changed in any way but its 2D place.
+    pub(crate) stamps: crate::kinds::Stamps,
     /// The physics, while anything in the world needs it (`bodies.rs`).
     /// Never copied with the world.
     pub(crate) bodies: crate::bodies::Lent,
@@ -403,6 +405,8 @@ pub struct World {
     pub(crate) shells: std::sync::Arc<crate::in3d::Shells>,
     /// Where bones have what's fastened to them, each in its model. Never saved.
     pub(crate) hooks3: std::collections::BTreeMap<EntityId, crate::in3d::Place3>,
+    /// Where models' bones are, kept till they move.
+    pub(crate) bones3: crate::moves3::Bones3,
     /// What there is to hold on what's fastened to models' bones, by the model.
     /// Never saved.
     pub(crate) grips3: std::collections::BTreeMap<EntityId, Vec<crate::reaching3::Grip3>>,
@@ -900,6 +904,7 @@ impl World {
         }
         self.kinds_mut().mark(slot);
         self.changed.mark(slot);
+        self.stamps.mark(slot);
         self.bodies.mark(slot as u32);
         self.bodies3.mark(slot as u32);
         self.areas.mark(slot as u32);
@@ -926,16 +931,13 @@ impl World {
     /// gives them: found through lists kept current as entities change,
     /// so asking costs what those entities cost, not the whole level.
     pub fn having(&self, kind: crate::kinds::Kind) -> Vec<EntityId> {
-        let slots = {
-            let mut kinds = self.kinds.lock();
-            kinds.slots(kind, self.slots.len(), |slot| {
-                self.slots.get(slot)?.entity.as_ref()
-            })
-        };
-        slots
-            .into_iter()
-            .filter_map(|slot| self.at_slot(slot as usize))
-            .collect()
+        let mut kinds = self.kinds.lock();
+        let slots = kinds.slots(kind, self.slots.len(), |slot| {
+            self.slots.get(slot)?.entity.as_ref()
+        });
+        let mut all = Vec::with_capacity(slots.len());
+        all.extend(slots.iter().filter_map(|slot| self.at_slot(*slot as usize)));
+        all
     }
 
     /// Whether any entity has a `kind` of part, without listing them.

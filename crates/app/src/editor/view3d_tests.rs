@@ -150,3 +150,234 @@ fn a_level_with_no_sun_is_dim_and_a_sun_shines_the_way_it_s_turned() {
     world.get_mut(sun).unwrap().hidden = true;
     assert_eq!(day_of(&world).sun_bright, 0.0);
 }
+
+/// Puts `is` in `world`.
+fn add(world: &mut World, is: In3d) -> EntityId {
+    let id = world.spawn("Thing", game::world::Transform::default());
+    world.get_mut(id).unwrap().in3d = Some(Box::new(is));
+    id
+}
+
+/// A game's level of `count` things in rows two units apart, each of four
+/// shapes in a few colours, seen by a camera over one end of it, its sun up.
+fn big_level(count: usize) -> (Editor, Vec<EntityId>) {
+    let mut editor = editor();
+    let world = &mut editor.world;
+    let side = (count as f32).sqrt().ceil() as usize;
+    let all = (0..count).map(|n| {
+        let (x, z) = (n % side, n / side);
+        let shape = Shape3 {
+            is: [Is3::Box, Is3::Ball, Is3::Cylinder, Is3::Ramp][n % 4],
+            colour: [0.2 * (n % 5) as f32, 0.5, 0.7],
+            ..Shape3::default()
+        };
+        let at = [(x as f32 - side as f32 / 2.0) * 2.0, 0.0, z as f32 * 2.0];
+        let is = In3d {
+            shape: Some(shape),
+            turn: [0.0, (n % 7) as f32 * 13.0, 0.0],
+            ..In3d::at(at)
+        };
+        add(world, is)
+    });
+    let all = all.collect();
+    (editor, all)
+}
+
+/// The middle time of a frame of the game in `editor`, drawn `count` times,
+/// `between` run before each and left out of it, said as `what`: all of it, and
+/// how much of that was the drawing's own getting ready.
+fn timed_frames(
+    what: &str,
+    (editor, gpu): (&mut Editor, &egui_wgpu::RenderState),
+    count: usize,
+    mut between: impl FnMut(&mut Editor, usize),
+) {
+    let ctx = egui::Context::default();
+    let mut times = Vec::new();
+    for n in 0..count + 5 {
+        between(editor, n);
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(480.0, 270.0))),
+            time: Some(n as f64 / 60.0),
+            ..Default::default()
+        };
+        let mut took = 0.0;
+        let _ = ctx.run_ui(input, |ui| {
+            let start = std::time::Instant::now();
+            editor.game_view3(ui, gpu);
+            took = start.elapsed().as_secs_f64() * 1.0e3;
+        });
+        let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        if n >= 5 {
+            let ready = editor.drawn3.as_ref().unwrap().solids.ready_ms();
+            times.push((took, ready));
+        }
+    }
+    times.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (took, ready) = times[count / 2];
+    println!("scale | {what} | {took:.2} ms, {ready:.2} of it getting ready");
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale3_a_big_level_drawn() {
+    let Some(gpu) = crate::scale_tests::hidden_gpu() else {
+        return;
+    };
+    for count in [5_000, 20_000] {
+        let (mut editor, all) = big_level(count);
+        let with = |editor: &mut Editor, n: usize, moving: usize| {
+            editor.between.note(&editor.world, &[], [0.0; 2]);
+            for id in &all[..moving] {
+                let is = editor.world.get_mut(*id).unwrap().in3d.as_mut().unwrap();
+                is.position[1] = 0.1 * (n as f32 * 0.1).sin();
+            }
+            let camera = editor.world.camera3().unwrap();
+            let is = editor.world.get_mut(camera).unwrap().in3d.as_mut().unwrap();
+            is.position[0] = 0.01 * n as f32;
+            editor.between.draw_at(0.5, [0.0; 2]);
+        };
+        for moving in [0, 100, count] {
+            let what = format!("{count} things, {moving} moving, a frame");
+            timed_frames(&what, (&mut editor, &gpu), 40, |editor, n| {
+                with(editor, n, moving);
+            });
+        }
+        let start = std::time::Instant::now();
+        for n in 0..20 {
+            with(&mut editor, n, 0);
+        }
+        println!(
+            "scale | {count} things, noting where they are, a tick | {:.2} ms",
+            start.elapsed().as_secs_f64() * 50.0
+        );
+        editor.let_go_of_view(&gpu);
+    }
+}
+
+/// Plays the project in the folder `PROJECT` names for ten seconds: how long its
+/// frames take before the graphics card, and a number made of all their dots, the
+/// same for the same pictures. With `ALONE`, as the player plays it.
+#[test]
+#[ignore = "plays the project in the folder PROJECT names"]
+fn scale3_a_project_played() {
+    let (Some(gpu), Ok(folder)) = (crate::scale_tests::hidden_gpu(), std::env::var("PROJECT"))
+    else {
+        return;
+    };
+    let is_alone = std::env::var_os("ALONE").is_some();
+    let since = std::time::Instant::now();
+    let path = std::path::Path::new(&folder);
+    let mut editor = if is_alone {
+        Editor::alone(&gpu, path, None, None).unwrap()
+    } else {
+        let mut editor = Editor::new(&gpu).unwrap();
+        editor.open_project(path).unwrap();
+        editor
+    };
+    let ctx = egui::Context::default();
+    crate::ui::theme::apply(&ctx);
+    let (mut times, mut print) = (Vec::new(), 0xcbf2_9ce4_8422_2325_u64);
+    for n in 0..620 {
+        if n == 20 && !is_alone {
+            editor.play_for_scale();
+        }
+        if n == 0 && is_alone {
+            editor.alone_starts();
+        }
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1200.0, 700.0))),
+            // Now and then between two ticks.
+            time: Some(n as f64 / 60.0 + 0.004 * f64::from(n % 3)),
+            focused: true,
+            ..Default::default()
+        };
+        let start = std::time::Instant::now();
+        let _ = ctx.run_ui(input, |ui| {
+            if is_alone {
+                editor.alone_frame(ui, &gpu);
+            } else {
+                editor.ui(ui, &gpu);
+            }
+        });
+        let took = start.elapsed().as_secs_f64() * 1.0e3;
+        if n == 0 {
+            println!(
+                "scale | {folder}, till its first frame | {:.0} ms",
+                since.elapsed().as_secs_f64() * 1.0e3
+            );
+        }
+        let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        if n < 30 {
+            continue;
+        }
+        times.push(took);
+        if let Some(shown) = editor.shown.as_ref().filter(|_| n % 10 == 0) {
+            let pixels = shown.target.pixels(&gpu.device, &gpu.queue);
+            for byte in pixels.iter().flatten() {
+                print = (print ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3);
+            }
+            println!("print {n} {print:x}");
+        }
+    }
+    editor.heard().iter().for_each(|said| println!("{said:?}"));
+    times.sort_by(f64::total_cmp);
+    println!(
+        "scale | {folder}, a frame | {:.2} ms, {:.2} the slowest",
+        times[times.len() / 2],
+        times[times.len() - 1]
+    );
+    editor.let_go_of_view(&gpu);
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale3_water_and_hills_drawn() {
+    use game::areas::What;
+    use game::areas3::Area3;
+    let Some(gpu) = crate::scale_tests::hidden_gpu() else {
+        return;
+    };
+    let sea = |at: V3, size: V3, waves: f32| In3d {
+        area: Some(Box::new(Area3 {
+            size,
+            waves,
+            ..Area3::new(What::Water)
+        })),
+        ..In3d::at(at)
+    };
+    let mut editor = editor();
+    add(
+        &mut editor.world,
+        sea([0.0, -4.0, 60.0], [200.0, 3.0, 200.0], 0.4),
+    );
+    let tick = |editor: &mut Editor, n: usize| {
+        // As water looks a little earlier each time.
+        editor.between.draw_at(1.0 - 0.01 * n as f64, [0.0; 2]);
+    };
+    timed_frames("a sea with waves, a frame", (&mut editor, &gpu), 40, tick);
+    for n in 0..8 {
+        let at = [n as f32 * 30.0 - 100.0, -4.0, -300.0];
+        add(&mut editor.world, sea(at, [20.0, 3.0, 20.0], 0.2));
+    }
+    let what = "the same and 8 lakes out of sight, a frame";
+    timed_frames(what, (&mut editor, &gpu), 40, tick);
+    editor.let_go_of_view(&gpu);
+
+    let mut editor = self::editor();
+    let ground = game::hills::Ground3::flat([32, 32], 1.0);
+    let is = In3d {
+        ground: Some(Box::new(ground)),
+        collider: Some(Default::default()),
+        ..In3d::at([0.0; 3])
+    };
+    let id = add(&mut editor.world, is);
+    timed_frames("wide ground, a frame", (&mut editor, &gpu), 20, |_, _| {});
+    let dig = |editor: &mut Editor, n: usize| {
+        let is = editor.world.get_mut(id).unwrap().in3d.as_mut().unwrap();
+        let ground = is.ground.as_mut().unwrap();
+        ground.brush([n as f32 * 0.3, 5.0], 3.0, game::hills::Brush::Raise(0.05));
+    };
+    timed_frames("wide ground dug, a frame", (&mut editor, &gpu), 40, dig);
+    editor.let_go_of_view(&gpu);
+}

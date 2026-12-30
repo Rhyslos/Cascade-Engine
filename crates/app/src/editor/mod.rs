@@ -130,6 +130,7 @@ mod screen_view;
 mod search;
 mod seasons;
 mod selection;
+mod shapes3d;
 mod sheet_animation;
 mod sheet_board;
 mod sheet_checks;

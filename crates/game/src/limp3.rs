@@ -118,6 +118,10 @@ pub struct Limp3 {
     /// How long the last tick was.
     #[serde(skip)]
     tick: f32,
+    /// It lies still, and when it or any of its limbs last changed then: nothing's to
+    /// be done for it till one does.
+    #[serde(skip)]
+    lies: Option<u64>,
 }
 
 impl Limp3 {
@@ -267,6 +271,52 @@ impl World {
     fn limp_of3(&self, model: EntityId) -> Option<&Limp3> {
         let model = self.in3d(model)?.model.as_ref()?;
         model.playing.as_deref()?.limp.as_deref()
+    }
+
+    /// When the limp model `model` or any of its limbs last changed.
+    fn last_changed3(&self, model: EntityId) -> Option<u64> {
+        let limbs = self.limp_of3(model)?.limbs.iter();
+        // What the physics wakes or moves, it changes.
+        let limbs = limbs.filter_map(|limb| Some(self.stamps.of(limb.body?.slot())));
+        Some(limbs.fold(self.stamp3(model)?, u64::max))
+    }
+
+    /// Whether the model `model` lies limp just as it did a tick ago.
+    pub(crate) fn lies_still3(&self, model: EntityId) -> bool {
+        let lies = self.limp_of3(model).and_then(|limp| limp.lies);
+        lies.is_some() && lies == self.last_changed3(model)
+    }
+
+    /// Notes that the limp model `model` lies still, if from now on it does.
+    fn lie_still3(&mut self, model: EntityId) {
+        let is_asleep = |body: EntityId| {
+            let going = self.in3d(body).and_then(|is| is.body.as_ref()?.going);
+            going.is_some_and(|going| going.asleep)
+        };
+        let is_done = |limp: &Limp3| {
+            let still = |limb: &Own| {
+                let is_put = limb.own.is_some_and(|[was, now]| was == now);
+                is_put && limb.body.is_some_and(is_asleep)
+            };
+            let falls = limp.is_all() && limp.stiff <= 0.0 && limp.lasts.is_none();
+            falls && limp.been >= FALLEN && limp.limbs.iter().all(still)
+        };
+        if self.grips3.contains_key(&model) || !self.limp_of3(model).is_some_and(is_done) {
+            return;
+        }
+        let since = self.last_changed3(model);
+        let is = self.state_mut(model).and_then(|e| e.in3d.as_deref_mut());
+        let playing = is.and_then(|is| is.model.as_mut()?.playing.as_deref_mut());
+        // What it still reaches for or watches has yet to be let go of.
+        let playing = playing.filter(|playing| playing.reaching.is_none());
+        if let Some(limp) = playing.and_then(|playing| playing.limp.as_deref_mut()) {
+            limp.lies = since;
+        }
+    }
+
+    /// Whether all of the model `model` is limp, and stays so for now.
+    pub(crate) fn is_all_limp3(&self, model: EntityId) -> bool {
+        self.limp_of3(model).is_some_and(Limp3::is_all)
     }
 
     /// Whether any of `id`'s bones are limp, and not going back.
@@ -651,17 +701,18 @@ impl World {
     /// whoever those were of walks again.
     fn lose_limbs3(&mut self) {
         let is_limb = |id: EntityId| self.in3d(id).is_some_and(|is| is.limb.is_some());
-        let mut lost: Vec<(EntityId, EntityId)> = (self.kin.iter())
-            .filter(|(limb, _)| is_limb(**limb))
-            .map(|(limb, whose)| (*limb, *whose))
-            .collect();
-        if lost.is_empty() {
-            return;
-        }
+        let limbs = self.kin.iter().filter(|(limb, _)| is_limb(**limb));
         let limps = self.limp_models3();
         let limps = limps.iter().filter_map(|model| self.limp_of3(*model));
         let kept = limps.flat_map(|limp| limp.limbs.iter().filter_map(|limb| limb.body));
-        let kept: BTreeSet<EntityId> = kept.collect();
+        let kept: Vec<EntityId> = kept.collect();
+        // As many as there should be: none's lost.
+        if limbs.clone().count() == kept.len() {
+            return;
+        }
+        let mut lost: Vec<(EntityId, EntityId)> =
+            limbs.map(|(limb, whose)| (*limb, *whose)).collect();
+        let kept: BTreeSet<EntityId> = kept.into_iter().collect();
         lost.retain(|(limb, _)| !kept.contains(limb));
         for (limb, whose) in lost {
             self.kin.remove(&limb);
@@ -680,6 +731,9 @@ impl World {
     pub(crate) fn hold_limbs3(&mut self, seconds: f32) {
         self.lose_limbs3();
         for model in self.limp_models3() {
+            if self.lies_still3(model) {
+                continue;
+            }
             let Some(limp) = self.limp_of3(model).filter(|l| l.rising.is_none()) else {
                 continue;
             };
@@ -689,7 +743,8 @@ impl World {
                 // One of a saved game's, or a copy.
                 self.give_limbs3(model);
             }
-            if !self.runs(model) {
+            let is_loose = |limp: &Limp3| limp.whole && limp.stiff <= 0.0 && limp.been >= FALLEN;
+            if !self.runs(model) || self.limp_of3(model).is_some_and(is_loose) {
                 continue;
             }
             let Some(limp) = self.limp_of3(model).cloned() else {
@@ -791,7 +846,7 @@ impl World {
     /// `seconds`.
     pub(crate) fn follow_limbs3(&mut self, seconds: f32) {
         for model in self.limp_models3() {
-            if !self.runs(model) {
+            if !self.runs(model) || self.lies_still3(model) {
                 continue;
             }
             let Some(mut limp) = self.limp_of3(model).cloned() else {
@@ -847,8 +902,9 @@ impl World {
     /// tick's end.
     pub(crate) fn see_all_limbs3(&mut self) {
         for model in self.limp_models3() {
-            if self.runs(model) {
+            if self.runs(model) && !self.lies_still3(model) {
                 self.see_limbs3(model, false);
+                self.lie_still3(model);
             }
         }
     }

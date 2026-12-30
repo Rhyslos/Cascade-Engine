@@ -170,6 +170,11 @@ fn many_lamps_each_light_their_own_place() {
 #[test]
 fn a_lamp_keeps_its_shadows_till_something_moves() {
     let mut kept = Kept::default();
+    let of = |what: &str| {
+        let mut print = Print::default();
+        print.add(what.as_bytes());
+        print
+    };
     let (one, two) = (
         lamp([0.0; 3]),
         Lamp {
@@ -183,13 +188,16 @@ fn a_lamp_keeps_its_shadows_till_something_moves() {
         ..one
     };
     let first = kept.places([&one, &two, &cone].into_iter());
-    assert_eq!(first, [Some(0), Some(6), Some(12)]);
-    assert!(kept.is_old(6, &[b"a post"]));
-    assert!(!kept.is_old(6, &[b"a post"]));
-    assert!(kept.is_old(6, &[b"a post that moved"]));
+    assert_eq!(first, [Some(0), Some(6), Some(63)]);
+    assert!(kept.is_old(6, of("a post")));
+    assert!(!kept.is_old(6, of("a post")));
+    assert!(kept.is_old(6, of("a post that moved")));
     // Whichever's nearer now, and with one gone.
-    assert_eq!(kept.places([&cone, &two].into_iter()), [Some(12), Some(6)]);
-    assert!(!kept.is_old(6, &[b"a post that moved"]));
+    assert_eq!(kept.places([&cone, &two].into_iter()), [Some(63), Some(6)]);
+    assert!(!kept.is_old(6, of("a post that moved")));
+    // One that was out of sight for a while.
+    kept.places([&two].into_iter());
+    assert_eq!(kept.places([&one, &two].into_iter()), [Some(0), Some(6)]);
     // More than there's room for.
     let many: Vec<Lamp> = (10..30).map(|name| Lamp { name, ..one }).collect();
     let places = kept.places(many.iter());

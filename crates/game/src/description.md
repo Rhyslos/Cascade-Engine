@@ -14,7 +14,9 @@ The running game, apart from the editor and from drawing: everything a game need
 - **A way round what blocks:** `World::find_way`
 - **Boxes and points as something stands:** `Transform::then` and `into_local`; `grid::around`, `grid::meet`, `colliders::box_area`
 - **Places, turns and what a line meets in a 3D level:** `World::place3`, `put3`, `met3`, `below3`, `box3`, and `Turn3` (`in3d.rs`)
-- **A model as solids:** `Shell3::cut`, or `cut_soon` where nothing may wait for it (`in3d.rs`)
+- **A model as solids:** `Shell3::cut`, or `cut_soon` where nothing may wait for it (`in3d.rs`); a whole level's before it begins, `World::ready_solids3` (`bodies3.rs`)
+- **Whether something in 3D is just as it was, without working it out:** `World::stamp3` (`in3d.rs`)
+- **Where a 3D model's bones are, to be drawn or asked:** `World::bones_of3`, `bone_place3` (`moves3.rs`)
 - **How full a tank or a ship's hold is, and what runs through a hole:** `World::tank3`, `runs3`, `joins3` (`tanks3.rs`)
 - **How high the water is, waves and all:** `World::water3` over a place, `World::sea3` for all of one's surface (`areas3.rs`)
 - **Starting a level:** `World::start_level`, `World::start_saved`

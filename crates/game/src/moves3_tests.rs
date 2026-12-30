@@ -548,3 +548,67 @@ fn code_that_plays_something_comes_first_till_thats_over() {
     go(&mut world, 2);
     assert_eq!(world.running3(id).unwrap().state(1), "Waving");
 }
+
+#[test]
+fn bones_kept_are_where_theyd_be_worked_out_to_be_anew() {
+    use crate::limp::Which;
+    let (mut world, id) = crate::reaching3::tests::hero([0.0; 3]);
+    let mut shells = (**world.shells()).clone();
+    for known in shells.values_mut() {
+        let is = ModelIs {
+            sways: [("Head".to_string(), Default::default())].into(),
+            ..(*known.is).clone()
+        };
+        (known.is, known.worked) = (Arc::new(is), Default::default());
+    }
+    world.set_shells(&Arc::new(shells));
+    let held = crate::reaching3::tests::add(&mut world, In3d::at([0.0; 3]));
+    let mut at = 1u32;
+    let mut chance = |most: u32| {
+        at = at.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (at >> 8) % most
+    };
+    let mut other = 0;
+    for round in 0..600 {
+        let some = chance(100) as f32 * 0.01;
+        match chance(12) {
+            0 => world.turn_bone3(id, "Head", Some([40.0 * some, 0.0, 10.0])),
+            1 => world.reach_for3(id, "LeftHand", [some, 1.0, 0.5], None),
+            2 => world.watch_place3(id, Some([some, 2.0, 1.0])),
+            3 => world.watch_place3(id, None),
+            4 => world.fasten3(id, held, "RightHand", ([0.0; 3], [0.0; 3])),
+            5 => {
+                world.get_mut(held).unwrap().in3d.as_mut().unwrap().held_by =
+                    ["", "LeftHand"][chance(2) as usize].into();
+                Ok(())
+            }
+            6 if chance(4) == 0 => world.go_limp3(id, Which::All, some, Some(0.3)),
+            7 => {
+                let moved = world.get_mut(id).unwrap().in3d.as_mut().unwrap();
+                moved.position[0] += some;
+                Ok(())
+            }
+            8 => {
+                world.set_number3(id, "Hero.aims".into(), some);
+                Ok(())
+            }
+            9 => world.play3(id, None, Some(some), true),
+            _ => {
+                world.step_moves3(TICK);
+                world.hold_limbs3(TICK);
+                world.step_bodies3(TICK);
+                world.follow_limbs3(TICK);
+                world.reach3(TICK);
+                Ok(())
+            }
+        }
+        .unwrap();
+        // Asked in between, so something's kept.
+        let kept = world.bones3(id).unwrap();
+        let again = world.bones3(id).unwrap();
+        assert_eq!(kept, again, "{round}");
+        assert_eq!(kept, world.clone().bones3(id).unwrap(), "{round}");
+        other += usize::from(!Arc::ptr_eq(&kept, &again));
+    }
+    assert!(other < 300, "mostly kept: {other}");
+}

@@ -63,6 +63,10 @@ pub enum Kind {
     Shape3,
     /// A model in a 3D level.
     Model3,
+    /// A bit of something broken in a 3D level.
+    Broken3,
+    /// A shape in 3D that wears a material.
+    Dressed3,
     /// Something fastened to a bone of a 3D model.
     OnBone3,
     /// Ground of hills in a 3D level.
@@ -85,7 +89,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in order.
-    const ALL: [Kind; 32] = [
+    const ALL: [Kind; 34] = [
         Kind::Clips,
         Kind::Zone,
         Kind::Projectile,
@@ -109,6 +113,8 @@ impl Kind {
         Kind::Breaks,
         Kind::Shape3,
         Kind::Model3,
+        Kind::Broken3,
+        Kind::Dressed3,
         Kind::OnBone3,
         Kind::Ground3,
         Kind::Area3,
@@ -147,6 +153,11 @@ impl Kind {
             Kind::Shape3 => entity.in3d.as_ref().is_some_and(|i| i.shape.is_some()),
             Kind::OnBone3 => entity.in3d.as_ref().is_some_and(|i| !i.bone.is_empty()),
             Kind::Model3 => entity.in3d.as_ref().is_some_and(|i| i.model.is_some()),
+            Kind::Dressed3 => {
+                let shape = entity.in3d.as_ref().and_then(|i| i.shape.as_ref());
+                shape.is_some_and(|shape| !shape.material.is_empty())
+            }
+            Kind::Broken3 => entity.in3d.as_ref().is_some_and(|i| i.broken.is_some()),
             Kind::Ground3 => entity.in3d.as_ref().is_some_and(|i| i.ground.is_some()),
             Kind::Area3 => entity.in3d.as_ref().is_some_and(|i| i.area.is_some()),
             Kind::Collider3 => entity.in3d.as_ref().is_some_and(|i| i.collider.is_some()),
@@ -172,13 +183,27 @@ pub(crate) struct Kinds {
 
 /// Each kind's slots and each tag's, in order, and the tags each slot had
 /// when last looked at, so a slot whose tags change leaves the old ones.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 struct Lists {
     kinds: [BTreeSet<u32>; Kind::ALL.len()],
+    /// The same in a row, for those asked for since they last changed.
+    rows: [Option<Vec<u32>>; Kind::ALL.len()],
     tags: BTreeMap<String, BTreeSet<u32>>,
     tags_of: BTreeMap<u32, Vec<String>>,
     /// Which kinds each slot was filed under, a bit each.
     filed: Vec<u64>,
+}
+
+impl Default for Lists {
+    fn default() -> Self {
+        Self {
+            kinds: std::array::from_fn(|_| BTreeSet::new()),
+            rows: std::array::from_fn(|_| None),
+            tags: BTreeMap::new(),
+            tags_of: BTreeMap::new(),
+            filed: Vec::new(),
+        }
+    }
 }
 
 const _: () = assert!(Kind::ALL.len() <= u64::BITS as usize);
@@ -200,6 +225,7 @@ impl Lists {
         while changed != 0 {
             let n = changed.trailing_zeros() as usize;
             changed &= changed - 1;
+            self.rows[n] = None;
             if has >> n & 1 == 1 {
                 self.kinds[n].insert(slot);
             } else {
@@ -256,7 +282,7 @@ impl Kinds {
         &mut self,
         slots: usize,
         entity_at: impl Fn(usize) -> Option<&'a Entity>,
-    ) -> &Lists {
+    ) -> &mut Lists {
         let lists = self.lists.get_or_insert_with(|| {
             let mut lists = Lists::default();
             for slot in 0..slots {
@@ -292,12 +318,10 @@ impl Kinds {
         kind: Kind,
         slots: usize,
         entity_at: impl Fn(usize) -> Option<&'a Entity>,
-    ) -> Vec<u32> {
+    ) -> &[u32] {
         let n = Kind::ALL.iter().position(|k| *k == kind).unwrap_or(0);
-        self.current(slots, entity_at).kinds[n]
-            .iter()
-            .copied()
-            .collect()
+        let lists = self.current(slots, entity_at);
+        lists.rows[n].get_or_insert_with(|| lists.kinds[n].iter().copied().collect())
     }
 
     /// The slots of the entities tagged `tag`, in order.
@@ -355,6 +379,61 @@ impl Changed {
             self.marked[*slot as usize] = false;
         }
         Some(slots)
+    }
+}
+
+/// How many numbers each run of [`Stamps`] has.
+const RUN: u64 = 1 << 32;
+
+/// The next run of numbers not given to any world yet.
+fn new_run() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static RUNS: AtomicU64 = AtomicU64::new(1);
+    RUNS.fetch_add(1, Ordering::Relaxed) * RUN
+}
+
+/// When each slot last changed, as a number no other change has, in any world: a
+/// copy goes on with numbers of its own. The later a change, the higher.
+#[derive(Debug)]
+pub(crate) struct Stamps {
+    each: Vec<u64>,
+    next: u64,
+}
+
+impl Default for Stamps {
+    fn default() -> Self {
+        Self {
+            each: Vec::new(),
+            next: new_run(),
+        }
+    }
+}
+
+impl Clone for Stamps {
+    fn clone(&self) -> Self {
+        Self {
+            each: self.each.clone(),
+            next: new_run(),
+        }
+    }
+}
+
+impl Stamps {
+    /// The entity in `slot` may have changed.
+    pub(crate) fn mark(&mut self, slot: usize) {
+        if self.each.len() <= slot {
+            self.each.resize(slot + 1, 0);
+        }
+        self.each[slot] = self.next;
+        self.next += 1;
+        if self.next.is_multiple_of(RUN) {
+            self.next = new_run();
+        }
+    }
+
+    /// When what's in `slot` last did.
+    pub(crate) fn of(&self, slot: usize) -> u64 {
+        self.each.get(slot).copied().unwrap_or(0)
     }
 }
 

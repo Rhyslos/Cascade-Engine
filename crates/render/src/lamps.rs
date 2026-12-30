@@ -3,7 +3,6 @@
 
 use crate::eye::{Eye, V3, Width, along, cross, dot, unit};
 use bytemuck::{Pod, Zeroable};
-use std::hash::Hasher;
 
 /// How many lamps light one picture at most: the drawing program counts on it too,
 /// as on the rest here.
@@ -109,6 +108,54 @@ pub(crate) struct Lighting {
     lamps: Box<Lamps>,
     cells: Box<Cells>,
     pub(crate) tiles: Vec<(Lamp, Vec<Tile>)>,
+}
+
+/// A number made from all that's added to it: another for anything else.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Print([u64; 2]);
+
+impl Default for Print {
+    fn default() -> Self {
+        Self([0x9E37_79B9_7F4A_7C15, 0xC2B2_AE3D_27D4_EB4F])
+    }
+}
+
+impl Print {
+    /// Both halves of `a` times `b` together.
+    fn mixed(a: u64, b: u64) -> u64 {
+        let all = u128::from(a) * u128::from(b);
+        (all as u64) ^ (all >> 64) as u64
+    }
+
+    /// `bytes` come next.
+    pub(crate) fn add(&mut self, bytes: &[u8]) {
+        let [a, b] = &mut self.0;
+        for part in bytes.chunks(16) {
+            let mut all = [0; 16];
+            all[..part.len()].copy_from_slice(part);
+            let all = u128::from_le_bytes(all);
+            let mixed = Self::mixed(*a ^ all as u64, *b ^ (all >> 64) as u64);
+            // Turned, so nothing that comes to 0 forgets what came before it.
+            *b = b.rotate_left(23).wrapping_add(mixed);
+            *a = mixed ^ a.rotate_left(29);
+        }
+        *b = b.wrapping_add(bytes.len() as u64);
+    }
+
+    /// The number: never 0, which is for none.
+    fn done(self) -> u64 {
+        let [a, b] = self.0;
+        Self::mixed(a ^ 0xA076_1D64_78BD_642F, b ^ 0xE703_7ED1_A0B4_28DB).max(1)
+    }
+}
+
+impl Lamp {
+    /// Whether its light may get to a ball `round` at `at`.
+    pub(crate) fn reaches(&self, at: V3, round: f32) -> bool {
+        let by = along(at, self.at, -1.0);
+        let far = self.reach + round;
+        dot(by, by) < far * far
+    }
 }
 
 impl Lighting {
@@ -312,7 +359,8 @@ fn put_in_cells(cells: &mut Cells, n: usize, lamp: &Lamp, eye: &Eye, wide: f32) 
 
 impl Kept {
     /// Where the pictures of each of `lamps`, the most important first, are: where
-    /// they were, for those that had some. None for one with no shadows, or no room.
+    /// they were, for those that had some, and a lamp that isn't among them keeps its
+    /// own till they're needed. None for one with no shadows, or no room.
     fn places<'a>(&mut self, lamps: impl Iterator<Item = &'a Lamp>) -> Vec<Option<usize>> {
         self.whose.resize(MOST_TILES, None);
         self.drawn.resize(MOST_TILES, 0);
@@ -328,12 +376,6 @@ impl Kept {
                 (lamp, fits)
             })
             .collect();
-        for whose in &mut self.whose {
-            let is_kept = |name: u64| all.iter().any(|(lamp, fits)| *fits && lamp.name == name);
-            if whose.is_some_and(|name| !is_kept(name)) {
-                *whose = None;
-            }
-        }
         all.iter()
             .map(|(lamp, fits)| {
                 if !fits {
@@ -350,8 +392,24 @@ impl Kept {
                         *whose = None;
                     }
                 }
-                let free = (0..=MOST_TILES - count)
-                    .find(|n| self.whose[*n..n + count].iter().all(Option::is_none))?;
+                let room = |whose: &[Option<u64>]| {
+                    let mut all = 0..=MOST_TILES - count;
+                    let is_free = |n: &usize| whose[*n..n + count].iter().all(Option::is_none);
+                    // Single ones from the end, not in the way of six together.
+                    if count == 1 {
+                        all.rfind(is_free)
+                    } else {
+                        all.find(is_free)
+                    }
+                };
+                let free = room(&self.whose).or_else(|| {
+                    // Those out of sight had theirs kept till now.
+                    let is_kept = |name| all.iter().any(|(l, fits)| *fits && l.name == name);
+                    let gone = self.whose.iter_mut();
+                    gone.filter(|w| w.is_some_and(|name| !is_kept(name)))
+                        .for_each(|w| *w = None);
+                    room(&self.whose)
+                })?;
                 self.whose[free..free + count].fill(Some(lamp.name));
                 self.drawn[free..free + count].fill(0);
                 Some(free)
@@ -359,14 +417,10 @@ impl Kept {
             .collect()
     }
 
-    /// Whether the picture `n` has to be drawn again for it to be of `what`, which
-    /// it's then taken to be.
-    pub(crate) fn is_old(&mut self, n: usize, what: &[&[u8]]) -> bool {
-        let mut hasher = std::hash::DefaultHasher::new();
-        for bytes in what {
-            hasher.write(bytes);
-        }
-        let now = hasher.finish().max(1);
+    /// Whether the picture `n` has to be drawn again for it to be of what `now` was
+    /// made from, which it's then taken to be.
+    pub(crate) fn is_old(&mut self, n: usize, now: Print) -> bool {
+        let now = now.done();
         std::mem::replace(&mut self.drawn[n], now) != now
     }
 

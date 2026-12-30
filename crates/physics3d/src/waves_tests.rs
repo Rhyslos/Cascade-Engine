@@ -118,3 +118,21 @@ fn deep_down_its_calm() {
     );
     assert!(waves.stirs(0.0) && waves.stirs(-1.0) && !waves.stirs(60.0));
 }
+
+#[test]
+fn a_whole_net_of_places_is_as_each_is_by_itself() {
+    let waves = Waves::new(3.0, 0.5, 9.0, v3(1.0, 0.0, 0.4));
+    let from = Place::new(812.5, 1.0, -77.0);
+    let ways = [v3(0.8, 0.1, 0.6), v3(-0.6, 0.2, 0.8)];
+    let (across, ahead) = ([-30.0, -1.0, 0.0, 2.5], [0.0, 4.0, 91.0]);
+    let all = waves.laid(12.3, (from, ways), [&across, &ahead]);
+    assert_eq!(all.len(), 12);
+    let places = ahead
+        .iter()
+        .flat_map(|z| across.iter().map(move |x| (*x, *z)));
+    for ((x, z), (high, up)) in places.zip(all) {
+        let own = waves.high(from.moved(ways[0] * x + ways[1] * z), 12.3, 0.0);
+        assert!((own.0 - high).abs() < 1.0e-4, "{x} {z}: {own:?} {high}");
+        assert!((own.1 - up).length() < 1.0e-4, "{x} {z}: {own:?} {up:?}");
+    }
+}

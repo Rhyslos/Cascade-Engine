@@ -249,8 +249,8 @@ fn a_part_of_something_breaks_off_by_itself() {
     assert!(steps(&mut world, 0.1).is_empty(), "it doesn't break");
 }
 
-#[test]
-fn a_model_that_may_break_is_cut_before_anything_hits_it() {
+/// A level with a rock in it that shows a model and is solid as `collider` says.
+fn a_rock(collider: Collider3) -> (World, EntityId) {
     use crate::in3d::{Known3, Model3, Shell3, Shells};
     let made = Is3::Box.known();
     let triangles = made.each.iter();
@@ -272,10 +272,29 @@ fn a_model_that_may_break_is_cut_before_anything_hits_it() {
     };
     let is = In3d {
         model: Some(model),
-        collider: Some(Collider3::default()),
+        collider: Some(collider),
         ..In3d::at([0.0; 3])
     };
     let rock = put(&mut world, "Rock", is, None);
+    (world, rock)
+}
+
+#[test]
+fn models_are_made_solid_before_a_level_begins() {
+    let pieces = Some(6);
+    let (world, rock) = a_rock(Collider3 {
+        pieces,
+        ..Collider3::default()
+    });
+    let shell = world.shell(rock).unwrap();
+    assert!(!shell.is_cut(6));
+    world.ready_solids3();
+    assert!(shell.is_cut(6));
+}
+
+#[test]
+fn a_model_that_may_break_is_cut_before_anything_hits_it() {
+    let (mut world, rock) = a_rock(Collider3::default());
     put(
         &mut world,
         "Ball",

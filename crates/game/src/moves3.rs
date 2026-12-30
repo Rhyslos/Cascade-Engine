@@ -4,10 +4,11 @@
 //! each free to change what the one before it said.
 
 use crate::animation_is::{Facts, MomentAt};
-use crate::in3d::{Known3, Place3, V3, along};
+use crate::in3d::{Known3, Place3, V3, along, length};
 use crate::kinds::Kind;
 use crate::limp3::Limp3;
 use crate::mixes::{Mix, Number, Plays};
+use crate::model_is::ModelIs;
 use crate::reaching3::{Grip3, Limbs, Reaching3, reach_out, turn_by};
 use crate::states3::{Knows, Now, Running, States};
 use crate::strikes3::{Played, Swinging};
@@ -16,7 +17,7 @@ use crate::world::{EntityId, World};
 use models::{Animation, Model, Pose, Rows, Skeleton};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 /// The project's pages of states, by their files' keys.
 pub type Pages = BTreeMap<String, Arc<States>>;
@@ -276,6 +277,27 @@ pub struct Playing3 {
     /// It went on for a tick already.
     #[serde(skip)]
     pub(crate) is_settled: bool,
+    /// How it stands as its animations and code have it, once that's asked for:
+    /// let go of by all that changes it.
+    #[serde(skip)]
+    moved: Moved,
+}
+
+/// How a model stands as its animations have it, and for what's known of it so.
+#[derive(Debug, Default)]
+struct Moved(OnceLock<(Arc<Moves3>, Arc<ModelIs>, Pose)>);
+
+impl Clone for Moved {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+/// It's worked out of all else that's compared.
+impl PartialEq for Moved {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
 }
 
 /// Whether there's nothing of `reaching` to keep in a saved game.
@@ -304,6 +326,7 @@ impl Default for Playing3 {
             limp: None,
             sways: None,
             is_settled: false,
+            moved: Moved::default(),
         }
     }
 }
@@ -496,6 +519,7 @@ impl Playing3 {
 
     /// Has `play` be played over the bone `bone` in place of what is, or nothing.
     fn start_over(&mut self, bone: &str, play: Option<Play>) {
+        self.moved = Moved::default();
         for over in self.over.iter_mut().filter(|o| o.bone == bone) {
             over.leaves = true;
         }
@@ -510,6 +534,7 @@ impl Playing3 {
 
     /// Eases into `play`.
     fn start(&mut self, play: Play) {
+        self.moved = Moved::default();
         self.plays.push(play);
         let past = self.plays.len().saturating_sub(MOST_AT_ONCE);
         self.plays.drain(..past);
@@ -517,6 +542,7 @@ impl Playing3 {
 
     /// Goes on by `seconds`: what went by of each that's not on its way out.
     fn go_on(&mut self, known: &Known3, seconds: f32) -> Vec<Went> {
+        self.moved = Moved::default();
         let speed = self.speed;
         let going = self.moving[0].hypot(self.moving[2]);
         let (moving, own) = (self.moving, std::mem::take(&mut self.own));
@@ -595,9 +621,27 @@ impl Playing3 {
     /// How it stands as its animations and code have it, before it reaches for
     /// anything.
     pub(crate) fn moved(&self, known: &Known3, late: f32) -> Pose {
-        let Some(moves) = known.moves.as_deref() else {
+        let Some(moves) = known.moves.as_ref() else {
             return Pose::new();
         };
+        if late != 0.0 {
+            return self.moved_so(known, moves, late);
+        }
+        let make = || {
+            let pose = self.moved_so(known, moves, 0.0);
+            (moves.clone(), known.is.clone(), pose)
+        };
+        let (of, is, pose) = self.moved.0.get_or_init(make);
+        if Arc::ptr_eq(of, moves) && Arc::ptr_eq(is, &known.is) {
+            pose.clone()
+        } else {
+            // Its file was read again since.
+            self.moved_so(known, moves, 0.0)
+        }
+    }
+
+    /// The same, worked out anew for a model that `moves` so.
+    fn moved_so(&self, known: &Known3, moves: &Moves3, late: f32) -> Pose {
         let skeleton = &moves.skeleton;
         let one = |play: &Play| {
             let plays = known.plays_for(&play.animation, |mix| self.numbers(mix));
@@ -699,6 +743,116 @@ pub(crate) fn cant(world: &World, id: EntityId, what: &str) -> String {
     format!(
         "{name} has no model with bones, so {what}. A model with a skeleton in its file has them."
     )
+}
+
+/// How much farther than its animations take it something's taken to get, for what
+/// its hips sink and what's left of how far an animation travels.
+const FARTHER: f32 = 3.0;
+
+impl Known3 {
+    /// How far from its place any of its skin gets, at its own size, whatever it
+    /// plays, unless it's limp: `held` is how far the farthest corner on each of its
+    /// skeleton's hooks is from the bone that's on.
+    pub fn farthest(&self, held: &[f32]) -> f32 {
+        *self.worked.farthest.get_or_init(|| {
+            let far = |moves: &Arc<Moves3>| moves.farthest(held);
+            self.moves.as_ref().map_or(f32::INFINITY, far)
+        })
+    }
+}
+
+impl Moves3 {
+    fn farthest(&self, held: &[f32]) -> f32 {
+        let most = |all: &mut dyn Iterator<Item = V3>, of: fn(V3) -> f32| {
+            all.map(of).fold(0.0_f32, f32::max)
+        };
+        let widest = |[x, y, z]: V3| x.abs().max(y.abs()).max(z.abs());
+        // How far each is from the one it's on, and how much bigger, at most.
+        let bones = self.skeleton.bones.iter();
+        let mut own: Vec<[f32; 2]> = bones
+            .map(|bone| [length(bone.stands.at), widest(bone.stands.size)])
+            .collect();
+        for track in self.animations.iter().flat_map(|one| &one.tracks) {
+            let Some([far, wide]) = own.get_mut(track.bone) else {
+                continue;
+            };
+            // Between two keys a curve goes past them by no more than the ways into and
+            // out of them take it.
+            let long = track.times.windows(2).map(|w| w[1] - w[0]);
+            let long = long.fold(0.0, f32::max);
+            let widest_of = |all: &[V3], of: fn(V3) -> f32| match track.between {
+                models::Between::Curve => {
+                    let part = |n: usize| all.iter().skip(n).step_by(3).copied();
+                    let ways = most(&mut part(0).chain(part(2)), of);
+                    most(&mut part(1), of) + 0.3 * long * ways
+                }
+                _ => most(&mut all.iter().copied(), of),
+            };
+            match &track.moves {
+                models::Moves::At(all) => *far = far.max(widest_of(all, length)),
+                models::Moves::Size(all) => *wide = wide.max(widest_of(all, widest)),
+                models::Moves::Turn(_) => {}
+            }
+        }
+        let root = &self.skeleton.root;
+        let wide = root.iter().map(|[x, y, z, _]| x * x + y * y + z * z);
+        let root = [length(root.map(|row| row[3])), wide.sum::<f32>().sqrt()];
+        // The same from the model's place.
+        let mut all: Vec<[f32; 2]> = Vec::with_capacity(own.len());
+        for (bone, [far, wide]) in self.skeleton.bones.iter().zip(own) {
+            let on = bone.on.and_then(|on| all.get(on)).unwrap_or(&root);
+            all.push([on[0] + on[1] * far, on[1] * wide]);
+        }
+        let hooks = self.skeleton.hooks.iter().zip(held).map(|(hook, held)| {
+            let on = hook.bone.and_then(|bone| all.get(bone)).unwrap_or(&root);
+            on[0] + on[1] * held
+        });
+        let bones = all.iter().map(|[far, _]| *far);
+        FARTHER * hooks.chain(bones).fold(root[0], f32::max)
+    }
+}
+
+/// Where each model's bones are, and when it last changed then.
+type KeptBones = BTreeMap<EntityId, (u64, Arc<Vec<Rows>>)>;
+
+/// Where the bones of models are, each till its model changes. Not copied with
+/// the world.
+#[derive(Debug, Default)]
+pub(crate) struct Bones3(Mutex<KeptBones>);
+
+impl Clone for Bones3 {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+impl Bones3 {
+    /// How many models' are kept at most.
+    const MOST: usize = 4096;
+
+    fn all(&self) -> MutexGuard<'_, KeptBones> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Those of `id`, last changed at `stamp`, if they're kept.
+    fn of(&self, id: EntityId, stamp: u64) -> Option<Arc<Vec<Rows>>> {
+        let all = self.all();
+        let (was, places) = all.get(&id)?;
+        (*was == stamp).then(|| places.clone())
+    }
+
+    fn keep(&self, id: EntityId, stamp: u64, places: Arc<Vec<Rows>>) {
+        let mut all = self.all();
+        if all.len() >= Self::MOST {
+            all.clear();
+        }
+        all.insert(id, (stamp, places));
+    }
+
+    /// Lets go of them all, as something else they're worked out of changed.
+    pub(crate) fn forget(&mut self) {
+        self.all().clear();
+    }
 }
 
 impl World {
@@ -931,6 +1085,7 @@ impl World {
     pub fn turn_bone3(&mut self, id: EntityId, bone: &str, turn: Option<V3>) -> Result<(), String> {
         self.check_bone3(id, bone)?;
         if let Some(playing) = self.playing3(id) {
+            playing.moved = Moved::default();
             playing.turned.retain(|t| t.bone != bone);
             playing.turned.extend(turn.map(|turn| Turned {
                 bone: bone.to_string(),
@@ -1024,6 +1179,7 @@ impl World {
     /// Notes one of the game's own numbers for the model `id`.
     pub(crate) fn set_number3(&mut self, id: EntityId, name: String, value: f32) {
         if let Some(playing) = self.playing3(id) {
+            playing.moved = Moved::default();
             playing.own.insert(name, value);
         }
     }
@@ -1043,10 +1199,11 @@ impl World {
             let Some(known) = self.known3(id).filter(|k| k.moves.is_some()).cloned() else {
                 continue;
             };
-            let playing = self.playing3(id);
             // All limp, it stays as it was.
-            let playing = playing.filter(|p| !p.limp.as_ref().is_some_and(|l| l.is_all()));
-            let Some(mut playing) = playing.map(std::mem::take) else {
+            if self.is_all_limp3(id) {
+                continue;
+            }
+            let Some(mut playing) = self.playing3(id).map(std::mem::take) else {
                 continue;
             };
             let going = self.going3(id, playing.was, seconds);
@@ -1212,15 +1369,54 @@ impl World {
         }
     }
 
+    /// Where each bone of the model `id` shows is in it, `late` seconds ago: none for
+    /// one with nothing done to it, and one without bones.
+    pub fn bones_of3(&self, id: EntityId, late: f32) -> Option<Arc<Vec<Rows>>> {
+        let model = self.in3d(id)?.model.as_ref()?;
+        let does = model.playing.is_some() || !model.animation.is_empty();
+        if !does && !self.grips3.contains_key(&id) {
+            return None;
+        }
+        if late == 0.0 {
+            return self.bones3(id);
+        }
+        let skeleton = &self.moves3(id)?.skeleton;
+        Some(Arc::new(skeleton.places(&self.pose3(id, late)?)))
+    }
+
+    /// Whether what the model `id` shows may be anywhere, some of it being limp.
+    pub fn strays3(&self, id: EntityId) -> bool {
+        let model = self.in3d(id).and_then(|is| is.model.as_ref());
+        let playing = model.and_then(|model| model.playing.as_deref());
+        playing.is_some_and(|playing| playing.limp.is_some())
+    }
+
+    /// Where each bone of the model `id` shows is in it now: none for one without
+    /// bones. Kept till it changes.
+    pub(crate) fn bones3(&self, id: EntityId) -> Option<Arc<Vec<Rows>>> {
+        let moves = self.moves3(id)?;
+        let stamp = self.stamps.of(id.slot());
+        // What's there to hold isn't its own, and may be in its hands before its
+        // first tick.
+        let is_own = !self.grips3.contains_key(&id);
+        if let Some(kept) = self.bones3.of(id, stamp).filter(|_| is_own) {
+            return Some(kept);
+        }
+        let pose = self.pose3(id, 0.0);
+        let pose = pose.unwrap_or_else(|| moves.skeleton.rest());
+        let places = Arc::new(moves.skeleton.places(&pose));
+        if is_own {
+            self.bones3.keep(id, stamp, places.clone());
+        }
+        Some(places)
+    }
+
     /// Where the bone `bone` of `id` is in the world.
     pub fn bone_place3(&self, id: EntityId, bone: &str) -> Result<V3, String> {
         self.check_bone3(id, bone)?;
         let found = || {
-            let moves = self.moves3(id)?;
-            let pose = self.pose3(id, 0.0);
-            let pose = pose.unwrap_or_else(|| moves.skeleton.rest());
-            let places: Vec<Rows> = moves.skeleton.places(&pose);
-            let at = places.get(moves.bone(bone)?)?.map(|row| row[3]);
+            let bone = self.moves3(id)?.bone(bone)?;
+            let at = self.bones3(id)?.get(bone)?.map(|row| row[3]);
             Some(self.place3(id)?.point(at))
         };
         found().ok_or_else(|| "it isn't in the level".to_string())

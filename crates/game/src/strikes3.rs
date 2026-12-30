@@ -166,7 +166,7 @@ impl World {
         }
         let ends = |world: &Self| -> Option<Vec<[V3; 2]>> {
             let skeleton = &known.moves.as_deref()?.skeleton;
-            let places = skeleton.places(&world.pose3(id, 0.0)?);
+            let places = world.bones3(id)?;
             let place: Place3 = world.place3(id)?;
             let ends = on.iter().map(|strike| {
                 let ends = strike.ends(skeleton, &places)?;
