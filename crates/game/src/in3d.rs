@@ -866,6 +866,12 @@ impl Shell3 {
         Arc::clone(cut.entry(most.max(1)).or_default())
     }
 
+    /// Whether it's been cut into up to `most` solids already.
+    #[cfg(test)]
+    pub(crate) fn is_cut(&self, most: u8) -> bool {
+        self.kept_cut(most).get().is_some()
+    }
+
     fn cut_now(&self, most: u8) -> Pieces {
         let whole = || Pieces(self.wrapped.iter().cloned().collect());
         if most <= 1 {

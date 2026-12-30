@@ -682,6 +682,18 @@ impl Bodies3 {
         Self::parts_of(&from)
     }
 
+    /// Has the models among `from` that may break cut into solids beside the game:
+    /// done as one breaks, a big one would hold it up.
+    fn ready_to_break(world: &World, from: &[From3]) {
+        for from in from {
+            if let As3::Model(model) = &from.is
+                && world.may_break3(from.whose)
+            {
+                model.cut_soon(crate::breaking3::AS_IT_LOOKS);
+            }
+        }
+    }
+
     /// The parts made of `from`, and which of them each is of: those that can't
     /// be are left out.
     fn parts_of(from: &[From3]) -> (Vec<Part>, Vec<u32>) {
@@ -921,6 +933,7 @@ impl Bodies3 {
             return;
         }
         let from = Self::made_from(world, owner, &place);
+        Self::ready_to_break(world, &from);
         let mut body = made_body(is.body.as_ref(), &place);
         if let Some(limb) = &is.limb {
             let keys = limb.never.iter().filter_map(|id| self.key_of(*id));

@@ -21,7 +21,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// How many solids a model that's solid as it looks is taken as to break.
-const AS_IT_LOOKS: u8 = 16;
+pub(crate) const AS_IT_LOOKS: u8 = 16;
 /// Bits this near each other, or near what holds them, hold on.
 const HOLDS: f32 = 0.03;
 /// How much smaller what's knocked out of something is than its hole.
@@ -74,30 +74,35 @@ struct Breaking {
 type Left = Vec<(usize, Vec<Cell3>)>;
 
 impl World {
-    /// Notes a hit on `id` at `at`, pushing it `way`, if it, or what it's part
-    /// of, breaks that easily.
-    pub(crate) fn note_break3(&mut self, id: EntityId, [at, way]: [V3; 2], knock: f32) {
+    /// What says how `id` breaks, itself or what it's part of, and how that is.
+    fn breaks3(&self, id: EntityId) -> Option<(EntityId, &Breaks)> {
         let mut on = Some(id);
         while let Some(now) = on {
-            let Some(entity) = self.get(now) else {
-                return;
-            };
+            let entity = self.get(now)?;
             if let Some(breaks) = entity.breaks.as_deref() {
-                if breaks.hard > 0.0
-                    && knock >= breaks.hard
-                    && !self.breaking3.iter().any(|h| h.id == now)
-                {
-                    self.breaking3.push(Hit3 {
-                        id: now,
-                        at,
-                        way,
-                        knock,
-                    });
-                }
-                return;
+                return Some((now, breaks));
             }
             let has_body = entity.in3d.as_ref().is_some_and(|is| is.body.is_some());
             on = entity.parent().filter(|_| !has_body);
+        }
+        None
+    }
+
+    /// Whether `id`, or what it's part of, breaks.
+    pub(crate) fn may_break3(&self, id: EntityId) -> bool {
+        self.breaks3(id).is_some()
+    }
+
+    /// Notes a hit on `id` at `at`, pushing it `way`, if it, or what it's part
+    /// of, breaks that easily.
+    pub(crate) fn note_break3(&mut self, id: EntityId, [at, way]: [V3; 2], knock: f32) {
+        let breaks = self.breaks3(id);
+        let breaks = breaks.filter(|(_, b)| b.hard > 0.0 && knock >= b.hard);
+        let Some((id, _)) = breaks else {
+            return;
+        };
+        if !self.breaking3.iter().any(|h| h.id == id) {
+            self.breaking3.push(Hit3 { id, at, way, knock });
         }
     }
 

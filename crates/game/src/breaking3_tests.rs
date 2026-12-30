@@ -248,3 +248,48 @@ fn a_part_of_something_breaks_off_by_itself() {
     world.note_break3(car, [[0.0, 1.2, 1.0], [0.0, 0.0, 1.0]], 5000.0);
     assert!(steps(&mut world, 0.1).is_empty(), "it doesn't break");
 }
+
+#[test]
+fn a_model_that_may_break_is_cut_before_anything_hits_it() {
+    use crate::in3d::{Known3, Model3, Shell3, Shells};
+    let made = Is3::Box.known();
+    let triangles = made.each.iter();
+    let triangles = triangles.map(|t| t.map(|n| made.corners[n as usize].0));
+    let shell = models::Shell::new(triangles.collect());
+    let known = Known3 {
+        called: "Rock".into(),
+        worked: Default::default(),
+        shell: Arc::new(Shell3::new(shell)),
+        is: Arc::default(),
+        moves: None,
+    };
+    let shells: Shells = [("rock".to_string(), known)].into();
+    let mut world = World::default();
+    world.set_shells(&Arc::new(shells));
+    let model = Model3 {
+        file: "rock".into(),
+        ..Model3::default()
+    };
+    let is = In3d {
+        model: Some(model),
+        collider: Some(Collider3::default()),
+        ..In3d::at([0.0; 3])
+    };
+    let rock = put(&mut world, "Rock", is, None);
+    put(
+        &mut world,
+        "Ball",
+        solid([5.0, 0.0, 0.0], [1.0; 3], true),
+        None,
+    );
+    steps(&mut world, 0.1);
+    let shell = world.shell(rock).unwrap().clone();
+    assert!(!shell.is_cut(AS_IT_LOOKS), "nothing says it breaks");
+    breaks(&mut world, rock, Breaks::default());
+    steps(&mut world, 0.1);
+    let start = std::time::Instant::now();
+    while !shell.is_cut(AS_IT_LOOKS) && start.elapsed().as_secs() < 20 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(shell.is_cut(AS_IT_LOOKS));
+}

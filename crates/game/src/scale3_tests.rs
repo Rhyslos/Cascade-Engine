@@ -355,9 +355,17 @@ fn scale_a_big_model_breaks_in_3d() {
         ..In3d::at([0.0; 3])
     };
     let id = add(&mut world, is);
+    world.get_mut(id).unwrap().breaks = Some(Box::default());
     timed("telling the physics of it", 1, || {
         world.lend_bodies3();
     });
+    timed(
+        "cutting it into solids to break, beside the game",
+        1,
+        || {
+            world.shell(id).unwrap().cut(crate::breaking3::AS_IT_LOOKS);
+        },
+    );
     timed("the boulder shattered into 32", 1, || {
         assert!(world.shatter3(id, 32, None).len() > 16);
     });
