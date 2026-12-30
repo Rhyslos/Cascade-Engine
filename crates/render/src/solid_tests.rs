@@ -869,7 +869,7 @@ fn a_shape_changed_in_its_place_is_drawn_as_a_new_one_would_be() {
         return;
     };
     let target = Target::new(&device, SIZE);
-    let mut drawn = |solids: &mut Solids, mesh: MeshId| {
+    let drawn = |solids: &mut Solids, mesh: MeshId| {
         let eye = Eye::looking([0.0, 3.0, -5.0], 0.0, -25.0, Width::Angle(60.0));
         let all = [solid(mesh, [0.0; 3], [1.0; 3])];
         solids.draw(&device, &queue, &target, &scene(eye), &all, &[]);

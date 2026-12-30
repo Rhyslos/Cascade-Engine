@@ -812,10 +812,13 @@ impl Moves3 {
     }
 }
 
+/// Where each model's bones are, and when it last changed then.
+type KeptBones = BTreeMap<EntityId, (u64, Arc<Vec<Rows>>)>;
+
 /// Where the bones of models are, each till its model changes. Not copied with
 /// the world.
 #[derive(Debug, Default)]
-pub(crate) struct Bones3(Mutex<BTreeMap<EntityId, (u64, Arc<Vec<Rows>>)>>);
+pub(crate) struct Bones3(Mutex<KeptBones>);
 
 impl Clone for Bones3 {
     fn clone(&self) -> Self {
@@ -827,7 +830,7 @@ impl Bones3 {
     /// How many models' are kept at most.
     const MOST: usize = 4096;
 
-    fn all(&self) -> MutexGuard<'_, BTreeMap<EntityId, (u64, Arc<Vec<Rows>>)>> {
+    fn all(&self) -> MutexGuard<'_, KeptBones> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
