@@ -88,9 +88,27 @@ struct Read {
     about: About,
     picture: Option<egui::ColorImage>,
     /// All of it, until it's on the graphics card.
-    whole: Option<Model>,
+    whole: Option<Whole>,
     /// The files beside it that it asked for.
     beside: Vec<String>,
+}
+
+/// All of a model, to be put on the graphics card.
+struct Whole {
+    model: Model,
+    /// The smaller copies of each of its pictures.
+    smaller: Vec<Vec<Vec<u8>>>,
+}
+
+impl Whole {
+    fn new(model: Model) -> Self {
+        let pictures = model.pictures.iter();
+        let smaller = pictures.map(|p| render::solid::smaller_copies(&p.pixels, p.size));
+        Self {
+            smaller: smaller.collect(),
+            model,
+        }
+    }
 }
 
 /// A file's size and when it last changed: none where there's no file.
@@ -221,7 +239,7 @@ fn read(path: &Path, is: &ModelIs, picture: bool, whole: bool) -> Result<Read, S
         },
         shell: Arc::new(Shell3::new(shell).made_of(mostly)),
         picture,
-        whole: whole.then_some(model),
+        whole: whole.then(|| Whole::new(model)),
         beside: beside.asked.into_inner(),
     })
 }
@@ -806,15 +824,17 @@ impl OnCard {
 }
 
 /// Puts `model` on the graphics card.
-fn put(gpu: &egui_wgpu::RenderState, solids: &mut Solids, model: &Model, serial: u64) -> Worn {
+fn put(gpu: &egui_wgpu::RenderState, solids: &mut Solids, whole: &Whole, serial: u64) -> Worn {
     let (device, queue) = (&gpu.device, &gpu.queue);
+    let model = &whole.model;
     let picture = |n: Option<usize>| {
-        let picture = model.pictures.get(n?)?;
+        let (picture, smaller) = model.pictures.iter().zip(&whole.smaller).nth(n?)?;
         Some(Picture {
             size: picture.size,
             pixels: &picture.pixels,
             is_sharp: picture.is_sharp,
             repeats: picture.repeats,
+            smaller,
         })
     };
     let skins: Vec<SkinId> = model

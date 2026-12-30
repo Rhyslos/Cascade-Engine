@@ -84,6 +84,9 @@ pub struct Picture<'a> {
     pub is_sharp: bool,
     /// Shown over and over past its edges, across and down.
     pub repeats: [bool; 2],
+    /// Its [`smaller_copies`], if they're made already: a big picture's take a
+    /// moment.
+    pub smaller: &'a [Vec<u8>],
 }
 
 /// How a shape's skin looks, all of it multiplied with its corners' colours
@@ -503,6 +506,7 @@ fn pictured(
         pixels: &[255; 4],
         is_sharp: false,
         repeats: [true; 2],
+        smaller: &[],
     };
     let most = device.limits().max_texture_dimension_2d;
     let is_whole = |p: &Picture<'_>| {
@@ -512,7 +516,7 @@ fn pictured(
             && p.pixels.len() == w as usize * h as usize * 4
     };
     let picture = picture.filter(is_whole).unwrap_or(white);
-    let copies = 32 - picture.size[0].max(picture.size[1]).leading_zeros();
+    let copies = 1 + count_smaller(picture.size);
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("a skin's picture"),
         size: wgpu::Extent3d {
@@ -535,8 +539,14 @@ fn pictured(
     let mut pixels = std::borrow::Cow::Borrowed(picture.pixels);
     for level in 0..copies {
         if level > 0 {
-            pixels = smaller(&pixels, size).into();
+            let last = size;
             size = size.map(|n| (n / 2).max(1));
+            let made = picture.smaller.get(level as usize - 1);
+            let made = made.filter(|made| made.len() == 4 * (size[0] * size[1]) as usize);
+            pixels = match made {
+                Some(made) => made.into(),
+                None => smaller(&pixels, last).into(),
+            };
         }
         let [width, height] = size;
         queue.write_texture(
@@ -585,29 +595,74 @@ fn pictured(
     (view, sampler)
 }
 
+/// How many smaller copies a picture of this `size` has: each half the last, down
+/// to one dot.
+fn count_smaller([w, h]: [u32; 2]) -> u32 {
+    31u32.saturating_sub(w.max(h).leading_zeros())
+}
+
+/// The smaller copies a picture is shown by from afar, the biggest first: none for
+/// one that hasn't as many `pixels` as its `size` says.
+pub fn smaller_copies(pixels: &[u8], size: [u32; 2]) -> Vec<Vec<u8>> {
+    let is_whole = size.iter().all(|n| (1..1 << 15).contains(n))
+        && pixels.len() == 4 * size[0] as usize * size[1] as usize;
+    let mut made: Vec<Vec<u8>> = Vec::new();
+    let mut size = size;
+    for _ in 0..if is_whole { count_smaller(size) } else { 0 } {
+        made.push(smaller(made.last().map_or(pixels, Vec::as_slice), size));
+        size = size.map(|n| (n / 2).max(1));
+    }
+    made
+}
+
 /// A picture half as big each way, four dots made one; what's see-through
 /// counts for less, so edges don't darken.
 fn smaller(pixels: &[u8], [w, h]: [u32; 2]) -> Vec<u8> {
     let (w, h) = (w as usize, h as usize);
     let (wide, high) = ((w / 2).max(1), (h / 2).max(1));
-    let mut made = Vec::with_capacity(4 * wide * high);
-    for y in 0..high {
-        for x in 0..wide {
-            let mut sum = [0u32; 3];
-            let mut solid = 0;
-            for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-                let at = 4 * ((2 * y + dy).min(h - 1) * w + (2 * x + dx).min(w - 1));
-                let share = u32::from(pixels[at + 3]);
-                solid += share;
-                for (sum, v) in sum.iter_mut().zip(&pixels[at..at + 3]) {
-                    *sum += u32::from(*v) * (share + 1);
-                }
-            }
-            let [r, g, b] = sum.map(|v| (v / (solid + 4)) as u8);
-            made.extend([r, g, b, (solid / 4) as u8]);
+    let mut made = vec![0; 4 * wide * high];
+    for (y, row) in made.chunks_exact_mut(4 * wide).enumerate() {
+        let [one, two] = [2 * y, 2 * y + 1].map(|y| {
+            let from = 4 * w * y.min(h - 1);
+            &pixels[from..from + 4 * w]
+        });
+        if w < 2 {
+            row.copy_from_slice(&mixed(
+                [one, one, two, two].map(|r| [r[0], r[1], r[2], r[3]]),
+            ));
+            continue;
+        }
+        let pairs = one.chunks_exact(8).zip(two.chunks_exact(8));
+        for (dot, (one, two)) in row.chunks_exact_mut(4).zip(pairs) {
+            let left = |r: &[u8]| [r[0], r[1], r[2], r[3]];
+            dot.copy_from_slice(&mixed([
+                left(one),
+                left(&one[4..]),
+                left(two),
+                left(&two[4..]),
+            ]));
         }
     }
     made
+}
+
+/// Four dots made one.
+#[inline(always)]
+fn mixed(four: [[u8; 4]; 4]) -> [u8; 4] {
+    let all = |n: usize| four.iter().map(|dot| u32::from(dot[n])).sum::<u32>();
+    let solid = all(3);
+    if solid == 4 * 255 {
+        // Each counts alike, as in most pictures.
+        return [0, 1, 2, 3].map(|n| (all(n) / 4) as u8);
+    }
+    let of = |n: usize| {
+        let each = four.iter();
+        let sum: u32 = each
+            .map(|dot| u32::from(dot[n]) * (u32::from(dot[3]) + 1))
+            .sum();
+        (sum / (solid + 4)) as u8
+    };
+    [of(0), of(1), of(2), (solid / 4) as u8]
 }
 
 fn instance_room(device: &wgpu::Device, count: usize) -> wgpu::Buffer {

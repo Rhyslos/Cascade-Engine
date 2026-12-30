@@ -187,6 +187,7 @@ fn picture(of: &Option<RgbaImage>) -> Option<Picture<'_>> {
         pixels: picture.as_raw(),
         is_sharp: picture.width().max(picture.height()) <= 64,
         repeats: [true; 2],
+        smaller: &[],
     })
 }
 
