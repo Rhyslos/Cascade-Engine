@@ -3,14 +3,14 @@
 //! code turns. One place says how a skeleton stands at any moment, in layers,
 //! each free to change what the one before it said.
 
-use crate::animation_is::{Facts, MomentAt, Own};
+use crate::animation_is::{Facts, MomentAt};
 use crate::in3d::{Known3, Place3, V3, along};
 use crate::kinds::Kind;
 use crate::limp3::Limp3;
 use crate::mixes::{Mix, Number, Plays};
 use crate::reaching3::{Grip3, Limbs, Reaching3, reach_out, turn_by};
 use crate::states3::{Knows, Now, Running, States};
-use crate::strikes3::Swinging;
+use crate::strikes3::{Played, Swinging};
 use crate::sways3::Swaying3;
 use crate::world::{EntityId, World};
 use models::{Animation, Model, Pose, Rows, Skeleton};
@@ -1069,10 +1069,13 @@ impl World {
             if let Some(there) = self.playing3(id) {
                 *there = playing;
             }
-            let own = went
-                .iter()
-                .filter_map(|w| Some((known.own(&w.animation)?, w.time)));
-            let own: Vec<(Own<'_>, f32)> = own.collect();
+            let own = went.iter().filter_map(|w| {
+                let own = known.own(&w.animation)?;
+                let from = own.part()[0];
+                let spells = w.spells.map(|spell| spell.map(|at| from + at));
+                Some((own, spells, w.time))
+            });
+            let own: Vec<Played<'_>> = own.collect();
             for (what, with) in self.strikes3(id, &known, &own, &mut swinging) {
                 all.push((id, Came3::Struck(what, with)));
             }
@@ -1080,11 +1083,23 @@ impl World {
                 self.lead3(id, &known, &went, share, seconds);
                 self.came_to(id, &known, &went, &mut all);
             }
-            if let Some(playing) = self.playing3(id).filter(|_| !swinging.is_empty()) {
-                playing.swinging = swinging;
-            }
+            self.swing3(id, swinging);
         }
         all
+    }
+
+    /// Has `id` be in the middle of `swinging`.
+    pub(crate) fn swing3(&mut self, id: EntityId, swinging: Vec<Swinging>) {
+        if let Some(playing) = self.playing3(id).filter(|_| !swinging.is_empty()) {
+            playing.swinging = swinging;
+        }
+    }
+
+    /// What `id` is in the middle of striking with.
+    pub(crate) fn swinging3(&self, id: EntityId) -> &[Swinging] {
+        let model = self.in3d(id).and_then(|is| is.model.as_ref());
+        let playing = model.and_then(|model| model.playing.as_deref());
+        playing.map_or(&[], |playing| &playing.swinging)
     }
 
     /// Moves the body of the model `id` along as far as what `went` by of an

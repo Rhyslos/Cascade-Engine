@@ -89,6 +89,43 @@ fn a_quick_blade_misses_nothing_between_two_ticks_and_never_its_own() {
 }
 
 #[test]
+fn a_strike_shorter_than_a_tick_strikes_too() {
+    let (mut world, _) = swordsman(u16::MAX);
+    let is = AnimationIs {
+        strikes: vec![StrikeAt {
+            name: "Sword".into(),
+            from: 0.301,
+            to: 0.315,
+            bone: "Arm".into(),
+            reach: [0.0, 1.0, 0.0],
+            ..StrikeAt::default()
+        }],
+        ..AnimationIs::default()
+    };
+    have(&mut world, "Run", is);
+    let near = a_box(&mut world, [0.5; 3], [6.2, 3.6, 0.0], 1);
+    let swings = struck(&mut world, 180);
+    let what: Vec<EntityId> = swings.iter().map(|(_, what)| *what).collect();
+    assert_eq!(what, [near; 3], "each second: {swings:?}");
+}
+
+#[test]
+fn a_saved_game_loaded_in_the_middle_of_a_swing_strikes_nobody_twice() {
+    let (mut world, _) = swordsman(u16::MAX);
+    let near = a_box(&mut world, [0.5; 3], [6.2, 3.6, 0.0], 1);
+    assert_eq!(struck(&mut world, 20).len(), 1);
+    let (text, order) = crate::level::write_played(&world, 0.0).unwrap();
+    let (mut again, ids) = crate::level::read_numbered(&text).unwrap();
+    again.set_shells(&world.shells().clone());
+    let now = |was: EntityId| ids[order.iter().position(|one| *one == was).unwrap()];
+    assert_eq!(struck(&mut again, 10), [], "the same swing");
+    let next = struck(&mut again, 60);
+    assert_eq!(next.iter().map(|s| s.1).collect::<Vec<_>>(), [now(near)]);
+    let level = crate::level::write(&world);
+    assert!(!level.contains("struck"), "only in a saved game");
+}
+
+#[test]
 fn an_animation_that_moves_its_body_takes_it_along() {
     let walks = |moves_body: bool| {
         let (mut world, id) = hero("Walk");

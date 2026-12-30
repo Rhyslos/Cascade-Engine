@@ -258,6 +258,9 @@ struct Saved {
     /// What it is in a 3D level.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     in3d: Option<Box<crate::in3d::In3d>>,
+    /// In a saved game: what its model is in the middle of striking with.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    struck: Vec<SavedSwing>,
     /// Whose body its joint is joined to, by its number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     joined_to: Option<usize>,
@@ -285,6 +288,16 @@ struct Saved {
     sends: Vec<SavedSend>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     link: Option<SavedLink>,
+}
+
+/// A strike of a 3D model's animation that's on: its name, where it was, and
+/// whom it has struck, by their numbers.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedSwing {
+    with: String,
+    ends: [crate::in3d::V3; 2],
+    who: Vec<usize>,
 }
 
 /// A link made in the editor, as written under the entity sending it.
@@ -1235,9 +1248,9 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
             } else {
                 as_saved(entity)
             };
-            Some((entity, world.local(*id)?))
+            Some((*id, entity, world.local(*id)?))
         })
-        .map(|(entity, local)| Saved {
+        .map(|(id, entity, local)| Saved {
             link: entity
                 .link
                 .as_ref()
@@ -1468,6 +1481,16 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
             }),
             strand: entity.strand.clone(),
             in3d: entity.in3d.clone(),
+            struck: (world.swinging3(id).iter())
+                .filter(|_| played.is_some())
+                .map(|swing| SavedSwing {
+                    with: swing.name.clone(),
+                    ends: swing.ends,
+                    who: (swing.struck.iter())
+                        .filter_map(|who| number.get(who).copied())
+                        .collect(),
+                })
+                .collect(),
             breaks: entity.breaks.clone(),
             joined_to: entity.joint.as_deref().and_then(|joint| {
                 let to = joint.to?;
@@ -2262,6 +2285,14 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
             if let Some(entity) = world.get_mut(ids[n]) {
                 entity.in3d = Some(is.clone());
             }
+            let swinging = saved.struck.iter().map(|swing| crate::strikes3::Swinging {
+                name: swing.with.clone(),
+                ends: swing.ends,
+                struck: (swing.who.iter())
+                    .filter_map(|who| ids.get(*who).copied())
+                    .collect(),
+            });
+            world.swing3(ids[n], swinging.collect());
         }
         if let Some(strand) = &saved.strand {
             if let Some(why) = crate::strands::strand_problem(strand) {

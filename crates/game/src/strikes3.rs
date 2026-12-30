@@ -115,10 +115,14 @@ pub fn reach_of(skeleton: &Skeleton, bone: usize) -> V3 {
 /// A strike that's on: where it was, and what it has struck.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Swinging {
-    name: String,
-    ends: [V3; 2],
-    struck: Vec<EntityId>,
+    pub(crate) name: String,
+    pub(crate) ends: [V3; 2],
+    pub(crate) struck: Vec<EntityId>,
 }
+
+/// An animation that's played, the spells of its file that went by in the tick,
+/// and the time it's at.
+pub(crate) type Played<'a> = (Own<'a>, [[f32; 2]; 2], f32);
 
 /// The box from one end to the other of a blade `thick` from its middle, and its
 /// middle.
@@ -135,20 +139,24 @@ fn blade([from, to]: [V3; 2], thick: f32) -> (Asked3, V3) {
 }
 
 impl World {
-    /// What `id` strikes in the animations it's `playing`, each at a time of its
-    /// file, each thing once a swing: `was` is what was on a tick ago, and becomes
-    /// what's on now.
+    /// What `id` strikes in the animations it's `playing`, each thing once a
+    /// swing: `was` is what was on a tick ago, and becomes what's on now.
     pub(crate) fn strikes3(
         &mut self,
         id: EntityId,
         known: &Known3,
-        playing: &[(Own<'_>, f32)],
+        playing: &[Played<'_>],
         was: &mut Vec<Swinging>,
     ) -> Vec<(EntityId, String)> {
         let on: Vec<&StrikeAt> = playing
             .iter()
-            .flat_map(|(own, time)| {
-                let is_on = move |strike: &&StrikeAt| (strike.from..strike.to).contains(time);
+            .flat_map(|(own, spells, time)| {
+                // One shorter than a tick may have come and gone in it.
+                let is_on = move |strike: &&StrikeAt| {
+                    let has = |[a, b]: &[f32; 2]| *a <= strike.from && strike.to <= *b;
+                    (strike.from..strike.to).contains(time)
+                        || strike.from < strike.to && spells.iter().any(has)
+                };
                 own.is.strikes.iter().filter(is_on)
             })
             .collect();
