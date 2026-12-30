@@ -287,6 +287,19 @@ impl Known3 {
         })
     }
 
+    /// Which parts before the part `n` are into it as the model's made.
+    pub(crate) fn into_part(&self, n: usize) -> &[usize] {
+        let all = self.worked.into.get_or_init(|| {
+            let parts = self.parts();
+            let into = |n: usize| {
+                let before = 0..n;
+                before.filter(move |m| parts[*m].is_into(&parts[n]))
+            };
+            (0..parts.len()).map(|n| into(n).collect()).collect()
+        });
+        all.get(n).map_or(&[], Vec::as_slice)
+    }
+
     /// The part called by the bone `bone` as it's found, whatever's said of it.
     pub fn found(&self, bone: usize) -> Option<Part3> {
         let moves = self.moves.as_deref()?;

@@ -920,6 +920,8 @@ pub struct Known3 {
 pub struct Worked3 {
     /// The parts it goes limp in.
     pub(crate) parts: OnceLock<Vec<crate::limbs3::Part3>>,
+    /// For each of those, which before it are into it.
+    pub(crate) into: OnceLock<Vec<Vec<usize>>>,
     /// Its bones that sway.
     pub(crate) sways: OnceLock<Vec<crate::sways3::Swayer>>,
 }
